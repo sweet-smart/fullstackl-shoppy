@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shop – ShopiLots</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container-fluid-custom">
+      <div class="header-top">
+        <a href="../index.html" class="logo">Shopi<span>Lots</span></a>
+        <div class="search-bar d-none d-md-block">
+          <i class="bi bi-search search-icon"></i>
+          <input type="search" placeholder="Search for products, brands and more..." />
+        </div>
+        <div class="header-actions">
+          <a href="account.html" class="header-action"><i class="bi bi-person fs-5"></i></a>
+          <a href="wishlist.html" class="header-action"><i class="bi bi-heart fs-5"></i></a>
+          <a href="cart.html" class="header-action">
+            <i class="bi bi-bag fs-5"></i>
+            <span class="cart-badge" style="display:none;">0</span>
+          </a>
+        </div>
+      </div>
+    </div>
+    <nav class="nav-bar">
+      <div class="container-fluid-custom">
+        <ul class="navbar-nav flex-row flex-wrap">
+          <li class="nav-item"><a class="nav-link" href="categories.html">All Categories</a></li>
+          <li class="nav-item"><a class="nav-link" href="../index.html">Home</a></li>
+          <li class="nav-item"><a class="nav-link" href="flash-sale.html">Flash Sale</a></li>
+          <li class="nav-item"><a class="nav-link" href="new-arrivals.html">New Arrivals</a></li>
+          <li class="nav-item"><a class="nav-link" href="best-sellers.html">Best Sellers</a></li>
+          <li class="nav-item"><a class="nav-link" href="track-order.html">Track Order</a></li>
+          <li class="nav-item"><a class="nav-link" href="help.html">Help</a></li>
+        </ul>
+      </div>
+    </nav>
+  </header>
+
+  <main class="page-content">
+    <div class="container-fluid-custom py-4">
+      <nav class="breadcrumb">
+        <a href="../index.html">Home</a>
+        <span class="separator">›</span>
+        <span>All products</span>
+      </nav>
+
+      <div class="section-header">
+        <h1>All products</h1>
+        <span class="text-muted" id="resultCount">Showing 10 products</span>
+      </div>
+
+      <div class="filter-row">
+        <button class="chip active" data-filter="all">All</button>
+        <button class="chip" data-filter="Women">Women</button>
+        <button class="chip" data-filter="Men">Men</button>
+        <button class="chip" data-filter="Kids">Kids</button>
+        <button class="chip" data-filter="Tech">Tech</button>
+        <button class="chip" data-filter="Home">Home</button>
+      </div>
+
+      <div class="product-grid" id="shopGrid">
+        <!-- Sample products -->
+        <article class="card product-card" data-id="s1" data-price="6500" data-cat="Women">
+          <div class="card-img-wrap">
+            <div class="skeleton skeleton-img" style="background:var(--pl);"></div>
+            <button class="wishlist-btn" data-wishlist data-id="s1"><i class="bi bi-heart"></i></button>
+          </div>
+          <div class="card-body">
+            <h3 class="product-title">Floral Summer Dress</h3>
+            <div class="product-price mb-2">NGN 6,500</div>
+            <button class="btn btn-primary btn-sm" data-add-to-cart data-id="s1" data-name="Floral Summer Dress" data-price="6500">Add to cart</button>
+          </div>
+        </article>
+        <article class="card product-card" data-id="s2" data-price="8200" data-cat="Men">
+          <div class="card-img-wrap">
+            <div class="skeleton skeleton-img" style="background:var(--pl);"></div>
+            <button class="wishlist-btn" data-wishlist data-id="s2"><i class="bi bi-heart"></i></button>
+          </div>
+          <div class="card-body">
+            <h3 class="product-title">Classic Oxford Shirt</h3>
+            <div class="product-price mb-2">NGN 8,200</div>
+            <button class="btn btn-primary btn-sm" data-add-to-cart data-id="s2" data-name="Classic Oxford Shirt" data-price="8200">Add to cart</button>
+          </div>
+        </article>
+        <article class="card product-card" data-id="s3" data-price="9900" data-cat="Kids">
+          <div class="card-img-wrap">
+            <div class="skeleton skeleton-img" style="background:var(--pl);"></div>
+            <button class="wishlist-btn" data-wishlist data-id="s3"><i class="bi bi-heart"></i></button>
+          </div>
+          <div class="card-body">
+            <h3 class="product-title">Kids Play Set</h3>
+            <div class="product-price mb-2">NGN 9,900</div>
+            <button class="btn btn-primary btn-sm" data-add-to-cart data-id="s3" data-name="Kids Play Set" data-price="9900">Add to cart</button>
+          </div>
+        </article>
+        <article class="card product-card" data-id="s4" data-price="11600" data-cat="Tech">
+          <div class="card-img-wrap">
+            <div class="skeleton skeleton-img" style="background:var(--pl);"></div>
+            <button class="wishlist-btn" data-wishlist data-id="s4"><i class="bi bi-heart"></i></button>
+            <span class="badge-sale">-18%</span>
+          </div>
+          <div class="card-body">
+            <h3 class="product-title">Power Bank 20000mAh</h3>
+            <div class="product-price mb-2">NGN 11,600</div>
+            <button class="btn btn-primary btn-sm" data-add-to-cart data-id="s4" data-name="Power Bank 20000mAh" data-price="11600">Add to cart</button>
+          </div>
+        </article>
+        <article class="card product-card" data-id="s5" data-price="13300" data-cat="Home">
+          <div class="card-img-wrap">
+            <div class="skeleton skeleton-img" style="background:var(--pl);"></div>
+            <button class="wishlist-btn" data-wishlist data-id="s5"><i class="bi bi-heart"></i></button>
+          </div>
+          <div class="card-body">
+            <h3 class="product-title">LED Desk Lamp</h3>
+            <div class="product-price mb-2">NGN 13,300</div>
+            <button class="btn btn-primary btn-sm" data-add-to-cart data-id="s5" data-name="LED Desk Lamp" data-price="13300">Add to cart</button>
+          </div>
+        </article>
+        <article class="card product-card" data-id="s6" data-price="15000" data-cat="Women">
+          <div class="card-img-wrap">
+            <div class="skeleton skeleton-img" style="background:var(--pl);"></div>
+            <button class="wishlist-btn" data-wishlist data-id="s6"><i class="bi bi-heart"></i></button>
+          </div>
+          <div class="card-body">
+            <h3 class="product-title">High-Waist Jeans</h3>
+            <div class="product-price mb-2">NGN 15,000</div>
+            <button class="btn btn-primary btn-sm" data-add-to-cart data-id="s6" data-name="High-Waist Jeans" data-price="15000">Add to cart</button>
+          </div>
+        </article>
+        <article class="card product-card" data-id="s7" data-price="16700" data-cat="Men">
+          <div class="card-img-wrap">
+            <div class="skeleton skeleton-img" style="background:var(--pl);"></div>
+            <button class="wishlist-btn" data-wishlist data-id="s7"><i class="bi bi-heart"></i></button>
+          </div>
+          <div class="card-body">
+            <h3 class="product-title">Leather Belt</h3>
+            <div class="product-price mb-2">NGN 16,700</div>
+            <button class="btn btn-primary btn-sm" data-add-to-cart data-id="s7" data-name="Leather Belt" data-price="16700">Add to cart</button>
+          </div>
+        </article>
+        <article class="card product-card" data-id="s8" data-price="18400" data-cat="Tech">
+          <div class="card-img-wrap">
+            <div class="skeleton skeleton-img" style="background:var(--pl);"></div>
+            <button class="wishlist-btn" data-wishlist data-id="s8"><i class="bi bi-heart"></i></button>
+            <span class="badge-sale">-12%</span>
+          </div>
+          <div class="card-body">
+            <h3 class="product-title">Noise Cancelling Headphones</h3>
+            <div class="product-price mb-2">NGN 18,400</div>
+            <button class="btn btn-primary btn-sm" data-add-to-cart data-id="s8" data-name="Noise Cancelling Headphones" data-price="18400">Add to cart</button>
+          </div>
+        </article>
+        <article class="card product-card" data-id="s9" data-price="20100" data-cat="Home">
+          <div class="card-img-wrap">
+            <div class="skeleton skeleton-img" style="background:var(--pl);"></div>
+            <button class="wishlist-btn" data-wishlist data-id="s9"><i class="bi bi-heart"></i></button>
+          </div>
+          <div class="card-body">
+            <h3 class="product-title">Ceramic Dinner Set</h3>
+            <div class="product-price mb-2">NGN 20,100</div>
+            <button class="btn btn-primary btn-sm" data-add-to-cart data-id="s9" data-name="Ceramic Dinner Set" data-price="20100">Add to cart</button>
+          </div>
+        </article>
+        <article class="card product-card" data-id="s10" data-price="21800" data-cat="Women">
+          <div class="card-img-wrap">
+            <div class="skeleton skeleton-img" style="background:var(--pl);"></div>
+            <button class="wishlist-btn" data-wishlist data-id="s10"><i class="bi bi-heart"></i></button>
+          </div>
+          <div class="card-body">
+            <h3 class="product-title">Silk Blouse</h3>
+            <div class="product-price mb-2">NGN 21,800</div>
+            <button class="btn btn-primary btn-sm" data-add-to-cart data-id="s10" data-name="Silk Blouse" data-price="21800">Add to cart</button>
+          </div>
+        </article>
+      </div>
+
+      <div class="load-more-wrap">
+        <button class="btn btn-outline">Load more</button>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container-fluid-custom">
+      <div class="footer-bottom">
+        <span>&copy; 2026 ShopiLots</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/main.js"></script>
+  <script>
+    // Simple client-side filter
+    document.querySelectorAll("[data-filter]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        document.querySelectorAll("[data-filter]").forEach((c) => c.classList.remove("active"));
+        chip.classList.add("active");
+        const cat = chip.dataset.filter;
+        const cards = document.querySelectorAll("#shopGrid .product-card");
+        let visible = 0;
+        cards.forEach((card) => {
+          const show = cat === "all" || card.dataset.cat === cat;
+          card.style.display = show ? "" : "none";
+          if (show) visible++;
+        });
+        document.getElementById("resultCount").textContent = `Showing ${visible} products`;
+      });
+    });
+
+    // Respect ?cat= query param
+    const params = new URLSearchParams(location.search);
+    const catParam = params.get("cat");
+    if (catParam) {
+      const chip = document.querySelector(`[data-filter="${catParam}"]`);
+      if (chip) chip.click();
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ShopiLots – More for Less | Dropshipping Store</title>
+  <meta name="description" content="ShopiLots – Dropshipping store. Products imported from AliExpress, Alibaba, CJ Dropshipping and more. Fast shipping, secure payment, 24/7 support." />
+
+  <!-- Bootstrap 5 CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <!-- Bootstrap Icons -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Custom styles -->
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+
+  <!-- ========== HEADER ========== -->
+  <header class="site-header">
+    <div class="container-fluid-custom">
+      <div class="header-top">
+        <!-- Logo -->
+        <a href="index.html" class="logo">Shopi<span>Lots</span></a>
+
+        <!-- Search -->
+        <div class="search-bar d-none d-md-block">
+          <i class="bi bi-search search-icon"></i>
+          <input type="search" placeholder="Search for products, brands and more..." aria-label="Search products" />
+        </div>
+
+        <!-- Actions -->
+        <div class="header-actions">
+          <a href="pages/account.html" class="header-action" title="Account" aria-label="My account">
+            <i class="bi bi-person fs-5"></i>
+          </a>
+          <a href="pages/wishlist.html" class="header-action" title="Wishlist" aria-label="Wishlist">
+            <i class="bi bi-heart fs-5"></i>
+          </a>
+          <a href="pages/cart.html" class="header-action" title="Cart" aria-label="Shopping cart">
+            <i class="bi bi-bag fs-5"></i>
+            <span class="cart-badge" style="display:none;">0</span>
+          </a>
+          <button class="mobile-toggle d-lg-none" data-nav-toggle aria-label="Toggle menu">
+            <i class="bi bi-list fs-4"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pink navigation bar -->
+    <nav class="nav-bar">
+      <div class="container-fluid-custom">
+        <div class="navbar navbar-expand-lg p-0">
+          <div class="collapse navbar-collapse show" id="mainNav">
+            <ul class="navbar-nav flex-row flex-wrap w-100">
+              <li class="nav-item">
+                <a class="nav-link all-cat" href="pages/categories.html">
+                  <i class="bi bi-grid me-1"></i> All Categories
+                </a>
+              </li>
+              <li class="nav-item"><a class="nav-link active" href="index.html">Home</a></li>
+              <li class="nav-item"><a class="nav-link" href="pages/flash-sale.html">Flash Sale</a></li>
+              <li class="nav-item"><a class="nav-link" href="pages/new-arrivals.html">New Arrivals</a></li>
+              <li class="nav-item"><a class="nav-link" href="pages/best-sellers.html">Best Sellers</a></li>
+              <li class="nav-item"><a class="nav-link" href="pages/track-order.html">Track Order</a></li>
+              <li class="nav-item"><a class="nav-link" href="pages/help.html">Help</a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <!-- ========== MAIN CONTENT ========== -->
+  <main class="page-content">
+    <div class="container-fluid-custom py-4">
+
+      <!-- Hero -->
+      <section class="hero">
+        <div class="row align-items-center">
+          <div class="col-lg-7">
+            <h1>Your One-Stop Shop for Everything You Need!</h1>
+            <p class="trust-line">Fast shipping &nbsp;|&nbsp; Secure payment &nbsp;|&nbsp; 24/7 support</p>
+            <a href="pages/shop.html" class="btn btn-primary btn-lg">Shop Now</a>
+          </div>
+          <div class="col-lg-5 text-lg-end">
+            <div class="hero-badge">
+              <small>UP TO</small>
+              70% OFF
+              <small>BIG SALE</small>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Category tiles -->
+      <section class="category-row" aria-label="Shop by category">
+        <a href="pages/shop.html?cat=Women" class="category-tile">
+          <div class="icon-circle"><i class="bi bi-gender-female"></i></div>
+          <span>Women</span>
+        </a>
+        <a href="pages/shop.html?cat=Men" class="category-tile">
+          <div class="icon-circle"><i class="bi bi-gender-male"></i></div>
+          <span>Men</span>
+        </a>
+        <a href="pages/shop.html?cat=Kids" class="category-tile">
+          <div class="icon-circle"><i class="bi bi-emoji-smile"></i></div>
+          <span>Kids</span>
+        </a>
+        <a href="pages/shop.html?cat=Shoes" class="category-tile">
+          <div class="icon-circle"><i class="bi bi-lightning-charge"></i></div>
+          <span>Shoes</span>
+        </a>
+        <a href="pages/shop.html?cat=Bags" class="category-tile">
+          <div class="icon-circle"><i class="bi bi-handbag"></i></div>
+          <span>Bags</span>
+        </a>
+        <a href="pages/shop.html?cat=Tech" class="category-tile">
+          <div class="icon-circle"><i class="bi bi-phone"></i></div>
+          <span>Tech</span>
+        </a>
+        <a href="pages/shop.html?cat=Home" class="category-tile">
+          <div class="icon-circle"><i class="bi bi-house-door"></i></div>
+          <span>Home</span>
+        </a>
+        <a href="pages/shop.html?cat=Beauty" class="category-tile">
+          <div class="icon-circle"><i class="bi bi-flower1"></i></div>
+          <span>Beauty</span>
+        </a>
+        <a href="pages/shop.html?cat=Sports" class="category-tile">
+          <div class="icon-circle"><i class="bi bi-trophy"></i></div>
+          <span>Sports</span>
+        </a>
+      </section>
+
+      <!-- Trust strip -->
+      <div class="trust-strip">
+        <div class="trust-item"><i class="bi bi-truck"></i> Fast shipping</div>
+        <div class="trust-item"><i class="bi bi-shield-check"></i> Secure payment</div>
+        <div class="trust-item"><i class="bi bi-headset"></i> 24/7 support</div>
+        <div class="trust-item"><i class="bi bi-arrow-repeat"></i> Easy returns</div>
+      </div>
+
+      <!-- Featured Products -->
+      <section>
+        <div class="section-header">
+          <h2>Featured Products</h2>
+          <a href="pages/shop.html" class="btn btn-outline btn-sm">View all</a>
+        </div>
+        <p class="text-muted small mb-3">Imported from AliExpress, Alibaba &amp; CJ Dropshipping · Images loaded from supplier CDNs</p>
+
+        <div class="product-grid">
+          <!-- Product 1 -->
+          <article class="card product-card" data-id="p1" data-price="9800">
+            <div class="card-img-wrap">
+              <img class="product-img" src="https://images.unsplash.com/photo-1595777457583-95e059d581b8?w=400&h=400&fit=crop" alt="Product" loading="lazy" />
+              <button class="wishlist-btn" data-wishlist data-id="p1" aria-label="Add to wishlist">
+                <i class="bi bi-heart"></i>
+              </button>
+              <span class="badge-sale">-20%</span>
+            </div>
+            <div class="card-body">
+              <h3 class="product-title">Women's Elegant Dress</h3>
+              <small class="text-muted d-block mb-1">AliExpress</small>
+              <div class="d-flex align-items-center gap-1 mb-2">
+                <span class="product-price">NGN 9,800</span>
+                <span class="product-old-price">NGN 12,250</span>
+              </div>
+              <button class="btn btn-primary btn-sm"
+                      data-add-to-cart
+                      data-id="p1"
+                      data-name="Women's Elegant Dress"
+                      data-price="9800">
+                Add to cart
+              </button>
+            </div>
+          </article>
+
+          <!-- Product 2 -->
+          <article class="card product-card" data-id="p2" data-price="12100">
+            <div class="card-img-wrap">
+              <img class="product-img" src="https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=400&h=400&fit=crop" alt="Product" loading="lazy" />
+              <button class="wishlist-btn" data-wishlist data-id="p2" aria-label="Add to wishlist">
+                <i class="bi bi-heart"></i>
+              </button>
+            </div>
+            <div class="card-body">
+              <h3 class="product-title">Men's Casual Sneakers</h3>
+              <small class="text-muted d-block mb-1">CJ Dropshipping</small>
+              <div class="d-flex align-items-center gap-1 mb-2">
+                <span class="product-price">NGN 12,100</span>
+              </div>
+              <button class="btn btn-primary btn-sm"
+                      data-add-to-cart
+                      data-id="p2"
+                      data-name="Men's Casual Sneakers"
+                      data-price="12100">
+                Add to cart
+              </button>
+            </div>
+          </article>
+
+          <!-- Product 3 -->
+          <article class="card product-card" data-id="p3" data-price="14400">
+            <div class="card-img-wrap">
+              <img class="product-img" src="https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=400&h=400&fit=crop" alt="Product" loading="lazy" />
+              <button class="wishlist-btn" data-wishlist data-id="p3" aria-label="Add to wishlist">
+                <i class="bi bi-heart"></i>
+              </button>
+              <span class="badge-sale">-15%</span>
+            </div>
+            <div class="card-body">
+              <h3 class="product-title">Smart Watch Series X</h3>
+              <small class="text-muted d-block mb-1">Alibaba</small>
+              <div class="d-flex align-items-center gap-1 mb-2">
+                <span class="product-price">NGN 14,400</span>
+                <span class="product-old-price">NGN 16,900</span>
+              </div>
+              <button class="btn btn-primary btn-sm"
+                      data-add-to-cart
+                      data-id="p3"
+                      data-name="Smart Watch Series X"
+                      data-price="14400">
+                Add to cart
+              </button>
+            </div>
+          </article>
+
+          <!-- Product 4 -->
+          <article class="card product-card" data-id="p4" data-price="16700">
+            <div class="card-img-wrap">
+              <img class="product-img" src="https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=400&h=400&fit=crop" alt="Product" loading="lazy" />
+              <button class="wishlist-btn" data-wishlist data-id="p4" aria-label="Add to wishlist">
+                <i class="bi bi-heart"></i>
+              </button>
+            </div>
+            <div class="card-body">
+              <h3 class="product-title">Luxury Handbag</h3>
+              <div class="d-flex align-items-center gap-1 mb-2">
+                <span class="product-price">NGN 16,700</span>
+              </div>
+              <button class="btn btn-primary btn-sm"
+                      data-add-to-cart
+                      data-id="p4"
+                      data-name="Luxury Handbag"
+                      data-price="16700">
+                Add to cart
+              </button>
+            </div>
+          </article>
+
+          <!-- Product 5 -->
+          <article class="card product-card" data-id="p5" data-price="19000">
+            <div class="card-img-wrap">
+              <img class="product-img" src="https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=400&h=400&fit=crop" alt="Product" loading="lazy" />
+              <button class="wishlist-btn" data-wishlist data-id="p5" aria-label="Add to wishlist">
+                <i class="bi bi-heart"></i>
+              </button>
+              <span class="badge-sale">-10%</span>
+            </div>
+            <div class="card-body">
+              <h3 class="product-title">Wireless Earbuds Pro</h3>
+              <div class="d-flex align-items-center gap-1 mb-2">
+                <span class="product-price">NGN 19,000</span>
+                <span class="product-old-price">NGN 21,100</span>
+              </div>
+              <button class="btn btn-primary btn-sm"
+                      data-add-to-cart
+                      data-id="p5"
+                      data-name="Wireless Earbuds Pro"
+                      data-price="19000">
+                Add to cart
+              </button>
+            </div>
+          </article>
+          <!-- Product 6 - Alibaba -->
+          <article class="card product-card" data-id="p6" data-price="8500">
+            <div class="card-img-wrap">
+              <img class="product-img" src="https://images.unsplash.com/photo-1572635196237-14b3f281503f?w=400&h=400&fit=crop" alt="Sunglasses Classic" loading="lazy" />
+              <button class="wishlist-btn" data-wishlist data-id="p6" aria-label="Add to wishlist"><i class="bi bi-heart"></i></button>
+            </div>
+            <div class="card-body">
+              <h3 class="product-title">Sunglasses Classic</h3>
+              <small class="text-muted d-block mb-1">Alibaba</small>
+              <div class="d-flex align-items-center gap-1 mb-2">
+                <span class="product-price">NGN 8,500</span>
+              </div>
+              <button class="btn btn-primary btn-sm" data-add-to-cart data-id="p6" data-name="Sunglasses Classic" data-price="8500">Add to cart</button>
+            </div>
+          </article>
+
+          <!-- Product 7 - AliExpress -->
+          <article class="card product-card" data-id="p7" data-price="7200">
+            <div class="card-img-wrap">
+              <img class="product-img" src="https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=400&h=400&fit=crop" alt="Men's Basic Tee" loading="lazy" />
+              <button class="wishlist-btn" data-wishlist data-id="p7" aria-label="Add to wishlist"><i class="bi bi-heart"></i></button>
+              <span class="badge-new">NEW</span>
+            </div>
+            <div class="card-body">
+              <h3 class="product-title">Men's Basic Tee</h3>
+              <small class="text-muted d-block mb-1">AliExpress</small>
+              <div class="d-flex align-items-center gap-1 mb-2">
+                <span class="product-price">NGN 7,200</span>
+              </div>
+              <button class="btn btn-primary btn-sm" data-add-to-cart data-id="p7" data-name="Men's Basic Tee" data-price="7200">Add to cart</button>
+            </div>
+          </article>
+
+          <!-- Product 8 - CJ -->
+          <article class="card product-card" data-id="p8" data-price="11500">
+            <div class="card-img-wrap">
+              <img class="product-img" src="https://images.unsplash.com/photo-1560343090-f0409e92791a?w=400&h=400&fit=crop" alt="Kids Sneakers" loading="lazy" />
+              <button class="wishlist-btn" data-wishlist data-id="p8" aria-label="Add to wishlist"><i class="bi bi-heart"></i></button>
+            </div>
+            <div class="card-body">
+              <h3 class="product-title">Kids Sneakers</h3>
+              <small class="text-muted d-block mb-1">CJ Dropshipping</small>
+              <div class="d-flex align-items-center gap-1 mb-2">
+                <span class="product-price">NGN 11,500</span>
+              </div>
+              <button class="btn btn-primary btn-sm" data-add-to-cart data-id="p8" data-name="Kids Sneakers" data-price="11500">Add to cart</button>
+            </div>
+          </article>
+
+        </div>
+      </section>
+
+      <!-- Flash Sale teaser -->
+      <section class="mb-5">
+        <div class="flash-banner">
+          <div>
+            <h2>Flash Sale</h2>
+            <p class="mb-0 opacity-75 small">Prices drop for a short time only</p>
+          </div>
+          <div class="countdown" data-countdown="2026-11-22T23:59:59">
+            <div class="countdown-unit">
+              <span class="num" data-h>02</span>
+              <span class="label">Hrs</span>
+            </div>
+            <div class="countdown-unit">
+              <span class="num" data-m>14</span>
+              <span class="label">Min</span>
+            </div>
+            <div class="countdown-unit">
+              <span class="num" data-s>36</span>
+              <span class="label">Sec</span>
+            </div>
+          </div>
+          <a href="pages/flash-sale.html" class="btn btn-dark btn-sm">Shop Flash Sale</a>
+        </div>
+      </section>
+
+      <!-- New Arrivals teaser -->
+      <section>
+        <div class="section-header">
+          <h2>New Arrivals</h2>
+          <a href="pages/new-arrivals.html" class="btn btn-outline btn-sm">See all new</a>
+        </div>
+        <div class="product-grid">
+          <article class="card product-card" data-id="n1" data-price="5900">
+            <div class="card-img-wrap">
+              <img class="product-img" src="https://picsum.photos/seed/shop1/400/400" alt="Product" loading="lazy" />
+              <span class="badge-new">NEW</span>
+              <button class="wishlist-btn" data-wishlist data-id="n1"><i class="bi bi-heart"></i></button>
+            </div>
+            <div class="card-body">
+              <h3 class="product-title">Summer Crop Top</h3>
+              <div class="product-price mb-2">NGN 5,900</div>
+              <button class="btn btn-primary btn-sm" data-add-to-cart data-id="n1" data-name="Summer Crop Top" data-price="5900">Add to cart</button>
+            </div>
+          </article>
+          <article class="card product-card" data-id="n2" data-price="7300">
+            <div class="card-img-wrap">
+              <img class="product-img" src="https://picsum.photos/seed/na1/400/400" alt="Product" loading="lazy" />
+              <span class="badge-new">NEW</span>
+              <button class="wishlist-btn" data-wishlist data-id="n2"><i class="bi bi-heart"></i></button>
+            </div>
+            <div class="card-body">
+              <h3 class="product-title">Kids Denim Set</h3>
+              <div class="product-price mb-2">NGN 7,300</div>
+              <button class="btn btn-primary btn-sm" data-add-to-cart data-id="n2" data-name="Kids Denim Set" data-price="7300">Add to cart</button>
+            </div>
+          </article>
+          <article class="card product-card" data-id="n3" data-price="8700">
+            <div class="card-img-wrap">
+              <img class="product-img" src="https://picsum.photos/seed/na2/400/400" alt="Product" loading="lazy" />
+              <span class="badge-new">NEW</span>
+              <button class="wishlist-btn" data-wishlist data-id="n3"><i class="bi bi-heart"></i></button>
+            </div>
+            <div class="card-body">
+              <h3 class="product-title">Bluetooth Speaker Mini</h3>
+              <div class="product-price mb-2">NGN 8,700</div>
+              <button class="btn btn-primary btn-sm" data-add-to-cart data-id="n3" data-name="Bluetooth Speaker Mini" data-price="8700">Add to cart</button>
+            </div>
+          </article>
+          <article class="card product-card" data-id="n4" data-price="10100">
+            <div class="card-img-wrap">
+              <img class="product-img" src="https://picsum.photos/seed/na3/400/400" alt="Product" loading="lazy" />
+              <span class="badge-new">NEW</span>
+              <button class="wishlist-btn" data-wishlist data-id="n4"><i class="bi bi-heart"></i></button>
+            </div>
+            <div class="card-body">
+              <h3 class="product-title">Canvas Tote Bag</h3>
+              <div class="product-price mb-2">NGN 10,100</div>
+              <button class="btn btn-primary btn-sm" data-add-to-cart data-id="n4" data-name="Canvas Tote Bag" data-price="10100">Add to cart</button>
+            </div>
+          </article>
+          <article class="card product-card" data-id="n5" data-price="11500">
+            <div class="card-img-wrap">
+              <img class="product-img" src="https://picsum.photos/seed/na4/400/400" alt="Product" loading="lazy" />
+              <span class="badge-new">NEW</span>
+              <button class="wishlist-btn" data-wishlist data-id="n5"><i class="bi bi-heart"></i></button>
+            </div>
+            <div class="card-body">
+              <h3 class="product-title">Sports Running Shoes</h3>
+              <div class="product-price mb-2">NGN 11,500</div>
+              <button class="btn btn-primary btn-sm" data-add-to-cart data-id="n5" data-name="Sports Running Shoes" data-price="11500">Add to cart</button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- ========== FOOTER ========== -->
+  <footer class="site-footer">
+    <div class="container-fluid-custom">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="index.html" class="logo">ShopiLots</a>
+          <p>More for Less. Nigeria’s friendly dropshipping store. Products imported from AliExpress, Alibaba, CJ Dropshipping and other trusted suppliers — we never hold stock.</p>
+        </div>
+        <div class="footer-col">
+          <h5>Shop</h5>
+          <ul>
+            <li><a href="pages/shop.html">All products</a></li>
+            <li><a href="pages/flash-sale.html">Flash Sale</a></li>
+            <li><a href="pages/new-arrivals.html">New Arrivals</a></li>
+            <li><a href="pages/best-sellers.html">Best Sellers</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h5>Help</h5>
+          <ul>
+            <li><a href="pages/track-order.html">Track order</a></li>
+            <li><a href="pages/help.html">Help centre</a></li>
+            <li><a href="pages/contact.html">Contact us</a></li>
+            <li><a href="pages/help.html">Returns & refunds</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h5>Account</h5>
+          <ul>
+            <li><a href="pages/login.html">Log in</a></li>
+            <li><a href="pages/account.html">My account</a></li>
+            <li><a href="pages/wishlist.html">Wishlist</a></li>
+            <li><a href="pages/cart.html">Cart</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; 2026 ShopiLots. All rights reserved.</span>
+        <span>Products from AliExpress · Alibaba · CJ Dropshipping</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Bootstrap JS -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <!-- App JS -->
+  <script src="/main.js"></script>
+</body>
+</html>

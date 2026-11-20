@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>New Arrivals – ShopiLots</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container-fluid-custom">
+      <div class="header-top">
+        <a href="../index.html" class="logo">Shopi<span>Lots</span></a>
+        <div class="search-bar d-none d-md-block">
+          <i class="bi bi-search search-icon"></i>
+          <input type="search" placeholder="Search for products, brands and more..." />
+        </div>
+        <div class="header-actions">
+          <a href="account.html" class="header-action"><i class="bi bi-person fs-5"></i></a>
+          <a href="wishlist.html" class="header-action"><i class="bi bi-heart fs-5"></i></a>
+          <a href="cart.html" class="header-action"><i class="bi bi-bag fs-5"></i><span class="cart-badge" style="display:none;">0</span></a>
+        </div>
+      </div>
+    </div>
+    <nav class="nav-bar">
+      <div class="container-fluid-custom">
+        <ul class="navbar-nav flex-row flex-wrap">
+          <li class="nav-item"><a class="nav-link" href="categories.html">All Categories</a></li>
+          <li class="nav-item"><a class="nav-link" href="../index.html">Home</a></li>
+          <li class="nav-item"><a class="nav-link" href="flash-sale.html">Flash Sale</a></li>
+          <li class="nav-item"><a class="nav-link active" href="new-arrivals.html">New Arrivals</a></li>
+          <li class="nav-item"><a class="nav-link" href="best-sellers.html">Best Sellers</a></li>
+          <li class="nav-item"><a class="nav-link" href="track-order.html">Track Order</a></li>
+          <li class="nav-item"><a class="nav-link" href="help.html">Help</a></li>
+        </ul>
+      </div>
+    </nav>
+  </header>
+
+  <main class="page-content">
+    <div class="container-fluid-custom py-4">
+      <div class="section-header">
+        <h1>New Arrivals</h1>
+        <span class="text-muted">Newest products imported from AliExpress, Alibaba & CJ</span>
+      </div>
+      <div class="filter-row mb-4">
+        <button class="chip active">All</button>
+        <button class="chip">This week</button>
+        <button class="chip">Women</button>
+        <button class="chip">Men</button>
+        <button class="chip">Tech</button>
+      </div>
+      <div class="product-grid">
+        <article class="card product-card" data-id="na1" data-price="5900">
+          <div class="card-img-wrap">
+            <div class="skeleton skeleton-img" style="background:var(--pl);"></div>
+            <span class="badge-new">NEW</span>
+            <button class="wishlist-btn" data-wishlist data-id="na1"><i class="bi bi-heart"></i></button>
+          </div>
+          <div class="card-body">
+            <h3 class="product-title">Summer Crop Top</h3>
+            <div class="product-price mb-1">NGN 5,900</div>
+            <small class="text-muted d-block mb-2">AliExpress · Imported 2 days ago</small>
+            <button class="btn btn-primary btn-sm" data-add-to-cart data-id="na1" data-name="Summer Crop Top" data-price="5900">Add to cart</button>
+          </div>
+        </article>
+        <article class="card product-card" data-id="na2" data-price="7300">
+          <div class="card-img-wrap">
+            <div class="skeleton skeleton-img" style="background:var(--pl);"></div>
+            <span class="badge-new">NEW</span>
+            <button class="wishlist-btn" data-wishlist data-id="na2"><i class="bi bi-heart"></i></button>
+          </div>
+          <div class="card-body">
+            <h3 class="product-title">Kids Denim Set</h3>
+            <div class="product-price mb-1">NGN 7,300</div>
+            <small class="text-muted d-block mb-2">CJ Dropshipping · Imported 3 days ago</small>
+            <button class="btn btn-primary btn-sm" data-add-to-cart data-id="na2" data-name="Kids Denim Set" data-price="7300">Add to cart</button>
+          </div>
+        </article>
+        <article class="card product-card" data-id="na3" data-price="8700">
+          <div class="card-img-wrap">
+            <div class="skeleton skeleton-img" style="background:var(--pl);"></div>
+            <span class="badge-new">NEW</span>
+            <button class="wishlist-btn" data-wishlist data-id="na3"><i class="bi bi-heart"></i></button>
+          </div>
+          <div class="card-body">
+            <h3 class="product-title">Bluetooth Speaker Mini</h3>
+            <div class="product-price mb-1">NGN 8,700</div>
+            <small class="text-muted d-block mb-2">Alibaba · Imported 1 day ago</small>
+            <button class="btn btn-primary btn-sm" data-add-to-cart data-id="na3" data-name="Bluetooth Speaker Mini" data-price="8700">Add to cart</button>
+          </div>
+        </article>
+        <article class="card product-card" data-id="na4" data-price="10100">
+          <div class="card-img-wrap">
+            <div class="skeleton skeleton-img" style="background:var(--pl);"></div>
+            <span class="badge-new">NEW</span>
+            <button class="wishlist-btn" data-wishlist data-id="na4"><i class="bi bi-heart"></i></button>
+          </div>
+          <div class="card-body">
+            <h3 class="product-title">Canvas Tote Bag</h3>
+            <div class="product-price mb-1">NGN 10,100</div>
+            <small class="text-muted d-block mb-2">AliExpress · Imported 4 days ago</small>
+            <button class="btn btn-primary btn-sm" data-add-to-cart data-id="na4" data-name="Canvas Tote Bag" data-price="10100">Add to cart</button>
+          </div>
+        </article>
+        <article class="card product-card" data-id="na5" data-price="11500">
+          <div class="card-img-wrap">
+            <div class="skeleton skeleton-img" style="background:var(--pl);"></div>
+            <span class="badge-new">NEW</span>
+            <button class="wishlist-btn" data-wishlist data-id="na5"><i class="bi bi-heart"></i></button>
+          </div>
+          <div class="card-body">
+            <h3 class="product-title">Sports Running Shoes</h3>
+            <div class="product-price mb-1">NGN 11,500</div>
+            <small class="text-muted d-block mb-2">CJ · Imported 5 days ago</small>
+            <button class="btn btn-primary btn-sm" data-add-to-cart data-id="na5" data-name="Sports Running Shoes" data-price="11500">Add to cart</button>
+          </div>
+        </article>
+        <article class="card product-card" data-id="na6" data-price="12900">
+          <div class="card-img-wrap">
+            <div class="skeleton skeleton-img" style="background:var(--pl);"></div>
+            <span class="badge-new">NEW</span>
+            <button class="wishlist-btn" data-wishlist data-id="na6"><i class="bi bi-heart"></i></button>
+          </div>
+          <div class="card-body">
+            <h3 class="product-title">Phone Holder Car Mount</h3>
+            <div class="product-price mb-1">NGN 12,900</div>
+            <small class="text-muted d-block mb-2">AliExpress · Imported today</small>
+            <button class="btn btn-primary btn-sm" data-add-to-cart data-id="na6" data-name="Phone Holder Car Mount" data-price="12900">Add to cart</button>
+          </div>
+        </article>
+      </div>
+      <div class="load-more-wrap">
+        <button class="btn btn-outline">Load more new arrivals</button>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container-fluid-custom">
+      <div class="footer-bottom"><span>&copy; 2026 ShopiLots · New stock from AliExpress, Alibaba & CJ Dropshipping</span></div>
+    </div>
+  </footer>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/main.js"></script>
+</body>
+</html>
