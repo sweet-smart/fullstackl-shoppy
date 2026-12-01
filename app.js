@@ -1,0 +1,1 @@
+require("./shoppylot-backky/app");

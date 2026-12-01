@@ -29,71 +29,44 @@
     </aside>
     <main class="admin-main">
       <h1 class="h3 mb-3">Suppliers</h1>
-      <p class="text-muted mb-4">Who ships your products. Products are imported from these platforms; images stay as remote links.</p>
+      <p class="text-muted mb-4">CJ Dropshipping is the catalogue and fulfilment provider for this store.</p>
       <div class="row g-3">
         <div class="col-md-6 col-lg-4">
           <div class="card p-4">
-            <h2 class="h5">AliExpress</h2>
-            <p class="small text-muted mb-2">Global marketplace · China</p>
-            <ul class="small mb-3">
-              <li>Products: 420</li>
-              <li>Avg. shipping: 12–18 days</li>
-              <li>API / link import supported</li>
-            </ul>
-            <span class="status-pill status-delivered">Connected</span>
-          </div>
-        </div>
-        <div class="col-md-6 col-lg-4">
-          <div class="card p-4">
-            <h2 class="h5">Alibaba</h2>
-            <p class="small text-muted mb-2">Wholesale · China</p>
-            <ul class="small mb-3">
-              <li>Products: 85</li>
-              <li>Avg. shipping: 15–25 days</li>
-              <li>Link import supported</li>
-            </ul>
-            <span class="status-pill status-delivered">Connected</span>
-          </div>
-        </div>
-        <div class="col-md-6 col-lg-4">
-          <div class="card p-4">
             <h2 class="h5">CJ Dropshipping</h2>
-            <p class="small text-muted mb-2">Fulfilment partner</p>
-            <ul class="small mb-3">
-              <li>Products: 310</li>
-              <li>Avg. shipping: 10–16 days</li>
-              <li>API + auto fulfilment</li>
-            </ul>
-            <span class="status-pill status-delivered">Connected</span>
-          </div>
-        </div>
-        <div class="col-md-6 col-lg-4">
-          <div class="card p-4">
-            <h2 class="h5">Temu</h2>
-            <p class="small text-muted mb-2">Marketplace</p>
-            <ul class="small mb-3">
-              <li>Products: 24</li>
-              <li>Avg. shipping: 12–20 days</li>
-              <li>Link import</li>
-            </ul>
-            <span class="status-pill status-processing">Beta</span>
-          </div>
-        </div>
-        <div class="col-md-6 col-lg-4">
-          <div class="card p-4">
-            <h2 class="h5">Local suppliers</h2>
-            <p class="small text-muted mb-2">Nigeria stock</p>
-            <ul class="small mb-3">
-              <li>Products: 18</li>
-              <li>Avg. shipping: 2–5 days</li>
-              <li>Manual / CSV</li>
-            </ul>
-            <span class="status-pill status-delivered">Active</span>
+            <p class="small text-muted mb-2">Product import, variant selection, shipping quote, paid-order submission, and tracking sync.</p>
+            <p class="small mb-3">Set <code>CJ_API_KEY</code> in the server environment to enable API requests. The key is never shown in the admin UI.</p>
+            <div class="d-flex flex-wrap gap-2">
+              <button type="button" class="btn btn-outline btn-sm" id="testCjConnection">Test CJ connection</button>
+              <a href="import.html" class="btn btn-primary btn-sm">Import CJ product</a>
+            </div>
+            <p class="small mt-3 mb-0" id="cjConnectionStatus" role="status" aria-live="polite"></p>
           </div>
         </div>
       </div>
     </main>
   </div>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/api.js"></script>
+  <script src="/admin-gate.js"></script>
+  <script>
+    document.getElementById("testCjConnection").addEventListener("click", async function () {
+      var button = this;
+      var status = document.getElementById("cjConnectionStatus");
+      button.disabled = true;
+      status.textContent = "Checking CJ API credentials…";
+      status.className = "small mt-3 mb-0 text-muted";
+      try {
+        await ShopiLotsAPI.adminTestCjConnection();
+        status.textContent = "CJ API connection succeeded. You can now load product details and images.";
+        status.className = "small mt-3 mb-0 text-success";
+      } catch (error) {
+        status.textContent = error.message || "CJ API connection failed. Check the server configuration.";
+        status.className = "small mt-3 mb-0 text-danger";
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
 </body>
 </html>

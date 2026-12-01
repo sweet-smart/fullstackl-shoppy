@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Checkout – ShopiLots</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container-fluid-custom">
+      <div class="header-top">
+        <a href="/index.html" class="logo">Shopi<span>Lots</span></a>
+        <a href="/pages/cart.html" class="header-action" aria-label="Back to cart"><i class="bi bi-bag fs-5"></i></a>
+      </div>
+    </div>
+  </header>
+  <main class="page-content">
+    <div class="container-fluid-custom py-4">
+      <h1 class="mb-4">Checkout</h1>
+      <div id="checkoutMessage" class="alert alert-danger" role="alert" hidden></div>
+      <div class="row g-4">
+        <div class="col-lg-7">
+          <div class="card p-4">
+            <h2 class="h5 mb-3">Delivery details</h2>
+            <form id="checkoutForm">
+              <div class="mb-3">
+                <label class="form-label" for="fullName">Full name</label>
+                <input class="form-control" id="fullName" autocomplete="name" required />
+              </div>
+              <div class="mb-3">
+                <label class="form-label" for="phone">Phone</label>
+                <input class="form-control" id="phone" type="tel" autocomplete="tel" required />
+              </div>
+              <div class="mb-3">
+                <label class="form-label" for="line1">Address</label>
+                <input class="form-control" id="line1" autocomplete="address-line1" required />
+              </div>
+              <div class="mb-3">
+                <label class="form-label" for="line2">Address line 2</label>
+                <input class="form-control" id="line2" autocomplete="address-line2" />
+              </div>
+              <div class="row">
+                <div class="col-md-6 mb-3">
+                  <label class="form-label" for="city">City</label>
+                  <input class="form-control" id="city" autocomplete="address-level2" required />
+                </div>
+                <div class="col-md-6 mb-3">
+                  <label class="form-label" for="state">State</label>
+                  <input class="form-control" id="state" autocomplete="address-level1" required />
+                </div>
+              </div>
+              <div class="mb-3">
+                <label class="form-label" for="zip">Postal / ZIP code (optional)</label>
+                <input class="form-control" id="zip" autocomplete="postal-code" />
+              </div>
+              <div class="mb-3">
+                <label class="form-label" for="country">Country code</label>
+                <input class="form-control" id="country" value="NG" maxlength="2" pattern="[A-Za-z]{2}" title="Enter a two-letter country code, such as NG or US" autocomplete="off" required />
+              </div>
+              <div class="mb-3">
+                <label class="form-label" for="note">Delivery note (optional)</label>
+                <textarea class="form-control" id="note" rows="2"></textarea>
+              </div>
+              <div class="card p-3 mb-3 border">
+                <div class="d-flex align-items-center gap-2">
+                  <i class="bi bi-shield-lock fs-5 text-primary" aria-hidden="true"></i>
+                  <strong>Secure checkout with Paystack</strong>
+                </div>
+                <p class="small text-muted mb-0 mt-2">
+                  You will complete payment on Paystack. Available payment options are shown on their secure checkout.
+                  Charges are in NGN.
+                </p>
+              </div>
+              <button class="btn btn-primary w-100" type="submit" id="placeOrder">Continue to Paystack</button>
+            </form>
+          </div>
+        </div>
+        <div class="col-lg-5">
+          <div class="order-summary sticky-summary">
+            <h2 class="h5">Order summary</h2>
+            <p id="cartSummary" class="small text-muted">Checking your cart…</p>
+            <div class="summary-row"><span>Subtotal</span><span id="subtotal">—</span></div>
+            <div class="summary-row"><span>Shipping</span><span id="shipping">NGN 2,500</span></div>
+            <div class="summary-row total"><span>Total</span><span id="total">—</span></div>
+            <a href="/pages/cart.html" class="btn btn-outline w-100 mt-2">Back to cart</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+  <script src="/api.js"></script>
+  <script src="/main.js"></script>
+  <script src="/auth-gate.js"></script>
+  <script>
+    (function () {
+      var shippingKobo = 250000;
+      var checkoutItems = [];
+      var message = document.getElementById("checkoutMessage");
+
+      function money(kobo) {
+        return new Intl.NumberFormat("en-NG", {
+          style: "currency",
+          currency: "NGN",
+          maximumFractionDigits: 2
+        }).format(Number(kobo || 0) / 100);
+      }
+
+      function showError(text) {
+        message.textContent = text;
+        message.hidden = false;
+      }
+
+      async function loadCheckout() {
+        try {
+          var cart = ShopiLots.getCart();
+          if (!cart.length) throw new Error("Your cart is empty.");
+          var result = await ShopiLotsAPI.validateCart(
+            cart.map(function (item) { return { productId: item.id, qty: item.qty || 1 }; })
+          );
+          checkoutItems = result.items || [];
+          if (!checkoutItems.length) throw new Error("Your cart has no available products.");
+          document.getElementById("cartSummary").textContent =
+            checkoutItems.map(function (item) {
+              return item.title + " × " + item.qty;
+            }).join(", ");
+          document.getElementById("subtotal").textContent = money(result.totalKobo);
+          document.getElementById("total").textContent = money(result.totalKobo + shippingKobo);
+          var userResult = await ShopiLotsAPI.me();
+          var user = userResult.user || {};
+          document.getElementById("fullName").value = user.name || "";
+          document.getElementById("phone").value = user.phone || "";
+        } catch (error) {
+          showError(error.message || "Could not load your order.");
+          document.getElementById("placeOrder").disabled = true;
+        }
+      }
+
+      document.getElementById("checkoutForm").addEventListener("submit", async function (event) {
+        event.preventDefault();
+        if (!checkoutItems.length) return;
+        var button = document.getElementById("placeOrder");
+        button.disabled = true;
+        message.hidden = true;
+        try {
+          var result = await ShopiLotsAPI.checkout({
+            items: checkoutItems.map(function (item) {
+              return { productId: item.productId, qty: item.qty };
+            }),
+            shippingKobo: shippingKobo,
+            address: {
+              fullName: document.getElementById("fullName").value.trim(),
+              phone: document.getElementById("phone").value.trim(),
+              line1: document.getElementById("line1").value.trim(),
+              line2: document.getElementById("line2").value.trim(),
+              city: document.getElementById("city").value.trim(),
+              state: document.getElementById("state").value.trim(),
+              country: document.getElementById("country").value.trim(),
+              zip: document.getElementById("zip").value.trim(),
+              note: document.getElementById("note").value.trim()
+            }
+          });
+          if (!result.payment || !result.payment.authorization_url) {
+            throw new Error("Paystack did not return a checkout link.");
+          }
+          window.location.assign(result.payment.authorization_url);
+        } catch (error) {
+          showError(error.message || "Could not start checkout.");
+          button.disabled = false;
+        }
+      });
+
+      loadCheckout();
+    })();
+  </script>
+</body>
+</html>

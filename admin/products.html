@@ -19,10 +19,6 @@
         <a href="import.html"><i class="bi bi-cloud-download"></i> Import</a>
         <a href="orders.html"><i class="bi bi-bag-check"></i> Orders</a>
         <a href="customers.html"><i class="bi bi-people"></i> Customers</a>
-        <a href="coupons.html"><i class="bi bi-ticket"></i> Coupons</a>
-        <a href="marketing.html"><i class="bi bi-megaphone"></i> Marketing</a>
-        <a href="analytics.html"><i class="bi bi-graph-up"></i> Analytics</a>
-        <a href="suppliers.html"><i class="bi bi-truck"></i> Suppliers</a>
         <a href="settings.html"><i class="bi bi-gear"></i> Settings</a>
         <a href="logout.html"><i class="bi bi-box-arrow-right"></i> Logout</a>
       </nav>
@@ -31,32 +27,243 @@
       <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
         <h1 class="h3 mb-0">Products</h1>
         <div class="d-flex gap-2">
-          <a href="import.html" class="btn btn-outline btn-sm">Import</a>
-          <button class="btn btn-primary btn-sm">+ Add Product</button>
+          <a href="import.html" class="btn btn-outline btn-sm">Import from supplier</a>
+          <button type="button" class="btn btn-primary btn-sm" id="btnAddProduct">+ Add Product</button>
         </div>
       </div>
-      <div class="mb-3">
-        <input type="search" class="form-control" placeholder="Search products..." style="max-width:320px;" />
+      <p id="apiStatus" class="small text-muted mb-3">Connecting to API…</p>
+      <div class="card p-4 mb-4" id="productFormCard" style="display:none;">
+        <h2 class="h5 mb-3" id="formTitle">Add product</h2>
+        <form id="productForm">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">Product name *</label>
+              <input type="text" class="form-control" id="productName" required />
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">Price (NGN) *</label>
+              <input type="number" class="form-control" id="productPrice" required min="0" step="100" />
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">Old price</label>
+              <input type="number" class="form-control" id="productOldPrice" min="0" step="100" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Supplier</label>
+              <input class="form-control" id="productSupplier" value="CJ Dropshipping" readonly />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Category</label>
+              <select class="form-select" id="productCategory">
+                <option>Women</option><option>Men</option><option>Kids</option>
+                <option>Shoes</option><option>Bags</option><option>Tech</option>
+                <option>Home</option><option>Beauty</option><option>Sports</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Stock</label>
+              <input type="number" class="form-control" id="productStock" min="0" required />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">CJ variant SKU *</label>
+              <input type="text" class="form-control" id="productSku" required />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">CJ variant ID *</label>
+              <input type="text" class="form-control" id="productVariantId" required />
+            </div>
+            <div class="col-md-8">
+              <label class="form-label" for="productImage">Image URL</label>
+              <input type="url" class="form-control" id="productImage" placeholder="https://..." />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="productImageFile">Or upload image (max 3 MB)</label>
+              <input type="file" class="form-control" id="productImageFile" accept="image/jpeg,image/png,image/webp,image/gif" />
+              <small id="imageUploadStatus" class="text-muted" role="status"></small>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">Status</label>
+              <select class="form-select" id="productStatus">
+                <option value="active">Active</option>
+                <option value="draft">Draft</option>
+                <option value="paused">Paused</option>
+              </select>
+            </div>
+            <div class="col-md-3 d-flex align-items-end">
+              <img id="imagePreview" alt="" width="64" height="64" class="rounded border" style="object-fit:cover;display:none;" />
+            </div>
+            <div class="col-12">
+              <label class="form-label">Description</label>
+              <textarea class="form-control" id="productDesc" rows="2"></textarea>
+            </div>
+            <div class="col-12 d-flex gap-2">
+              <button type="submit" class="btn btn-primary" id="btnSave">Save product</button>
+              <button type="button" class="btn btn-outline" id="btnCancelForm">Cancel</button>
+            </div>
+          </div>
+        </form>
       </div>
       <div class="card">
         <div class="table-responsive">
-          <table class="table mb-0">
+          <table class="table mb-0 align-middle">
             <thead>
-              <tr><th>Product</th><th>Supplier</th><th>Stock</th><th>Price</th><th>Status</th><th></th></tr>
+              <tr><th></th><th>Product</th><th>Supplier</th><th>Category</th><th>Stock</th><th>Price</th><th>Status</th><th></th></tr>
             </thead>
-            <tbody>
-              <tr><td>Elegant Dress</td><td>CJ</td><td>48</td><td>12,500</td><td><span class="status-pill status-delivered">Active</span></td><td><button class="btn btn-sm btn-outline">Edit</button></td></tr>
-              <tr><td>Casual Sneakers</td><td>CJ</td><td>12</td><td>18,900</td><td><span class="status-pill status-delivered">Active</span></td><td><button class="btn btn-sm btn-outline">Edit</button></td></tr>
-              <tr><td>Smart Watch</td><td>AliExpress</td><td>0</td><td>22,500</td><td><span class="status-pill status-pending">Paused</span></td><td><button class="btn btn-sm btn-outline">Edit</button></td></tr>
-              <tr><td>Luxury Handbag</td><td>Alibaba</td><td>7</td><td>15,200</td><td><span class="status-pill status-delivered">Active</span></td><td><button class="btn btn-sm btn-outline">Edit</button></td></tr>
-              <tr><td>Wireless Earbuds</td><td>CJ</td><td>31</td><td>11,900</td><td><span class="status-pill status-processing">Draft</span></td><td><button class="btn btn-sm btn-outline">Edit</button></td></tr>
-            </tbody>
+            <tbody id="productsTableBody"></tbody>
           </table>
         </div>
       </div>
-      <p class="small text-muted mt-2">Images are stored as remote supplier URLs only (AliExpress, Alibaba, CJ). Broken links show a "Fix image" tag.</p>
     </main>
   </div>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/api.js"></script>
+  <script src="/main.js"></script>
+  <script>
+    (function () {
+      if (!window.ShopiLotsAPI || !ShopiLotsAPI.isLoggedIn()) {
+        document.getElementById("apiStatus").textContent = "Please log in as admin first.";
+        document.getElementById("apiStatus").className = "small text-danger mb-3";
+        setTimeout(function () { location.href = "../login.html"; }, 1200);
+        return;
+      }
+      if (!ShopiLotsAPI.isAdmin()) {
+        document.getElementById("apiStatus").textContent = "Admin account required.";
+        return;
+      }
+      var editingId = null;
+      function nairaToKobo(n) { return Math.round(Number(n) * 100); }
+      function koboToNaira(k) { return (Number(k) || 0) / 100; }
+      function escapeHtml(value) {
+        return String(value == null ? "" : value).replace(/[&<>"']/g, function (character) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character];
+        });
+      }
+      function showPreview(url) {
+        var img = document.getElementById("imagePreview");
+        if (url) { img.src = url; img.style.display = "block"; }
+        else img.style.display = "none";
+      }
+      async function loadTable() {
+        var status = document.getElementById("apiStatus");
+        try {
+          var data = await ShopiLotsAPI.adminProducts();
+          var items = data.items || [];
+          status.textContent = items.length + " products · API " + ShopiLotsAPI.base;
+          status.className = "small text-muted mb-3";
+          var tbody = document.getElementById("productsTableBody");
+          if (!items.length) {
+            tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">No products yet.</td></tr>';
+            return;
+          }
+          tbody.innerHTML = items.map(function (p) {
+            var img = escapeHtml((p.imageUrls && p.imageUrls[0]) || "");
+            return '<tr data-id="' + escapeHtml(p._id) + '">' +
+              '<td><img src="' + img + '" alt="" width="40" height="40" style="object-fit:cover;border-radius:8px;" onerror="this.style.opacity=0.3" /></td>' +
+              "<td><strong>" + escapeHtml(p.title) + "</strong></td>" +
+              "<td>" + escapeHtml(p.supplier && p.supplier.name) + "</td>" +
+              "<td>" + escapeHtml(p.category) + "</td>" +
+              "<td>" + escapeHtml(p.stock != null ? p.stock : "") + "</td>" +
+              "<td>" + koboToNaira(p.priceKobo).toLocaleString() + "</td>" +
+              "<td>" + escapeHtml(p.status) + "</td>" +
+              '<td><button type="button" class="btn btn-sm btn-outline me-1 btn-edit">Edit</button>' +
+              '<button type="button" class="btn btn-sm btn-outline text-danger btn-del">Delete</button></td></tr>';
+          }).join("");
+        } catch (err) {
+          status.textContent = "API error: " + err.message;
+          status.className = "small text-danger mb-3";
+        }
+      }
+      document.getElementById("btnAddProduct").onclick = function () {
+        editingId = null;
+        document.getElementById("productForm").reset();
+        document.getElementById("formTitle").textContent = "Add product";
+        document.getElementById("productFormCard").style.display = "block";
+        showPreview("");
+      };
+      document.getElementById("btnCancelForm").onclick = function () {
+        document.getElementById("productFormCard").style.display = "none";
+      };
+      document.getElementById("productImage").oninput = function () { showPreview(this.value); };
+      document.getElementById("productImageFile").onchange = async function () {
+        var file = this.files && this.files[0];
+        if (!file) return;
+        var status = document.getElementById("imageUploadStatus");
+        status.textContent = "Uploading image…";
+        status.className = "text-muted";
+        try {
+          var result = await ShopiLotsAPI.uploadProductImage(file);
+          document.getElementById("productImage").value = result.url;
+          showPreview(result.url);
+          status.textContent = "Image uploaded. Save the product to keep this image.";
+          status.className = "text-success";
+        } catch (error) {
+          status.textContent = error.message || "Image upload failed.";
+          status.className = "text-danger";
+        }
+      };
+      document.getElementById("productForm").onsubmit = async function (e) {
+        e.preventDefault();
+        var imageUrl = document.getElementById("productImage").value.trim();
+        if (!imageUrl) { alert("Enter an image URL or upload an image."); return; }
+        var body = {
+          title: document.getElementById("productName").value.trim(),
+          priceKobo: nairaToKobo(document.getElementById("productPrice").value),
+          oldPriceKobo: document.getElementById("productOldPrice").value ? nairaToKobo(document.getElementById("productOldPrice").value) : null,
+          category: document.getElementById("productCategory").value,
+          stock: Number(document.getElementById("productStock").value) || 0,
+          imageUrls: [imageUrl],
+          supplier: {
+            name: "CJ Dropshipping",
+            sku: document.getElementById("productSku").value.trim(),
+            variantId: document.getElementById("productVariantId").value.trim()
+          },
+          status: document.getElementById("productStatus").value,
+          description: document.getElementById("productDesc").value.trim()
+        };
+        var btn = document.getElementById("btnSave");
+        btn.disabled = true;
+        try {
+          if (editingId) await ShopiLotsAPI.adminUpdateProduct(editingId, body);
+          else await ShopiLotsAPI.adminCreateProduct(body);
+          document.getElementById("productFormCard").style.display = "none";
+          await loadTable();
+        } catch (err) { alert(err.message || "Save failed"); }
+        btn.disabled = false;
+      };
+      document.getElementById("productsTableBody").onclick = async function (e) {
+        var row = e.target.closest("tr[data-id]");
+        if (!row) return;
+        var id = row.getAttribute("data-id");
+        if (e.target.classList.contains("btn-del")) {
+          if (!confirm("Delete this product?")) return;
+          try { await ShopiLotsAPI.adminDeleteProduct(id); await loadTable(); }
+          catch (err) { alert(err.message); }
+        }
+        if (e.target.classList.contains("btn-edit")) {
+          try {
+            var result = await ShopiLotsAPI.adminGetProduct(id);
+            var p = result.product;
+            editingId = id;
+            document.getElementById("formTitle").textContent = "Edit product";
+            document.getElementById("productName").value = p.title || "";
+            document.getElementById("productPrice").value = koboToNaira(p.priceKobo);
+            document.getElementById("productOldPrice").value = p.oldPriceKobo ? koboToNaira(p.oldPriceKobo) : "";
+            document.getElementById("productSupplier").value = "CJ Dropshipping";
+            document.getElementById("productSku").value = (p.supplier && p.supplier.sku) || "";
+            document.getElementById("productVariantId").value = (p.supplier && p.supplier.variantId) || "";
+            document.getElementById("productCategory").value = p.category || "Women";
+            document.getElementById("productStock").value = p.stock != null ? p.stock : 0;
+            document.getElementById("productImage").value = (p.imageUrls && p.imageUrls[0]) || "";
+            document.getElementById("productStatus").value = p.status || "active";
+            document.getElementById("productDesc").value = p.description || "";
+            showPreview(document.getElementById("productImage").value);
+            document.getElementById("productFormCard").style.display = "block";
+          } catch (err) { alert(err.message); }
+        }
+      };
+      loadTable();
+    })();
+  </script>
+  <script src="/admin-gate.js"></script>
 </body>
 </html>

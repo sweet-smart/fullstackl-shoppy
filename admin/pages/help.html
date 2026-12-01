@@ -34,7 +34,7 @@
   <main class="page-content">
     <div class="container-fluid-custom py-4">
       <h1 class="mb-2">How can we help?</h1>
-      <p class="text-muted mb-4">Orders, returns, payments and delivery. Products are fulfilled by AliExpress, Alibaba and CJ.</p>
+      <p class="text-muted mb-4">Orders, returns, payments and delivery. ShopiLots products are fulfilled through CJ Dropshipping.</p>
 
       <div class="mb-4">
         <input type="search" class="form-control" placeholder="Search help articles" style="max-width:400px;" />
@@ -45,7 +45,7 @@
           <div class="accordion-item">
             <div class="accordion-header">Where is my order? <i class="bi bi-plus"></i></div>
             <div class="accordion-body">
-              Use the Track Order page with your order ID. Tracking is synced from the supplier (AliExpress / CJ / Alibaba) once the item ships.
+              Use the Track Order page with your order number. CJ tracking updates appear once the order has shipped.
             </div>
           </div>
           <div class="accordion-item">
@@ -57,13 +57,14 @@
           <div class="accordion-item">
             <div class="accordion-header">Which payment methods can I use? <i class="bi bi-plus"></i></div>
             <div class="accordion-body">
-              Card (Paystack), bank transfer, Flutterwave and USSD are supported. Payment is only confirmed after server webhook verification.
+              Payments are processed only through Paystack. Paystack may offer card, bank transfer, or other options at checkout depending on your account and location.
+              Orders are confirmed only after the payment is verified by our server.
             </div>
           </div>
           <div class="accordion-item">
             <div class="accordion-header">How long is delivery? <i class="bi bi-plus"></i></div>
             <div class="accordion-body">
-              Most items from AliExpress / CJ take 10–20 business days to Nigeria. Local stock items are faster.
+              Delivery estimates depend on the CJ shipping method selected for your destination.
             </div>
           </div>
         </div>
@@ -89,6 +90,8 @@
     </div>
   </footer>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/api.js"></script>
   <script src="/main.js"></script>
+  <script src="/auth-gate.js"></script>
 </body>
 </html>

@@ -29,6 +29,7 @@
     </aside>
     <main class="admin-main">
       <h1 class="h3 mb-3">Orders</h1>
+      <p id="ordersStatus" class="small text-muted">Loading orders…</p>
       <div class="filter-row mb-3">
         <button class="chip active">All</button>
         <button class="chip">Pending</button>
@@ -43,26 +44,72 @@
             <thead>
               <tr><th>Order</th><th>Customer</th><th>Items</th><th>Amount</th><th>Supplier</th><th>Status</th><th></th></tr>
             </thead>
-            <tbody>
-              <tr><td>#SL10248</td><td>Chidinma A.</td><td>2</td><td>18,900</td><td>CJ</td><td><span class="status-pill status-processing">Processing</span></td><td><button class="btn btn-sm btn-outline">View</button></td></tr>
-              <tr><td>#SL10247</td><td>James K.</td><td>1</td><td>9,800</td><td>Local</td><td><span class="status-pill status-shipped">Shipped</span></td><td><button class="btn btn-sm btn-outline">View</button></td></tr>
-              <tr><td>#SL10246</td><td>Esther M.</td><td>3</td><td>22,500</td><td>CJ</td><td><span class="status-pill status-delivered">Delivered</span></td><td><button class="btn btn-sm btn-outline">View</button></td></tr>
-              <tr><td>#SL10245</td><td>Tunde O.</td><td>1</td><td>15,200</td><td>AliExpress</td><td><span class="status-pill status-pending">Pending</span></td><td><button class="btn btn-sm btn-outline">View</button></td></tr>
-              <tr><td>#SL10244</td><td>Blessing U.</td><td>1</td><td>12,500</td><td>CJ</td><td><span class="status-pill status-refunded">Refunded</span></td><td><button class="btn btn-sm btn-outline">View</button></td></tr>
-            </tbody>
+            <tbody id="ordersTableBody"></tbody>
           </table>
-        </div>
-      </div>
-      <div class="card p-3 mt-3">
-        <h2 class="h6">Order #SL10248</h2>
-        <p class="small text-muted mb-2">Paid and verified · Supplier order sent · Tracking pending</p>
-        <div class="d-flex gap-2">
-          <button class="btn btn-primary btn-sm">Add tracking</button>
-          <button class="btn btn-outline btn-sm">Refund</button>
         </div>
       </div>
     </main>
   </div>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/api.js"></script>
+  <script src="/admin-gate.js"></script>
+  <script>
+    (function () {
+      var status = document.getElementById("ordersStatus");
+      var body = document.getElementById("ordersTableBody");
+      function escapeHtml(value) {
+        return String(value == null ? "" : value).replace(/[&<>"']/g, function (character) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character];
+        });
+      }
+      async function loadOrders() {
+        try {
+          var result = await ShopiLotsAPI.adminOrders();
+          var orders = result.orders || [];
+          status.textContent = orders.length + " order(s)";
+          if (!orders.length) {
+            body.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">No orders yet.</td></tr>';
+            return;
+          }
+          body.innerHTML = orders.map(function (order) {
+            var supplier = [...new Set((order.items || []).map(function (item) { return item.supplierName; }).filter(Boolean))].join(", ");
+            var customer = order.userId && (order.userId.name || order.userId.email) || "Customer";
+            var failed = order.cjFulfillment && order.cjFulfillment.status === "failed";
+            var badge = "status-" + (["pending", "processing", "shipped", "delivered", "refunded"].includes(order.status) ? order.status : "pending");
+            return '<tr data-order-id="' + escapeHtml(order._id) + '">' +
+              '<td>#' + escapeHtml(order.orderNumber) + '</td>' +
+              '<td>' + escapeHtml(customer) + '</td>' +
+              '<td>' + escapeHtml((order.items || []).length) + '</td>' +
+              '<td>' + (Number(order.totalKobo || 0) / 100).toLocaleString("en-NG") + '</td>' +
+              '<td>' + escapeHtml(supplier || "—") + '</td>' +
+              '<td><span class="status-pill ' + badge + '">' + escapeHtml(order.status) + '</span>' +
+              (failed ? '<div class="small text-danger mt-1">CJ submission failed</div>' : "") +
+              (order.supplierOrderRef ? '<div class="small text-muted">CJ ref: ' + escapeHtml(order.supplierOrderRef) + '</div>' : "") +
+              '</td><td>' + (failed ? '<button type="button" class="btn btn-sm btn-outline btn-cj-retry">Retry CJ</button>' : "") + '</td></tr>';
+          }).join("");
+        } catch (error) {
+          status.textContent = "Could not load orders: " + error.message;
+          status.className = "small text-danger";
+        }
+      }
+      body.addEventListener("click", async function (event) {
+        var button = event.target.closest(".btn-cj-retry");
+        var row = button && button.closest("[data-order-id]");
+        if (!row) return;
+        button.disabled = true;
+        button.textContent = "Submitting…";
+        try {
+          await ShopiLotsAPI.adminRetryCjOrder(row.dataset.orderId);
+          await loadOrders();
+        } catch (error) {
+          button.disabled = false;
+          button.textContent = "Retry CJ";
+          status.textContent = "CJ retry failed: " + error.message;
+          status.className = "small text-danger";
+        }
+      });
+      loadOrders();
+    })();
+  </script>
 </body>
 </html>

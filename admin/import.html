@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Import from Supplier – ShopiLots</title>
+  <title>Import product – ShopiLots Admin</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -19,60 +19,194 @@
         <a href="import.html" class="active"><i class="bi bi-cloud-download"></i> Import</a>
         <a href="orders.html"><i class="bi bi-bag-check"></i> Orders</a>
         <a href="customers.html"><i class="bi bi-people"></i> Customers</a>
-        <a href="coupons.html"><i class="bi bi-ticket"></i> Coupons</a>
-        <a href="marketing.html"><i class="bi bi-megaphone"></i> Marketing</a>
-        <a href="analytics.html"><i class="bi bi-graph-up"></i> Analytics</a>
-        <a href="suppliers.html"><i class="bi bi-truck"></i> Suppliers</a>
         <a href="settings.html"><i class="bi bi-gear"></i> Settings</a>
+        <a href="account.html"><i class="bi bi-person-circle"></i> Account</a>
         <a href="logout.html"><i class="bi bi-box-arrow-right"></i> Logout</a>
       </nav>
     </aside>
     <main class="admin-main">
       <h1 class="h3 mb-2">Import from supplier</h1>
-      <p class="text-muted mb-4">Paste a product link from AliExpress, Alibaba, CJ Dropshipping or other supported suppliers. Only the image URL is stored — no file is downloaded.</p>
+      <p class="text-muted mb-4">Paste a CJ Dropshipping product link, choose a purchasable variant, set your selling price, and import the product images and details.</p>
+      <p id="authStatus" class="small text-muted"></p>
+
       <div class="card p-4 mb-4">
-        <label class="form-label">Supplier product URL</label>
-        <div class="input-group mb-3">
-          <input type="url" class="form-control" placeholder="https://www.aliexpress.com/item/.... or https://www.alibaba.com/..." value="https://www.aliexpress.com/item/1005006123456789.html" />
-          <button class="btn btn-primary" type="button">Fetch product</button>
+        <div class="mb-3">
+          <label class="form-label" for="sourceUrl">CJ product URL *</label>
+          <input type="url" class="form-control" id="sourceUrl" required placeholder="https://www.cjdropshipping.com/product/..." />
         </div>
-        <div class="d-flex flex-wrap gap-2 small">
-          <span class="badge badge-muted">AliExpress</span>
-          <span class="badge badge-muted">Alibaba</span>
-          <span class="badge badge-muted">CJ Dropshipping</span>
-          <span class="badge badge-muted">Temu</span>
-          <span class="badge badge-muted">CSV upload</span>
-        </div>
-      </div>
-      <div class="card p-4 mb-4">
-        <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
-          <div>
-            <h2 class="h5 mb-1">Wireless Earbuds</h2>
-            <p class="small text-muted mb-0">Cost NGN 5,200 → Price NGN 11,900 (margin 56%)</p>
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <label class="form-label" for="priceNaira">Your price (NGN) *</label>
+              <input type="number" class="form-control" id="priceNaira" min="100" step="100" required placeholder="9800" />
           </div>
-          <span class="badge badge-success">Image saved as link only. No file downloaded.</span>
+          <div class="col-md-4">
+            <label class="form-label">Category</label>
+            <select class="form-select" id="category">
+              <option>Women</option><option>Men</option><option>Kids</option>
+              <option>Shoes</option><option>Bags</option><option>Tech</option>
+              <option>Home</option><option>Beauty</option><option>Sports</option><option>Other</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Status</label>
+            <select class="form-select" id="status">
+              <option value="active">Active</option>
+              <option value="draft">Draft</option>
+            </select>
+          </div>
         </div>
-        <pre class="bg-navy text-white p-3 rounded small mb-3" style="overflow:auto;">{
-  "title": "Wireless Earbuds",
-  "imageUrls": ["https://cdn.supplier.com/a1.jpg"],
-  "supplier": { "name": "CJ", "sku": "CJ-88121" },
-  "priceKobo": 1190000
-}</pre>
-        <div class="d-flex gap-2">
-          <button class="btn btn-primary">Publish</button>
-          <button class="btn btn-outline">Save as draft</button>
+        <div class="d-flex flex-wrap gap-2">
+          <button type="button" class="btn btn-outline" id="btnSuggest">
+            <i class="bi bi-magic"></i> Load CJ product
+          </button>
+          <button type="button" class="btn btn-primary" id="btnImport" disabled>
+            <i class="bi bi-check2-circle"></i> Apply &amp; import product
+          </button>
         </div>
+        <p id="formMsg" class="small mt-3 mb-0" style="display:none;"></p>
       </div>
-      <div class="card p-3 bg-pink-tint border-0">
-        <strong>How it works</strong>
-        <ul class="small mb-0 mt-2">
-          <li>Server reads the supplier page or API and extracts title, price, variants and image URLs.</li>
-          <li>Only the image links are saved in MongoDB. Nothing is downloaded or re-uploaded.</li>
-          <li>Supported: AliExpress, Alibaba, CJ Dropshipping, Temu product links, and CSV bulk import.</li>
-        </ul>
+
+      <div class="card p-4" id="previewCard" style="display:none;">
+        <h2 class="h5 mb-3">Suggested product</h2>
+        <p class="mb-1"><strong id="previewTitle">—</strong></p>
+        <p class="small text-muted mb-3" id="previewSupplier">—</p>
+        <p class="small mb-3" id="previewDescription"></p>
+        <div class="mb-3" id="variantControl" hidden>
+          <label class="form-label" for="variantSelect">CJ variant *</label>
+          <select class="form-select" id="variantSelect" required></select>
+        </div>
+        <div id="previewImages" class="d-flex flex-wrap gap-2 mb-3"></div>
+        <p class="small text-muted mb-0">Choose an available variant, then import the CJ images and product details.</p>
       </div>
     </main>
   </div>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/api.js"></script>
+  <script>
+    (function () {
+      if (!window.ShopiLotsAPI || !ShopiLotsAPI.isLoggedIn() || !ShopiLotsAPI.isAdmin()) {
+        document.getElementById("authStatus").textContent = "Admin login required. Redirecting…";
+        document.getElementById("authStatus").className = "small text-danger";
+        setTimeout(function () { location.href = "/admin/login.html?next=admin/import.html"; }, 800);
+        return;
+      }
+      document.getElementById("authStatus").textContent = "Signed in as admin · API " + ShopiLotsAPI.base;
+
+      var suggested = null;
+      var suggestedUrl = "";
+
+      function showMsg(text, ok) {
+        var el = document.getElementById("formMsg");
+        el.style.display = "block";
+        el.className = "small mt-3 mb-0 " + (ok ? "text-success" : "text-danger");
+        el.textContent = text;
+      }
+
+      document.getElementById("btnSuggest").addEventListener("click", async function () {
+        var url = document.getElementById("sourceUrl").value.trim();
+        if (!url) { showMsg("Paste a supplier product URL first.", false); return; }
+        var btn = document.getElementById("btnSuggest");
+        btn.disabled = true;
+        btn.innerHTML = "Fetching images…";
+        try {
+          var data = await ShopiLotsAPI.adminPreviewImport({ url: url });
+          suggested = data.product;
+          suggestedUrl = url;
+          document.getElementById("previewCard").style.display = "block";
+          document.getElementById("previewTitle").textContent = suggested.title || "Product";
+          document.getElementById("previewSupplier").textContent =
+            (suggested.supplier && suggested.supplier.name ? suggested.supplier.name + " · " : "") +
+            (suggested.imageUrls ? suggested.imageUrls.length + " image(s)" : "0 images");
+          document.getElementById("previewDescription").textContent =
+            suggested.description || "";
+          var variantControl = document.getElementById("variantControl");
+          var variantSelect = document.getElementById("variantSelect");
+          variantSelect.replaceChildren();
+          (suggested.variants || []).forEach(function (variant) {
+            if (!variant.vid || !variant.variantSku || variant.stock < 1) return;
+            var option = document.createElement("option");
+            option.value = variant.vid;
+            option.dataset.sku = variant.variantSku;
+            option.textContent =
+              (variant.variantName || variant.variantKey || variant.variantSku) +
+              (variant.stock > 0 ? " · " + variant.stock + " available" : "");
+            variantSelect.appendChild(option);
+          });
+          variantControl.hidden = !variantSelect.options.length;
+          var box = document.getElementById("previewImages");
+          box.replaceChildren();
+          (suggested.imageUrls || []).forEach(function (src) {
+            var image = document.createElement("img");
+            image.src = src;
+            image.alt = suggested.title || "Product image";
+            image.width = 72;
+            image.height = 72;
+            image.style.objectFit = "cover";
+            image.style.borderRadius = "8px";
+            image.style.border = "1px solid #eee";
+            image.onerror = function () { image.style.opacity = "0.3"; };
+            box.appendChild(image);
+          });
+          if (!box.childElementCount) {
+            var noImages = document.createElement("span");
+            noImages.className = "text-muted";
+            noImages.textContent = "No images returned";
+            box.appendChild(noImages);
+          }
+          document.getElementById("btnImport").disabled = !variantSelect.options.length;
+          var returnedVariants = Array.isArray(suggested.variants) ? suggested.variants : [];
+          showMsg(
+            variantSelect.options.length
+              ? "Product details loaded. Review them, choose a variant, then import."
+              : returnedVariants.length
+                ? "CJ returned " + returnedVariants.length + " variant(s), but none have available inventory. Try another product or check its CJ stock."
+                : "CJ returned product details but no variant IDs and SKUs for ordering. Try another CJ product or check its variant setup.",
+            !!variantSelect.options.length
+          );
+        } catch (err) {
+          showMsg(err.message || "Could not fetch product images", false);
+          document.getElementById("btnImport").disabled = true;
+        }
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-magic"></i> Load CJ product';
+      });
+
+      document.getElementById("btnImport").addEventListener("click", async function () {
+        if (!suggested) {
+          showMsg("Fetch suggestions first.", false);
+          return;
+        }
+        var sourceUrl = document.getElementById("sourceUrl").value.trim();
+        if (sourceUrl !== suggestedUrl) {
+          showMsg("Fetch the updated URL before importing.", false);
+          return;
+        }
+        var price = Number(document.getElementById("priceNaira").value);
+        if (!Number.isFinite(price) || price < 100) {
+          showMsg("Enter a selling price of at least NGN 100.", false);
+          return;
+        }
+        var btn = document.getElementById("btnImport");
+        btn.disabled = true;
+        try {
+          var status = document.getElementById("status").value;
+          await ShopiLotsAPI.adminImport({
+            url: sourceUrl,
+            priceKobo: Math.round(price * 100),
+            category: document.getElementById("category").value,
+            status: status,
+            supplierSku: document.getElementById("variantSelect").selectedOptions[0]?.dataset.sku || "",
+            variantId: document.getElementById("variantSelect").value
+          });
+          showMsg("Product imported and saved (" + status + ").", true);
+          setTimeout(function () { location.href = "products.html"; }, 1000);
+        } catch (err) {
+          showMsg(err.message || "Apply failed", false);
+          btn.disabled = false;
+        }
+      });
+    })();
+  </script>
+  <script src="/admin-gate.js"></script>
 </body>
 </html>

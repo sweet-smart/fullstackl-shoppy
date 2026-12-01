@@ -89,6 +89,8 @@
         image: product.image || "",
         size: product.size || "",
         color: product.color || "",
+        supplierSku: product.supplierSku || "",
+        variantId: product.variantId || "",
         qty: product.qty || 1,
       });
     }
@@ -113,6 +115,7 @@
       showToast("Added to wishlist");
     }
     saveWishlist(list);
+    renderProductGrids();
   }
 
   // ---------- Event delegation for product cards ----------
@@ -126,9 +129,11 @@
         id: addBtn.dataset.id || (card && card.dataset.id) || Date.now().toString(),
         name: addBtn.dataset.name || (card && card.querySelector(".product-title, h4")?.textContent) || "Product",
         price: parseInt(addBtn.dataset.price || (card && card.dataset.price) || "0", 10),
-        image: addBtn.dataset.image || "",
+        image: addBtn.dataset.image || card?.querySelector(".product-img")?.src || "",
         size: addBtn.dataset.size || "",
         color: addBtn.dataset.color || "",
+        supplierSku: addBtn.dataset.supplierSku || "",
+        variantId: addBtn.dataset.variantId || "",
         qty: 1,
       };
       addToCart(product);
@@ -240,8 +245,12 @@
 
   // ---------- Init on DOM ready ----------
   function init() {
+    applyTheme(getSavedTheme());
     updateCartBadge();
     initCountdowns();
+    renderProductGrids();
+    loadServerCatalog();
+    loadProductDetail();
 
     // Mark wishlist hearts that are already saved
     const list = getWishlist();
@@ -249,12 +258,6 @@
       const id = btn.dataset.id;
       if (id && list.includes(id)) btn.classList.add("active");
     });
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
-  } else {
-    init();
   }
 
   // Expose for pages that need them
@@ -266,61 +269,340 @@
     showToast,
     updateCartBadge,
   };
-})();
-  // ---------- Product catalog (for search) ----------
-  // Simulates products imported from AliExpress, Alibaba, CJ
-  const PRODUCT_CATALOG = [
-    { id: "p1", name: "Women's Elegant Dress", price: 9800, supplier: "AliExpress", category: "Women", img: "https://images.unsplash.com/photo-1595777457583-95e059d581b8?w=100&h=100&fit=crop" },
-    { id: "p2", name: "Men's Casual Sneakers", price: 12100, supplier: "CJ Dropshipping", category: "Shoes", img: "https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=100&h=100&fit=crop" },
-    { id: "p3", name: "Smart Watch Series X", price: 14400, supplier: "Alibaba", category: "Tech", img: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=100&h=100&fit=crop" },
-    { id: "p4", name: "Luxury Handbag", price: 16700, supplier: "AliExpress", category: "Bags", img: "https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=100&h=100&fit=crop" },
-    { id: "p5", name: "Wireless Earbuds Pro", price: 19000, supplier: "CJ Dropshipping", category: "Tech", img: "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=100&h=100&fit=crop" },
-    { id: "p6", name: "Sunglasses Classic", price: 8500, supplier: "Alibaba", category: "Accessories", img: "https://images.unsplash.com/photo-1572635196237-14b3f281503f?w=100&h=100&fit=crop" },
-    { id: "p7", name: "Men's Basic Tee", price: 7200, supplier: "AliExpress", category: "Men", img: "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=100&h=100&fit=crop" },
-    { id: "p8", name: "Kids Sneakers", price: 11500, supplier: "CJ Dropshipping", category: "Kids", img: "https://images.unsplash.com/photo-1560343090-f0409e92791a?w=100&h=100&fit=crop" },
-    { id: "f1", name: "Wireless Earbuds", price: 7500, supplier: "AliExpress", category: "Tech", img: "https://picsum.photos/seed/f1/100/100" },
-    { id: "f2", name: "Smart Watch Band", price: 9600, supplier: "Alibaba", category: "Tech", img: "https://picsum.photos/seed/f2/100/100" },
-    { id: "f3", name: "LED Strip Lights", price: 11700, supplier: "AliExpress", category: "Home", img: "https://picsum.photos/seed/f3/100/100" },
-    { id: "f4", name: "Portable Blender", price: 13800, supplier: "CJ Dropshipping", category: "Home", img: "https://picsum.photos/seed/f4/100/100" },
-    { id: "na1", name: "Summer Crop Top", price: 5900, supplier: "AliExpress", category: "Women", img: "https://picsum.photos/seed/na1/100/100" },
-    { id: "na2", name: "Kids Denim Set", price: 7300, supplier: "CJ Dropshipping", category: "Kids", img: "https://picsum.photos/seed/na2/100/100" },
-    { id: "na3", name: "Bluetooth Speaker Mini", price: 8700, supplier: "Alibaba", category: "Tech", img: "https://picsum.photos/seed/na3/100/100" },
-    { id: "na4", name: "Canvas Tote Bag", price: 10100, supplier: "AliExpress", category: "Bags", img: "https://picsum.photos/seed/na4/100/100" },
-    { id: "na5", name: "Sports Running Shoes", price: 11500, supplier: "CJ Dropshipping", category: "Shoes", img: "https://picsum.photos/seed/na5/100/100" },
-    { id: "na6", name: "Phone Holder Car Mount", price: 12900, supplier: "AliExpress", category: "Tech", img: "https://picsum.photos/seed/na6/100/100" },
-    { id: "bs1", name: "Women's Elegant Dress", price: 12500, supplier: "AliExpress", category: "Women", img: "https://picsum.photos/seed/bs1/100/100" },
-    { id: "bs2", name: "Men's Sneakers", price: 18900, supplier: "CJ Dropshipping", category: "Shoes", img: "https://picsum.photos/seed/bs2/100/100" },
-    { id: "bs3", name: "Smart Watch", price: 22500, supplier: "Alibaba", category: "Tech", img: "https://picsum.photos/seed/bs3/100/100" },
 
-    { id: "s1", name: "Floral Summer Dress", price: 6500, supplier: "AliExpress", category: "Women", img: "https://picsum.photos/seed/s1/100/100" },
-    { id: "s2", name: "Men's Polo Shirt", price: 8200, supplier: "CJ Dropshipping", category: "Men", img: "https://picsum.photos/seed/s2/100/100" },
-    { id: "s3", name: "Kids Hoodie Set", price: 9900, supplier: "AliExpress", category: "Kids", img: "https://picsum.photos/seed/s3/100/100" },
-    { id: "s4", name: "USB-C Fast Charger", price: 11600, supplier: "Alibaba", category: "Tech", img: "https://picsum.photos/seed/s4/100/100" },
-    { id: "s5", name: "Desk Organizer", price: 13300, supplier: "CJ Dropshipping", category: "Home", img: "https://picsum.photos/seed/s5/100/100" },
-    { id: "s6", name: "Midi Skirt", price: 15000, supplier: "AliExpress", category: "Women", img: "https://picsum.photos/seed/s6/100/100" },
-    { id: "s7", name: "Cargo Pants", price: 16700, supplier: "Alibaba", category: "Men", img: "https://picsum.photos/seed/s7/100/100" },
-    { id: "s8", name: "Bluetooth Neckband", price: 18400, supplier: "CJ Dropshipping", category: "Tech", img: "https://picsum.photos/seed/s8/100/100" },
-    { id: "s9", name: "LED Desk Lamp", price: 20100, supplier: "AliExpress", category: "Home", img: "https://picsum.photos/seed/s9/100/100" },
-    { id: "s10", name: "Crossbody Bag", price: 21800, supplier: "Alibaba", category: "Bags", img: "https://picsum.photos/seed/s10/100/100" },
+  // ---------- CJ product catalog ----------
+  let apiCatalog = [];
+  let catalogPage = 0;
+  let catalogPages = 1;
+  let catalogLoading = false;
 
-  ];
+  function getCatalogGrid() {
+    return document.querySelector("[data-products-grid]");
+  }
+
+  function getCatalogParams(grid) {
+    const params = new URLSearchParams(window.location.search);
+    const category = grid.hasAttribute("data-category")
+      ? grid.getAttribute("data-category")
+      : params.get("cat") || "";
+    const query = params.get("q") || "";
+    return {
+      page: catalogPage + 1,
+      limit: parseInt(grid.getAttribute("data-limit") || "12", 10),
+      status: "active",
+      ...(category && category.toLowerCase() !== "all" ? { cat: category } : {}),
+      ...(query ? { q: query } : {}),
+    };
+  }
+
+  function setCatalogStatus(message, isError) {
+    const statusMessage = window.ShopiLotsAPI?.currency?.error && !isError
+      ? message + " Prices are shown in NGN because local exchange rates are unavailable."
+      : message;
+    document.querySelectorAll("[data-catalog-status]").forEach((status) => {
+      status.textContent = statusMessage;
+      status.className = isError ? "small text-danger" : "small text-muted";
+    });
+    document.querySelectorAll("#resultCount").forEach((count) => {
+      count.textContent = apiCatalog.length
+        ? "Showing " + apiCatalog.length + " CJ products"
+        : "No products";
+    });
+  }
+
+  function isProductImage(url) {
+    return typeof url === "string" &&
+      (url.startsWith("https://") || url.startsWith("/uploads/"));
+  }
+
+  function updateLoadMoreButtons() {
+    document.querySelectorAll("[data-load-more]").forEach((button) => {
+      button.hidden = catalogPage >= catalogPages;
+      button.disabled = catalogLoading;
+      button.textContent = catalogLoading ? "Loading…" : "Load more";
+    });
+  }
+
+  async function loadServerCatalog(reset) {
+    const grid = getCatalogGrid();
+    if (!grid || catalogLoading || !window.ShopiLotsAPI) return;
+    if (reset) {
+      apiCatalog = [];
+      catalogPage = 0;
+      catalogPages = 1;
+      renderProductGrids();
+    }
+
+    catalogLoading = true;
+    updateLoadMoreButtons();
+    setCatalogStatus("Loading CJ Dropshipping products…", false);
+    try {
+      await ShopiLotsAPI.currencyReady;
+      const result = await ShopiLotsAPI.getProducts(getCatalogParams(grid));
+      if (!result || !Array.isArray(result.items)) {
+        throw new Error("The product API returned an invalid catalogue.");
+      }
+      const items = result.items
+        .filter((product) =>
+          product.status === "active" &&
+          product.supplier &&
+          product.supplier.name === "CJ Dropshipping" &&
+          Array.isArray(product.imageUrls) &&
+          product.imageUrls.some(isProductImage)
+        )
+        .map((product) => ({
+          id: String(product._id),
+          name: product.title,
+          price: Math.round(Number(product.priceKobo) / 100),
+          image: product.imageUrls.find(isProductImage),
+          supplier: "CJ Dropshipping",
+          supplierSku: product.supplier?.sku || "",
+          variantId: product.supplier?.variantId || "",
+          category: product.category || "",
+          oldPrice: product.oldPriceKobo
+            ? Math.round(Number(product.oldPriceKobo) / 100)
+            : null,
+          badge: product.badge || "",
+          salePct: product.salePct || null,
+          status: product.status,
+          description: product.description || "",
+          stock: product.stock,
+        }));
+      const seen = new Set(apiCatalog.map((product) => product.id));
+      apiCatalog = apiCatalog.concat(items.filter((product) => !seen.has(product.id)));
+      catalogPage = Number(result.page) || catalogPage + 1;
+      catalogPages = Number(result.pages) || catalogPages;
+      renderProductGrids();
+      const savedCount = apiCatalog.filter((product) => getWishlist().includes(product.id)).length;
+      const matchingCount = grid.hasAttribute("data-wishlist-only")
+        ? savedCount
+        : grid.hasAttribute("data-sale-only")
+          ? apiCatalog.filter((product) => product.badge === "sale" || product.oldPrice).length
+          : apiCatalog.length;
+      setCatalogStatus(
+        matchingCount
+          ? (grid.hasAttribute("data-wishlist-only")
+              ? "Showing " + matchingCount + " saved CJ product(s)."
+              : "Showing " + matchingCount + " CJ Dropshipping product(s).")
+          : grid.hasAttribute("data-wishlist-only")
+            ? "You have no saved CJ products yet."
+            : grid.hasAttribute("data-sale-only")
+              ? "No CJ products are currently marked on sale."
+              : "No active CJ products are available yet. Import and activate a product in Admin > Import to show its images.",
+        false
+      );
+    } catch (error) {
+      setCatalogStatus(error.message || "Could not load CJ products.", true);
+      console.error("Could not load the CJ product catalogue:", error);
+    } finally {
+      catalogLoading = false;
+      updateLoadMoreButtons();
+    }
+  }
+
+  function getAllProducts() {
+    return apiCatalog;
+  }
+
+  async function loadProductDetail() {
+    const content = document.getElementById("productContent");
+    if (!content || !window.ShopiLotsAPI) return;
+    const status = document.getElementById("productStatus");
+    const productId = new URLSearchParams(window.location.search).get("id");
+    if (!productId) {
+      status.textContent = "Choose a product from the CJ catalogue to view its details.";
+      status.className = "small text-danger";
+      return;
+    }
+
+    try {
+      await ShopiLotsAPI.currencyReady;
+      const product = await ShopiLotsAPI.getProduct(productId);
+      if (!product || product.supplier?.name !== "CJ Dropshipping") {
+        throw new Error("This CJ product is unavailable.");
+      }
+
+      const images = (product.imageUrls || []).filter(
+        isProductImage
+      );
+      if (!images.length) throw new Error("This product has no available images.");
+
+      document.title = product.title + " | ShopiLots";
+      document.getElementById("productTitle").textContent = product.title;
+      document.getElementById("productPrice").textContent =
+        ShopiLotsAPI.formatNaira(Number(product.priceKobo) / 100);
+      const oldPrice = document.getElementById("productOldPrice");
+      if (product.oldPriceKobo) {
+        oldPrice.textContent = ShopiLotsAPI.formatNaira(Number(product.oldPriceKobo) / 100);
+      } else {
+        oldPrice.remove();
+      }
+
+      const mainImage = document.getElementById("productMainImage");
+      const mainImageElement = document.createElement("img");
+      mainImageElement.className = "product-img";
+      mainImageElement.alt = product.title;
+      mainImageElement.src = images[0];
+      mainImageElement.addEventListener("error", function () {
+        this.removeAttribute("src");
+        status.textContent = "The supplier image could not be loaded.";
+        status.className = "small text-danger";
+      }, { once: true });
+      mainImage.replaceChildren(mainImageElement);
+
+      const thumbs = document.getElementById("productThumbs");
+      images.forEach((url, index) => {
+        const imageButton = document.createElement("button");
+        imageButton.type = "button";
+        imageButton.className = "thumb" + (index === 0 ? " active" : "");
+        imageButton.setAttribute("aria-label", "View product image " + (index + 1));
+        imageButton.style.backgroundImage = "url(" + JSON.stringify(url) + ")";
+        imageButton.addEventListener("click", () => {
+          mainImageElement.src = url;
+          thumbs.querySelectorAll(".thumb").forEach((thumb) => thumb.classList.remove("active"));
+          imageButton.classList.add("active");
+        });
+        thumbs.appendChild(imageButton);
+      });
+
+      const addButton = document.getElementById("productAddButton");
+      addButton.dataset.id = product._id;
+      addButton.dataset.name = product.title;
+      addButton.dataset.price = String(Math.round(Number(product.priceKobo) / 100));
+      addButton.dataset.supplierSku = product.supplier?.sku || "";
+      addButton.dataset.variantId = product.supplier?.variantId || "";
+
+      const wishlistButton = document.getElementById("productWishlistButton");
+      wishlistButton.dataset.id = product._id;
+      if (getWishlist().includes(String(product._id))) wishlistButton.classList.add("active");
+
+      const variants = (Array.isArray(product.variants) ? product.variants : [])
+        .filter((variant) => Number(variant.stock) > 0);
+      if (variants.length > 1) {
+        const control = document.getElementById("productVariantControl");
+        const selector = document.getElementById("productVariant");
+        variants.forEach((variant, index) => {
+          const option = document.createElement("option");
+          option.value = String(index);
+          option.textContent = variant.variantName || variant.variantKey || variant.variantSku || "Option " + (index + 1);
+          selector.appendChild(option);
+        });
+        selector.addEventListener("change", () => {
+          const variant = variants[Number(selector.value)];
+          addButton.dataset.supplierSku = variant.variantSku || "";
+          addButton.dataset.variantId = variant.vid || "";
+        });
+        control.hidden = false;
+        selector.dispatchEvent(new Event("change"));
+      }
+
+      document.getElementById("productSupplier").textContent =
+        "CJ Dropshipping · " + (product.supplier?.sku || "Supplier item");
+      const description = document.getElementById("productDescription");
+      description.textContent = product.description || "Product details provided by CJ Dropshipping.";
+      document.getElementById("productDescriptionWrap").hidden = false;
+      content.hidden = false;
+      addButton.disabled = false;
+      status.textContent = "";
+      status.hidden = true;
+    } catch (error) {
+      status.textContent = error.status === 404
+        ? "This CJ product is not available. It may be inactive, out of stock, or no longer imported."
+        : error.message || "Could not load this CJ product.";
+      status.className = "small text-danger";
+      console.error("Could not load CJ product details:", error);
+    }
+  }
+
+  function productCardHTML(p) {
+    const price = Number(p.price) || 0;
+    const old = p.oldPrice ? Number(p.oldPrice) : null;
+    const img = p.image || "";
+    let badge = "";
+    if (p.badge === "sale" && p.salePct) {
+      badge = '<span class="badge-sale">-' + p.salePct + "%</span>";
+    } else if (p.badge === "new") {
+      badge = '<span class="badge-new">NEW</span>';
+    } else if (old && old > price) {
+      const pct = Math.round(((old - price) / old) * 100);
+      if (pct > 0) badge = '<span class="badge-sale">-' + pct + "%</span>";
+    }
+    const oldHtml = old
+      ? '<span class="product-old-price">' + ShopiLotsAPI.formatNaira(old) + "</span>"
+      : "";
+    const supplier = p.supplier || "";
+    const escapeHTML = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    })[character]);
+    return (
+      '<article class="card product-card" data-id="' + escapeHTML(p.id) + '" data-price="' + price + '">' +
+      '<div class="card-img-wrap">' +
+      '<img class="product-img" src="' + escapeHTML(img) + '" alt="' + escapeHTML(p.name || "") + '" loading="lazy" onerror="this.removeAttribute(\'src\')" />' +
+      '<button class="wishlist-btn" data-wishlist data-id="' + escapeHTML(p.id) + '" aria-label="Add to wishlist"><i class="bi bi-heart"></i></button>' +
+      badge +
+      "</div>" +
+      '<div class="card-body">' +
+      '<h3 class="product-title"><a class="text-decoration-none text-reset" href="' +
+      escapeHTML(getProductPath(p.id)) + '">' + escapeHTML(p.name || "Product") + "</a></h3>" +
+      (supplier ? '<small class="text-muted d-block mb-1">' + escapeHTML(supplier) + "</small>" : "") +
+      '<div class="d-flex align-items-center gap-1 mb-2">' +
+      '<span class="product-price">' + ShopiLotsAPI.formatNaira(price) + "</span>" +
+      oldHtml +
+      "</div>" +
+      '<button class="btn btn-primary btn-sm" data-add-to-cart data-id="' + escapeHTML(p.id) +
+      '" data-name="' + escapeHTML(p.name || "") +
+      '" data-price="' + price +
+      '" data-supplier-sku="' + escapeHTML(p.supplierSku || "") +
+      '" data-variant-id="' + escapeHTML(p.variantId || "") +
+      '">Add to cart</button>' +
+      "</div></article>"
+    );
+  }
+
+  function renderProductGrids() {
+    document.querySelectorAll("[data-products-grid]").forEach((grid) => {
+      const cat = (grid.getAttribute("data-category") || "").toLowerCase();
+      let list = getAllProducts();
+      if (cat && cat !== "all") {
+        list = list.filter((p) => (p.category || "").toLowerCase() === cat);
+      }
+      if (grid.hasAttribute("data-sale-only")) {
+        list = list.filter((p) => p.badge === "sale" || p.oldPrice);
+      }
+      if (grid.hasAttribute("data-wishlist-only")) {
+        const wishlist = new Set(getWishlist());
+        list = list.filter((p) => wishlist.has(p.id));
+      }
+      grid.replaceChildren();
+      if (!list.length) {
+        return;
+      }
+      grid.innerHTML = list.map(productCardHTML).join("");
+      // refresh wishlist hearts
+      const wl = getWishlist();
+      grid.querySelectorAll("[data-wishlist]").forEach((btn) => {
+        if (wl.includes(btn.dataset.id)) btn.classList.add("active");
+      });
+    });
+  }
 
   function searchProducts(query) {
     const q = (query || "").trim().toLowerCase();
     if (!q) return [];
-    return PRODUCT_CATALOG.filter((p) => {
+    return getAllProducts().filter((p) => {
       return (
-        p.name.toLowerCase().includes(q) ||
-        p.supplier.toLowerCase().includes(q) ||
-        p.category.toLowerCase().includes(q) ||
+        (p.name || "").toLowerCase().includes(q) ||
+        (p.supplier || "").toLowerCase().includes(q) ||
+        (p.category || "").toLowerCase().includes(q) ||
         String(p.price).includes(q)
       );
     }).slice(0, 8);
   }
 
-  function formatPrice(n) {
-    return "NGN " + Number(n).toLocaleString("en-NG");
-  }
 
   function getShopPath() {
     // Works from index.html and from pages/*.html
@@ -348,6 +630,13 @@
 
   function renderSearchResults(input, results) {
     const drop = ensureSearchDropdown(input);
+    const escapeHTML = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    })[character]);
     if (!results.length) {
       drop.innerHTML = '<div class="search-empty">No products found. Try another keyword.</div>';
       drop.classList.add("open");
@@ -357,10 +646,10 @@
       .map(
         (p) => `
       <a href="${getProductPath(p.id)}" class="search-item">
-        <img src="${p.img}" alt="" width="40" height="40" loading="lazy" />
+        <img src="${escapeHTML(p.image)}" alt="" width="40" height="40" loading="lazy" />
         <div>
-          <div class="search-item-title">${p.name}</div>
-          <div class="search-item-meta">${p.supplier} · ${formatPrice(p.price)}</div>
+          <div class="search-item-title">${escapeHTML(p.name)}</div>
+          <div class="search-item-meta">${escapeHTML(p.supplier)} · ${ShopiLotsAPI.formatNaira(p.price)}</div>
         </div>
       </a>`
       )
@@ -420,59 +709,135 @@
   // Filter product cards on shop page by ?q=
   function initShopFilter() {
     const params = new URLSearchParams(window.location.search);
-    const q = (params.get("q") || params.get("cat") || "").trim().toLowerCase();
-    if (!q) return;
-
-    // Fill search inputs with query
-    document.querySelectorAll(".search-bar input").forEach((inp) => {
-      if (params.get("q")) inp.value = params.get("q");
+    const grid = getCatalogGrid();
+    const categoryFromUrl = params.get("cat");
+    if (grid && categoryFromUrl) grid.setAttribute("data-category", categoryFromUrl);
+    const activeCategory = categoryFromUrl || "all";
+    document.querySelectorAll("[data-filter]").forEach((button) => {
+      button.classList.toggle(
+        "active",
+        String(button.getAttribute("data-filter")).toLowerCase() === activeCategory.toLowerCase()
+      );
     });
-
-    // Filter visible product cards
-    const cards = document.querySelectorAll(".product-card, .ranked-item");
-    if (!cards.length) return;
-
-    let visible = 0;
-    cards.forEach((card) => {
-      const title = (card.querySelector(".product-title, h4, h3") || {}).textContent || "";
-      const supplier = (card.querySelector("small") || {}).textContent || "";
-      const text = (title + " " + supplier).toLowerCase();
-      const match = text.includes(q) || q.split(" ").every((w) => text.includes(w));
-      card.style.display = match ? "" : "none";
-      if (match) visible++;
+    document.querySelectorAll(".search-bar input").forEach((input) => {
+      if (params.get("q")) input.value = params.get("q");
     });
+    document.querySelectorAll("[data-filter]").forEach((button) => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll("[data-filter]").forEach((item) => item.classList.remove("active"));
+        button.classList.add("active");
+        const category = button.getAttribute("data-filter");
+        if (grid) {
+          if (!category || category.toLowerCase() === "all") grid.setAttribute("data-category", "all");
+          else grid.setAttribute("data-category", category);
+          loadServerCatalog(true);
+        }
+      });
+    });
+    document.querySelectorAll("[data-load-more]").forEach((button) => {
+      button.hidden = true;
+      button.addEventListener("click", () => loadServerCatalog(false));
+    });
+  }
 
-    // Show result count if possible
-    let banner = document.querySelector("[data-search-result]");
-    if (!banner) {
-      const grid = document.querySelector(".product-grid");
-      if (grid) {
-        banner = document.createElement("p");
-        banner.setAttribute("data-search-result", "1");
-        banner.className = "text-muted mb-3";
-        grid.parentElement.insertBefore(banner, grid);
-      }
-    }
-    if (banner) {
-      banner.textContent = visible
-        ? `Showing ${visible} result(s) for “${params.get("q") || params.get("cat")}”`
-        : `No products matched “${params.get("q") || params.get("cat")}”. Try another search.`;
+  // ---------- Color theme switcher ----------
+  const THEME_KEY = "shopilots_theme";
+  const THEMES = ["pink", "purple", "blue", "teal", "orange", "rose"];
+
+  function applyTheme(name) {
+    const theme = THEMES.includes(name) ? name : "pink";
+    document.documentElement.setAttribute("data-theme", theme);
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch (e) {}
+    document.querySelectorAll(".theme-swatch").forEach((el) => {
+      el.classList.toggle("active", el.getAttribute("data-theme") === theme);
+    });
+  }
+
+  function getSavedTheme() {
+    try {
+      return localStorage.getItem(THEME_KEY) || "pink";
+    } catch (e) {
+      return "pink";
     }
   }
 
-  // Hook into existing init
-  const _prevInit = typeof init === "function" ? init : null;
-  // Re-run search init after DOM ready
+  function injectThemeSwitcher() {
+    const actions = document.querySelector(".header-actions");
+    if (!actions || actions.querySelector(".theme-switcher")) return;
+
+    const wrap = document.createElement("div");
+    wrap.className = "theme-switcher";
+    wrap.innerHTML =
+      '<button type="button" class="theme-switcher-btn" title="Change colour theme" aria-label="Change colour theme">' +
+      '<i class="bi bi-palette2"></i></button>' +
+      '<div class="theme-menu" role="menu">' +
+      '<div class="theme-menu-title">Colour theme</div>' +
+      '<div class="theme-swatches">' +
+      THEMES.map(
+        (t) =>
+          '<button type="button" class="theme-swatch" data-theme="' +
+          t +
+          '" title="' +
+          t.charAt(0).toUpperCase() +
+          t.slice(1) +
+          '" aria-label="' +
+          t +
+          ' theme"></button>'
+      ).join("") +
+      "</div></div>";
+
+    // Insert before cart / at start of actions
+    actions.insertBefore(wrap, actions.firstChild);
+
+    const btn = wrap.querySelector(".theme-switcher-btn");
+    const menu = wrap.querySelector(".theme-menu");
+
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      menu.classList.toggle("open");
+    });
+
+    wrap.querySelectorAll(".theme-swatch").forEach((sw) => {
+      sw.addEventListener("click", function (e) {
+        e.stopPropagation();
+        applyTheme(this.getAttribute("data-theme"));
+        menu.classList.remove("open");
+        if (typeof showToast === "function") {
+          showToast("Theme: " + this.getAttribute("data-theme"));
+        }
+      });
+    });
+
+    document.addEventListener("click", function () {
+      menu.classList.remove("open");
+    });
+
+    applyTheme(getSavedTheme());
+  }
+
+  // Apply saved theme ASAP (before paint if possible)
+  applyTheme(getSavedTheme());
+
   function initSearchAndFilter() {
     initSearch();
     initShopFilter();
   }
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initSearchAndFilter);
-  } else {
-    initSearchAndFilter();
-  }
-
   window.ShopiLots = window.ShopiLots || {};
   window.ShopiLots.searchProducts = searchProducts;
-  window.ShopiLots.PRODUCT_CATALOG = PRODUCT_CATALOG;
+  window.ShopiLots.getAllProducts = getAllProducts;
+  window.ShopiLots.productCardHTML = productCardHTML;
+  window.ShopiLots.renderProductGrids = renderProductGrids;
+  window.ShopiLots.loadServerCatalog = loadServerCatalog;
+
+  function start() {
+    init();
+    initSearchAndFilter();
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", start, { once: true });
+  } else {
+    start();
+  }
+})();
