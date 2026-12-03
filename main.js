@@ -270,7 +270,7 @@
     updateCartBadge,
   };
 
-  // ---------- CJ product catalog ----------
+  // ---------- Supplier product catalog ----------
   let apiCatalog = [];
   let catalogPage = 0;
   let catalogPages = 1;
@@ -305,7 +305,7 @@
     });
     document.querySelectorAll("#resultCount").forEach((count) => {
       count.textContent = apiCatalog.length
-        ? "Showing " + apiCatalog.length + " CJ products"
+        ? "Showing " + apiCatalog.length + " products"
         : "No products";
     });
   }
@@ -335,7 +335,7 @@
 
     catalogLoading = true;
     updateLoadMoreButtons();
-    setCatalogStatus("Loading CJ Dropshipping products…", false);
+    setCatalogStatus("Loading products…", false);
     try {
       await ShopiLotsAPI.currencyReady;
       const result = await ShopiLotsAPI.getProducts(getCatalogParams(grid));
@@ -346,7 +346,7 @@
         .filter((product) =>
           product.status === "active" &&
           product.supplier &&
-          product.supplier.name === "CJ Dropshipping" &&
+          ["CJ Dropshipping", "AliExpress"].includes(product.supplier.name) &&
           Array.isArray(product.imageUrls) &&
           product.imageUrls.some(isProductImage)
         )
@@ -355,7 +355,7 @@
           name: product.title,
           price: Math.round(Number(product.priceKobo) / 100),
           image: product.imageUrls.find(isProductImage),
-          supplier: "CJ Dropshipping",
+          supplier: product.supplier.name,
           supplierSku: product.supplier?.sku || "",
           variantId: product.supplier?.variantId || "",
           category: product.category || "",
@@ -382,18 +382,18 @@
       setCatalogStatus(
         matchingCount
           ? (grid.hasAttribute("data-wishlist-only")
-              ? "Showing " + matchingCount + " saved CJ product(s)."
-              : "Showing " + matchingCount + " CJ Dropshipping product(s).")
+              ? "Showing " + matchingCount + " saved product(s)."
+              : "Showing " + matchingCount + " product(s).")
           : grid.hasAttribute("data-wishlist-only")
-            ? "You have no saved CJ products yet."
+            ? "You have no saved products yet."
             : grid.hasAttribute("data-sale-only")
-              ? "No CJ products are currently marked on sale."
-              : "No active CJ products are available yet. Import and activate a product in Admin > Import to show its images.",
+              ? "No products are currently marked on sale."
+              : "No active products are available yet. Import and activate a product in Admin > Import to show its images.",
         false
       );
     } catch (error) {
-      setCatalogStatus(error.message || "Could not load CJ products.", true);
-      console.error("Could not load the CJ product catalogue:", error);
+      setCatalogStatus(error.message || "Could not load products.", true);
+      console.error("Could not load the product catalogue:", error);
     } finally {
       catalogLoading = false;
       updateLoadMoreButtons();
@@ -410,7 +410,7 @@
     const status = document.getElementById("productStatus");
     const productId = new URLSearchParams(window.location.search).get("id");
     if (!productId) {
-      status.textContent = "Choose a product from the CJ catalogue to view its details.";
+      status.textContent = "Choose a product from the catalogue to view its details.";
       status.className = "small text-danger";
       return;
     }
@@ -418,8 +418,8 @@
     try {
       await ShopiLotsAPI.currencyReady;
       const product = await ShopiLotsAPI.getProduct(productId);
-      if (!product || product.supplier?.name !== "CJ Dropshipping") {
-        throw new Error("This CJ product is unavailable.");
+      if (!product || !["CJ Dropshipping", "AliExpress"].includes(product.supplier?.name)) {
+        throw new Error("This product is unavailable.");
       }
 
       const images = (product.imageUrls || []).filter(
@@ -497,9 +497,10 @@
       }
 
       document.getElementById("productSupplier").textContent =
-        "CJ Dropshipping · " + (product.supplier?.sku || "Supplier item");
+        (product.supplier?.name || "Supplier") + " · " + (product.supplier?.sku || "Supplier item");
       const description = document.getElementById("productDescription");
-      description.textContent = product.description || "Product details provided by CJ Dropshipping.";
+      description.textContent = product.description ||
+        "Product details provided by " + (product.supplier?.name || "the supplier") + ".";
       document.getElementById("productDescriptionWrap").hidden = false;
       content.hidden = false;
       addButton.disabled = false;
@@ -507,10 +508,10 @@
       status.hidden = true;
     } catch (error) {
       status.textContent = error.status === 404
-        ? "This CJ product is not available. It may be inactive, out of stock, or no longer imported."
-        : error.message || "Could not load this CJ product.";
+        ? "This product is not available. It may be inactive, out of stock, or no longer imported."
+        : error.message || "Could not load this product.";
       status.className = "small text-danger";
-      console.error("Could not load CJ product details:", error);
+      console.error("Could not load product details:", error);
     }
   }
 

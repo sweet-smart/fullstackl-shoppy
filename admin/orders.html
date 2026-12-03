@@ -73,6 +73,13 @@
           }
           body.innerHTML = orders.map(function (order) {
             var supplier = [...new Set((order.items || []).map(function (item) { return item.supplierName; }).filter(Boolean))].join(", ");
+            var supplierLinks = (order.items || []).filter(function (item) {
+              return item.supplierName === "AliExpress" &&
+                /^https:\/\/([a-z0-9-]+\.)*aliexpress\.(com|us)(\/|$)/i.test(item.supplierSourceUrl || "");
+            }).map(function (item) {
+              return '<div class="small"><a href="' + escapeHtml(item.supplierSourceUrl) +
+                '" target="_blank" rel="noopener noreferrer">Open AliExpress listing</a></div>';
+            }).join("");
             var customer = order.userId && (order.userId.name || order.userId.email) || "Customer";
             var failed = order.cjFulfillment && order.cjFulfillment.status === "failed";
             var badge = "status-" + (["pending", "processing", "shipped", "delivered", "refunded"].includes(order.status) ? order.status : "pending");
@@ -81,7 +88,7 @@
               '<td>' + escapeHtml(customer) + '</td>' +
               '<td>' + escapeHtml((order.items || []).length) + '</td>' +
               '<td>' + (Number(order.totalKobo || 0) / 100).toLocaleString("en-NG") + '</td>' +
-              '<td>' + escapeHtml(supplier || "—") + '</td>' +
+              '<td>' + escapeHtml(supplier || "—") + supplierLinks + '</td>' +
               '<td><span class="status-pill ' + badge + '">' + escapeHtml(order.status) + '</span>' +
               (failed ? '<div class="small text-danger mt-1">CJ submission failed</div>' : "") +
               (order.supplierOrderRef ? '<div class="small text-muted">CJ ref: ' + escapeHtml(order.supplierOrderRef) + '</div>' : "") +

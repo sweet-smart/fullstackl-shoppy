@@ -26,13 +26,13 @@
     </aside>
     <main class="admin-main">
       <h1 class="h3 mb-2">Import from supplier</h1>
-      <p class="text-muted mb-4">Paste a CJ Dropshipping product link, choose a purchasable variant, set your selling price, and import the product images and details.</p>
+      <p class="text-muted mb-4">Import a product from CJ Dropshipping or AliExpress. AliExpress inventory is set manually and orders need manual supplier fulfilment.</p>
       <p id="authStatus" class="small text-muted"></p>
 
       <div class="card p-4 mb-4">
         <div class="mb-3">
-          <label class="form-label" for="sourceUrl">CJ product URL *</label>
-          <input type="url" class="form-control" id="sourceUrl" required placeholder="https://www.cjdropshipping.com/product/..." />
+          <label class="form-label" for="sourceUrl">CJ or AliExpress product URL *</label>
+          <input type="url" class="form-control" id="sourceUrl" required placeholder="https://www.aliexpress.com/item/..." />
         </div>
         <div class="row g-3 mb-3">
           <div class="col-md-4">
@@ -55,9 +55,14 @@
             </select>
           </div>
         </div>
+        <div class="mb-3" id="stockControl" hidden>
+          <label class="form-label" for="availableStock">Available AliExpress stock *</label>
+          <input type="number" class="form-control" id="availableStock" min="1" max="100000" step="1" placeholder="Set the quantity you can fulfil" />
+          <small class="text-muted">AliExpress stock is not synced automatically. Keep this value up to date.</small>
+        </div>
         <div class="d-flex flex-wrap gap-2">
           <button type="button" class="btn btn-outline" id="btnSuggest">
-            <i class="bi bi-magic"></i> Load CJ product
+            <i class="bi bi-magic"></i> Load product
           </button>
           <button type="button" class="btn btn-primary" id="btnImport" disabled>
             <i class="bi bi-check2-circle"></i> Apply &amp; import product
@@ -76,7 +81,7 @@
           <select class="form-select" id="variantSelect" required></select>
         </div>
         <div id="previewImages" class="d-flex flex-wrap gap-2 mb-3"></div>
-        <p class="small text-muted mb-0">Choose an available variant, then import the CJ images and product details.</p>
+        <p class="small text-muted mb-0" id="previewFulfilmentNote"></p>
       </div>
     </main>
   </div>
@@ -121,6 +126,7 @@
             suggested.description || "";
           var variantControl = document.getElementById("variantControl");
           var variantSelect = document.getElementById("variantSelect");
+          var isAliExpress = suggested.supplier && suggested.supplier.name === "AliExpress";
           variantSelect.replaceChildren();
           (suggested.variants || []).forEach(function (variant) {
             if (!variant.vid || !variant.variantSku || variant.stock < 1) return;
@@ -132,7 +138,8 @@
               (variant.stock > 0 ? " · " + variant.stock + " available" : "");
             variantSelect.appendChild(option);
           });
-          variantControl.hidden = !variantSelect.options.length;
+          variantControl.hidden = isAliExpress || !variantSelect.options.length;
+          document.getElementById("stockControl").hidden = !isAliExpress;
           var box = document.getElementById("previewImages");
           box.replaceChildren();
           (suggested.imageUrls || []).forEach(function (src) {
@@ -153,22 +160,28 @@
             noImages.textContent = "No images returned";
             box.appendChild(noImages);
           }
-          document.getElementById("btnImport").disabled = !variantSelect.options.length;
+          document.getElementById("btnImport").disabled =
+            isAliExpress ? false : !variantSelect.options.length;
           var returnedVariants = Array.isArray(suggested.variants) ? suggested.variants : [];
+          document.getElementById("previewFulfilmentNote").textContent = isAliExpress
+            ? "AliExpress products are imported from their public product page. Orders must be fulfilled manually."
+            : "Choose an available CJ variant before importing.";
           showMsg(
-            variantSelect.options.length
-              ? "Product details loaded. Review them, choose a variant, then import."
+            isAliExpress
+              ? "Product details loaded. Set your available stock before importing."
+              : variantSelect.options.length
+                ? "Product details loaded. Review them, choose a variant, then import."
               : returnedVariants.length
                 ? "CJ returned " + returnedVariants.length + " variant(s), but none have available inventory. Try another product or check its CJ stock."
                 : "CJ returned product details but no variant IDs and SKUs for ordering. Try another CJ product or check its variant setup.",
-            !!variantSelect.options.length
+            isAliExpress || !!variantSelect.options.length
           );
         } catch (err) {
           showMsg(err.message || "Could not fetch product images", false);
           document.getElementById("btnImport").disabled = true;
         }
         btn.disabled = false;
-        btn.innerHTML = '<i class="bi bi-magic"></i> Load CJ product';
+        btn.innerHTML = '<i class="bi bi-magic"></i> Load product';
       });
 
       document.getElementById("btnImport").addEventListener("click", async function () {
@@ -186,6 +199,12 @@
           showMsg("Enter a selling price of at least NGN 100.", false);
           return;
         }
+        var availableStock = Number(document.getElementById("availableStock").value);
+        if (suggested.supplier.name === "AliExpress" &&
+            (!Number.isSafeInteger(availableStock) || availableStock < 1 || availableStock > 100000)) {
+          showMsg("Set a manual available stock between 1 and 100000.", false);
+          return;
+        }
         var btn = document.getElementById("btnImport");
         btn.disabled = true;
         try {
@@ -195,6 +214,7 @@
             priceKobo: Math.round(price * 100),
             category: document.getElementById("category").value,
             status: status,
+            availableStock: availableStock,
             supplierSku: document.getElementById("variantSelect").selectedOptions[0]?.dataset.sku || "",
             variantId: document.getElementById("variantSelect").value
           });

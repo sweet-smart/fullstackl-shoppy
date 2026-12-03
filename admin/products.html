@@ -65,11 +65,11 @@
               <input type="number" class="form-control" id="productStock" min="0" required />
             </div>
             <div class="col-md-6">
-              <label class="form-label">CJ variant SKU *</label>
+              <label class="form-label" id="supplierSkuLabel">CJ variant SKU *</label>
               <input type="text" class="form-control" id="productSku" required />
             </div>
             <div class="col-md-6">
-              <label class="form-label">CJ variant ID *</label>
+              <label class="form-label" id="supplierVariantLabel">CJ variant ID *</label>
               <input type="text" class="form-control" id="productVariantId" required />
             </div>
             <div class="col-md-8">
@@ -131,6 +131,7 @@
         return;
       }
       var editingId = null;
+      var editingSupplierSourceUrl = "";
       function nairaToKobo(n) { return Math.round(Number(n) * 100); }
       function koboToNaira(k) { return (Number(k) || 0) / 100; }
       function escapeHtml(value) {
@@ -175,7 +176,12 @@
       }
       document.getElementById("btnAddProduct").onclick = function () {
         editingId = null;
+        editingSupplierSourceUrl = "";
         document.getElementById("productForm").reset();
+        document.getElementById("productSupplier").value = "CJ Dropshipping";
+        document.getElementById("productVariantId").required = true;
+        document.getElementById("supplierSkuLabel").textContent = "CJ variant SKU *";
+        document.getElementById("supplierVariantLabel").textContent = "CJ variant ID *";
         document.getElementById("formTitle").textContent = "Add product";
         document.getElementById("productFormCard").style.display = "block";
         showPreview("");
@@ -213,9 +219,10 @@
           stock: Number(document.getElementById("productStock").value) || 0,
           imageUrls: [imageUrl],
           supplier: {
-            name: "CJ Dropshipping",
+            name: document.getElementById("productSupplier").value,
             sku: document.getElementById("productSku").value.trim(),
-            variantId: document.getElementById("productVariantId").value.trim()
+            variantId: document.getElementById("productVariantId").value.trim(),
+            sourceUrl: editingSupplierSourceUrl
           },
           status: document.getElementById("productStatus").value,
           description: document.getElementById("productDesc").value.trim()
@@ -248,9 +255,18 @@
             document.getElementById("productName").value = p.title || "";
             document.getElementById("productPrice").value = koboToNaira(p.priceKobo);
             document.getElementById("productOldPrice").value = p.oldPriceKobo ? koboToNaira(p.oldPriceKobo) : "";
-            document.getElementById("productSupplier").value = "CJ Dropshipping";
+            var supplierName = (p.supplier && p.supplier.name) || "CJ Dropshipping";
+            var isCj = supplierName === "CJ Dropshipping";
+            document.getElementById("productSupplier").value = supplierName;
+            document.getElementById("productSku").required = true;
+            document.getElementById("productVariantId").required = isCj;
+            document.getElementById("supplierSkuLabel").textContent =
+              isCj ? "CJ variant SKU *" : "AliExpress SKU *";
+            document.getElementById("supplierVariantLabel").textContent =
+              isCj ? "CJ variant ID *" : "Variant ID (not used)";
             document.getElementById("productSku").value = (p.supplier && p.supplier.sku) || "";
             document.getElementById("productVariantId").value = (p.supplier && p.supplier.variantId) || "";
+            editingSupplierSourceUrl = (p.supplier && p.supplier.sourceUrl) || "";
             document.getElementById("productCategory").value = p.category || "Women";
             document.getElementById("productStock").value = p.stock != null ? p.stock : 0;
             document.getElementById("productImage").value = (p.imageUrls && p.imageUrls[0]) || "";

@@ -86,16 +86,45 @@
     }
     const token = getToken();
     if (token) headers.Authorization = "Bearer " + token;
+    const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 30000;
+    const requestOptions = { ...options };
+    delete requestOptions.timeoutMs;
+    const controller = typeof global.AbortController === "function"
+      ? new global.AbortController()
+      : null;
+    const externalSignal = options.signal;
+    const abortFromExternalSignal = () => controller?.abort();
+    if (controller && externalSignal) {
+      if (externalSignal.aborted) controller.abort();
+      else externalSignal.addEventListener("abort", abortFromExternalSignal, { once: true });
+    }
+    const timeoutId = controller
+      ? global.setTimeout(() => controller.abort(), timeoutMs)
+      : null;
 
-    const res = await fetch(API_BASE + path, {
-      ...options,
-      credentials: "include",
-      headers,
-      body:
-        options.body && !(options.body instanceof FormData) && typeof options.body === "object"
-          ? JSON.stringify(options.body)
-          : options.body,
-    });
+    let res;
+    try {
+      res = await fetch(API_BASE + path, {
+        ...requestOptions,
+        credentials: "include",
+        headers,
+        signal: controller ? controller.signal : options.signal,
+        body:
+          options.body && !(options.body instanceof FormData) && typeof options.body === "object"
+            ? JSON.stringify(options.body)
+            : options.body,
+      });
+    } catch (error) {
+      if (controller && controller.signal.aborted && !options.signal?.aborted) {
+        throw new Error("The API request timed out. Please try again.");
+      }
+      throw error;
+    } finally {
+      if (timeoutId !== null) global.clearTimeout(timeoutId);
+      if (controller && externalSignal) {
+        externalSignal.removeEventListener("abort", abortFromExternalSignal);
+      }
+    }
 
     let data = null;
     const text = await res.text();
@@ -145,6 +174,7 @@
 
   const api = {
     base: API_BASE,
+    request,
     getToken,
     getUser,
     setAuth,
@@ -210,7 +240,8 @@
       }),
     adminDeleteProduct: (id) =>
       request("/api/admin/products/" + encodeURIComponent(id), { method: "DELETE" }),
-    adminImport: (body) => request("/api/admin/import", { method: "POST", body }),
+    adminImport: (body) =>
+      request("/api/admin/import", { method: "POST", body, timeoutMs: 45000 }),
     adminOrders: (status) =>
       request("/api/admin/orders" + (status ? "?status=" + encodeURIComponent(status) : "")),
     adminRetryCjOrder: (id) =>
@@ -219,7 +250,7 @@
     adminTestCjConnection: () =>
       request("/api/admin/suppliers/cj/test", { method: "POST" }),
     adminPreviewImport: (body) =>
-      request("/api/admin/import/preview", { method: "POST", body }),
+      request("/api/admin/import/preview", { method: "POST", body, timeoutMs: 45000 }),
 
     // Image upload (admin) – FormData with field "image"
     uploadProductImage: async (file) => {
@@ -239,4 +270,158 @@
   };
 
   global.ShopiLotsAPI = api;
+
+  function initializePageExperience() {
+    const doc = global.document;
+    if (!doc || !doc.body) return;
+
+    const atmosphere = doc.createElement("div");
+    atmosphere.className = "ambient-weather";
+    atmosphere.setAttribute("aria-hidden", "true");
+    atmosphere.inert = true;
+
+    for (let index = 0; index < 9; index += 1) {
+      const bag = doc.createElement("span");
+      bag.className = "ambient-bag";
+      bag.style.left = `${(index * 29 + 7) % 96}%`;
+      bag.style.animationDelay = `${-((index * 4.7) % 28).toFixed(1)}s`;
+      bag.style.animationDuration = `${23 + (index % 5) * 3}s`;
+      bag.style.setProperty("--drift", `${index % 2 ? 40 : -36}px`);
+      bag.style.setProperty("--spin-duration", `${3 + (index % 4) * 1.1}s`);
+      const shape = doc.createElement("span");
+      shape.className = "ambient-bag-shape";
+      bag.appendChild(shape);
+      atmosphere.appendChild(bag);
+    }
+
+    for (let index = 0; index < 13; index += 1) {
+      const drop = doc.createElement("span");
+      drop.className = "ambient-drop";
+      drop.style.left = `${(index * 31 + 13) % 99}%`;
+      drop.style.animationDelay = `${-((index * 2.3) % 12).toFixed(1)}s`;
+      drop.style.animationDuration = `${8 + (index % 6) * 1.4}s`;
+      drop.style.setProperty("--drift", `${index % 2 ? 18 : -16}px`);
+      drop.style.setProperty("--spin-duration", `${1.6 + (index % 5) * 0.6}s`);
+      const shape = doc.createElement("span");
+      shape.className = "ambient-drop-shape";
+      drop.appendChild(shape);
+      atmosphere.appendChild(drop);
+    }
+
+    for (let index = 0; index < 5; index += 1) {
+      const note = doc.createElement("span");
+      note.className = "ambient-note";
+      note.style.left = `${(index * 37 + 22) % 98}%`;
+      note.style.animationDelay = `${-((index * 5.1) % 19).toFixed(1)}s`;
+      note.style.animationDuration = `${14 + index * 2}s`;
+      note.style.setProperty("--drift", `${index % 2 ? 28 : -24}px`);
+      note.style.setProperty("--spin-duration", `${4 + (index % 3) * 1.4}s`);
+      const shape = doc.createElement("span");
+      shape.className = "ambient-note-shape";
+      shape.textContent = "♪";
+      note.appendChild(shape);
+      atmosphere.appendChild(note);
+    }
+
+    doc.body.prepend(atmosphere);
+
+    const startedAt = Date.now();
+    const preloader = doc.createElement("div");
+    preloader.id = "shopilots-preloader";
+    preloader.setAttribute("role", "status");
+    preloader.setAttribute("aria-label", "Loading ShopiLots");
+    preloader.innerHTML =
+      '<span class="preloader-mark" aria-hidden="true"></span>' +
+      '<span class="preloader-label">Loading ShopiLots</span>';
+    doc.body.prepend(preloader);
+
+    let isHidden = false;
+    function hidePreloader() {
+      if (isHidden) return;
+      isHidden = true;
+      const delay = Math.max(0, 220 - (Date.now() - startedAt));
+      global.setTimeout(() => preloader.classList.add("is-hidden"), delay);
+    }
+    global.addEventListener("load", hidePreloader, { once: true });
+    global.setTimeout(hidePreloader, 1800);
+    if (doc.readyState === "complete") hidePreloader();
+
+    doc.querySelectorAll('input[type="password"]').forEach((input) => {
+      let wrapper = input.parentElement;
+      if (!wrapper || !wrapper.classList.contains("password-field")) {
+        wrapper = doc.createElement("div");
+        wrapper.className = "password-field";
+        input.parentNode.insertBefore(wrapper, input);
+        wrapper.appendChild(input);
+      }
+
+      if (!wrapper.querySelector(".password-toggle")) {
+        const toggle = doc.createElement("button");
+        toggle.type = "button";
+        toggle.className = "password-toggle";
+        toggle.setAttribute("aria-label", "Show password");
+        toggle.setAttribute("title", "Show password");
+        toggle.innerHTML =
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">' +
+          '<path d="M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6Z"/>' +
+          '<circle cx="12" cy="12" r="2.5"/></svg>';
+        toggle.addEventListener("click", () => {
+          const showing = input.type === "text";
+          input.type = showing ? "password" : "text";
+          toggle.setAttribute("aria-label", showing ? "Show password" : "Hide password");
+          toggle.setAttribute("title", showing ? "Show password" : "Hide password");
+          toggle.innerHTML = showing
+            ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>'
+            : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m3 3 18 18M10.6 6.2A10.7 10.7 0 0 1 12 6c6.2 0 9.5 6 9.5 6a16.5 16.5 0 0 1-3.1 3.7M6.2 6.2C3.8 7.8 2.5 12 2.5 12s3.3 6 9.5 6c1.1 0 2.1-.2 3-.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+          input.focus();
+        });
+        wrapper.appendChild(toggle);
+      }
+
+      const autocomplete = input.getAttribute("autocomplete");
+      const form = input.closest("form");
+      const isRegistrationPassword =
+        autocomplete === "new-password" ||
+        /register/i.test(form?.id || "") ||
+        /register/i.test(global.location?.pathname || "");
+      if (!isRegistrationPassword || wrapper.querySelector(".password-strength")) return;
+
+      const strength = doc.createElement("div");
+      strength.className = "password-strength";
+      strength.hidden = true;
+      strength.innerHTML =
+        '<div class="strength-label" aria-live="polite">Password strength</div>' +
+        '<div class="strength-bar" data-level="0" role="meter" aria-label="Password strength" aria-valuemin="0" aria-valuemax="4" aria-valuenow="0">' +
+        "<span></span><span></span><span></span><span></span></div>";
+      wrapper.appendChild(strength);
+
+      const label = strength.querySelector(".strength-label");
+      const bar = strength.querySelector(".strength-bar");
+      input.addEventListener("input", () => {
+        const value = input.value;
+        const score = [
+          value.length >= 8,
+          /[a-z]/.test(value),
+          /[A-Z]/.test(value),
+          /[0-9]/.test(value),
+          /[^A-Za-z0-9]/.test(value),
+        ].filter(Boolean).length;
+        const level = value.length ? Math.min(4, score) : 0;
+        const labels = ["Password strength", "Weak", "Fair", "Good", "Strong"];
+        strength.hidden = !value.length;
+        label.textContent = labels[level];
+        label.dataset.level = String(level);
+        bar.dataset.level = String(level);
+        bar.setAttribute("aria-valuenow", String(level));
+      });
+    });
+  }
+
+  if (global.document) {
+    if (global.document.readyState === "loading") {
+      global.document.addEventListener("DOMContentLoaded", initializePageExperience, { once: true });
+    } else {
+      initializePageExperience();
+    }
+  }
 })(typeof window !== "undefined" ? window : global);
