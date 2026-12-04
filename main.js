@@ -76,7 +76,9 @@
   function addToCart(product) {
     const cart = getCart();
     const existing = cart.find(
-      (i) => i.id === product.id && i.size === product.size && i.color === product.color
+      (i) =>
+        i.id === product.id &&
+        (i.shopilotsVariantId || "") === (product.shopilotsVariantId || "")
     );
 
     if (existing) {
@@ -90,7 +92,10 @@
         size: product.size || "",
         color: product.color || "",
         supplierSku: product.supplierSku || "",
-        variantId: product.variantId || "",
+        supplierVariantId: product.supplierVariantId || product.variantId || "",
+        variantId: product.supplierVariantId || product.variantId || "",
+        shopilotsVariantId: product.shopilotsVariantId || "",
+        variantName: product.variantName || "",
         qty: product.qty || 1,
       });
     }
@@ -133,7 +138,10 @@
         size: addBtn.dataset.size || "",
         color: addBtn.dataset.color || "",
         supplierSku: addBtn.dataset.supplierSku || "",
-        variantId: addBtn.dataset.variantId || "",
+        supplierVariantId: addBtn.dataset.supplierVariantId || addBtn.dataset.variantId || "",
+        variantId: addBtn.dataset.supplierVariantId || addBtn.dataset.variantId || "",
+        shopilotsVariantId: addBtn.dataset.shopilotsVariantId || "",
+        variantName: addBtn.dataset.variantName || "",
         qty: 1,
       };
       addToCart(product);
@@ -167,7 +175,10 @@
       const cartItem = qtyBtn.closest("[data-cart-id]");
       if (cartItem) {
         const cart = getCart();
-        const item = cart.find((i) => i.id === cartItem.dataset.cartId);
+        const item = cart.find((i) =>
+          i.id === cartItem.dataset.cartId &&
+          (i.shopilotsVariantId || "") === (cartItem.dataset.cartVariantId || "")
+        );
         if (item) {
           item.qty = val;
           saveCart(cart);
@@ -358,6 +369,16 @@
           supplier: product.supplier.name,
           supplierSku: product.supplier?.sku || "",
           variantId: product.supplier?.variantId || "",
+          variants: (Array.isArray(product.variants) ? product.variants : [])
+            .filter((variant) => variant.isAvailable !== false && Number(variant.stock) > 0)
+            .map((variant) => ({
+              shopilotsVariantId: variant.shopilotsVariantId || "",
+              supplierVariantId: variant.supplierVariantId || variant.vid || "",
+              supplierSku: variant.variantSku || "",
+              variantName: variant.variantName || variant.variantKey || "",
+              price: Math.round(Number(variant.priceKobo ?? product.priceKobo) / 100),
+              image: isProductImage(variant.imageUrl) ? variant.imageUrl : "",
+            })),
           category: product.category || "",
           oldPrice: product.oldPriceKobo
             ? Math.round(Number(product.oldPriceKobo) / 100)
@@ -470,31 +491,51 @@
       addButton.dataset.name = product.title;
       addButton.dataset.price = String(Math.round(Number(product.priceKobo) / 100));
       addButton.dataset.supplierSku = product.supplier?.sku || "";
-      addButton.dataset.variantId = product.supplier?.variantId || "";
+      addButton.dataset.supplierVariantId = product.supplier?.variantId || "";
+      addButton.dataset.shopilotsVariantId = "";
+      addButton.dataset.variantName = "";
 
       const wishlistButton = document.getElementById("productWishlistButton");
       wishlistButton.dataset.id = product._id;
       if (getWishlist().includes(String(product._id))) wishlistButton.classList.add("active");
 
       const variants = (Array.isArray(product.variants) ? product.variants : [])
-        .filter((variant) => Number(variant.stock) > 0);
+        .filter((variant) => variant.isAvailable !== false && Number(variant.stock) > 0);
+      const control = document.getElementById("productVariantControl");
+      const selector = document.getElementById("productVariant");
+      selector.replaceChildren();
+      const applyVariant = (variant) => {
+        if (!variant) return;
+        const priceKobo = Number(variant.priceKobo ?? product.priceKobo);
+        addButton.dataset.price = String(Math.round(priceKobo / 100));
+        addButton.dataset.supplierSku = variant.variantSku || "";
+        addButton.dataset.supplierVariantId = variant.supplierVariantId || variant.vid || "";
+        addButton.dataset.shopilotsVariantId = variant.shopilotsVariantId || "";
+        addButton.dataset.variantName = variant.variantName || variant.variantKey || "";
+        document.getElementById("productPrice").textContent =
+          ShopiLotsAPI.formatNaira(priceKobo / 100);
+      };
       if (variants.length > 1) {
-        const control = document.getElementById("productVariantControl");
-        const selector = document.getElementById("productVariant");
         variants.forEach((variant, index) => {
           const option = document.createElement("option");
           option.value = String(index);
-          option.textContent = variant.variantName || variant.variantKey || variant.variantSku || "Option " + (index + 1);
+          const attributes = Object.entries(variant.attributes || {})
+            .map(([name, value]) => name + ": " + value)
+            .join(" · ");
+          const label = variant.variantName || variant.variantKey || variant.variantSku || "Option " + (index + 1);
+          option.textContent = [
+            label,
+            attributes && attributes !== label ? attributes : "",
+            ShopiLotsAPI.formatNaira(Number(variant.priceKobo ?? product.priceKobo) / 100),
+          ].filter(Boolean).join(" · ");
           selector.appendChild(option);
         });
         selector.addEventListener("change", () => {
-          const variant = variants[Number(selector.value)];
-          addButton.dataset.supplierSku = variant.variantSku || "";
-          addButton.dataset.variantId = variant.vid || "";
+          applyVariant(variants[Number(selector.value)]);
         });
         control.hidden = false;
-        selector.dispatchEvent(new Event("change"));
       }
+      if (variants.length) applyVariant(variants[0]);
 
       document.getElementById("productSupplier").textContent =
         (product.supplier?.name || "Supplier") + " · " + (product.supplier?.sku || "Supplier item");
@@ -539,6 +580,19 @@
       '"': "&quot;",
       "'": "&#39;",
     })[character]);
+    const variants = Array.isArray(p.variants) ? p.variants : [];
+    const quickVariant = variants.length === 1 ? variants[0] : null;
+    const action = variants.length > 1
+      ? '<a class="btn btn-primary btn-sm" href="' + escapeHTML(getProductPath(p.id)) + '">Choose options</a>'
+      : '<button class="btn btn-primary btn-sm" data-add-to-cart data-id="' + escapeHTML(p.id) +
+        '" data-name="' + escapeHTML(p.name || "") +
+        '" data-price="' + (quickVariant ? quickVariant.price : price) +
+        '" data-image="' + escapeHTML((quickVariant && quickVariant.image) || img) +
+        '" data-supplier-sku="' + escapeHTML((quickVariant && quickVariant.supplierSku) || p.supplierSku || "") +
+        '" data-supplier-variant-id="' + escapeHTML((quickVariant && quickVariant.supplierVariantId) || p.variantId || "") +
+        '" data-shopilots-variant-id="' + escapeHTML((quickVariant && quickVariant.shopilotsVariantId) || "") +
+        '" data-variant-name="' + escapeHTML((quickVariant && quickVariant.variantName) || "") +
+        '">Add to cart</button>';
     return (
       '<article class="card product-card" data-id="' + escapeHTML(p.id) + '" data-price="' + price + '">' +
       '<div class="card-img-wrap">' +
@@ -554,12 +608,7 @@
       '<span class="product-price">' + ShopiLotsAPI.formatNaira(price) + "</span>" +
       oldHtml +
       "</div>" +
-      '<button class="btn btn-primary btn-sm" data-add-to-cart data-id="' + escapeHTML(p.id) +
-      '" data-name="' + escapeHTML(p.name || "") +
-      '" data-price="' + price +
-      '" data-supplier-sku="' + escapeHTML(p.supplierSku || "") +
-      '" data-variant-id="' + escapeHTML(p.variantId || "") +
-      '">Add to cart</button>' +
+      action +
       "</div></article>"
     );
   }

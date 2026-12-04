@@ -98,6 +98,12 @@
       return "NGN " + Number(n).toLocaleString("en-NG");
     }
 
+    function escapeHTML(value) {
+      return String(value ?? "").replace(/[&<>"']/g, function (character) {
+        return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character];
+      });
+    }
+
     function renderCart() {
       const cart = window.ShopiLots.getCart();
       const container = document.getElementById("cartItems");
@@ -121,10 +127,11 @@
       let html = "";
       cart.forEach((item) => {
         html += `
-          <div class="cart-item" data-cart-id="${item.id}">
-            <div style="width:80px;height:80px;background:var(--pl);border-radius:6px;"></div>
+          <div class="cart-item" data-cart-id="${escapeHTML(item.id)}" data-cart-variant-id="${escapeHTML(item.shopilotsVariantId || "")}">
+            <img src="${escapeHTML(item.image || "")}" alt="${escapeHTML(item.name)}" width="80" height="80" loading="lazy" style="object-fit:cover;border-radius:8px;" onerror="this.style.visibility='hidden'" />
             <div class="cart-item-info">
-              <h4>${item.name}</h4>
+              <h4>${escapeHTML(item.name)}</h4>
+              ${item.variantName ? `<div class="small text-muted">${escapeHTML(item.variantName)}</div>` : ""}
               <div class="text-pink fw-bold">${formatNGN(item.price)}</div>
             </div>
             <div class="qty-control">
@@ -132,17 +139,25 @@
               <span data-qty-value>${item.qty || 1}</span>
               <button data-qty="plus" aria-label="Increase">+</button>
             </div>
-            <button class="btn btn-ghost btn-sm text-danger" onclick="removeItem('${item.id}')">
+            <button class="btn btn-ghost btn-sm text-danger" data-remove-cart-item aria-label="Remove ${escapeHTML(item.name)}">
               <i class="bi bi-trash"></i>
             </button>
           </div>`;
       });
       container.innerHTML = html + '<div id="emptyCart" style="display:none;"></div>';
+      container.querySelectorAll("[data-remove-cart-item]").forEach((button) => {
+        button.addEventListener("click", function () {
+          const row = button.closest("[data-cart-id]");
+          removeItem(row.dataset.cartId, row.dataset.cartVariantId || "");
+        });
+      });
       recalcCartTotals();
     }
 
-    function removeItem(id) {
-      let cart = window.ShopiLots.getCart().filter((i) => i.id !== id);
+    function removeItem(id, variantId) {
+      let cart = window.ShopiLots.getCart().filter((i) =>
+        i.id !== id || (i.shopilotsVariantId || "") !== variantId
+      );
       window.ShopiLots.saveCart(cart);
       renderCart();
       window.ShopiLots.showToast("Item removed");

@@ -118,13 +118,19 @@
           var cart = ShopiLots.getCart();
           if (!cart.length) throw new Error("Your cart is empty.");
           var result = await ShopiLotsAPI.validateCart(
-            cart.map(function (item) { return { productId: item.id, qty: item.qty || 1 }; })
+            cart.map(function (item) {
+              return {
+                productId: item.id,
+                shopilotsVariantId: item.shopilotsVariantId || "",
+                qty: item.qty || 1
+              };
+            })
           );
           checkoutItems = result.items || [];
           if (!checkoutItems.length) throw new Error("Your cart has no available products.");
           document.getElementById("cartSummary").textContent =
             checkoutItems.map(function (item) {
-              return item.title + " × " + item.qty;
+              return item.title + (item.variantName ? " (" + item.variantName + ")" : "") + " × " + item.qty;
             }).join(", ");
           document.getElementById("subtotal").textContent = money(result.totalKobo);
           document.getElementById("total").textContent = money(result.totalKobo + shippingKobo);
@@ -147,7 +153,11 @@
         try {
           var result = await ShopiLotsAPI.checkout({
             items: checkoutItems.map(function (item) {
-              return { productId: item.productId, qty: item.qty };
+              return {
+                productId: item.productId,
+                shopilotsVariantId: item.shopilotsVariantId || "",
+                qty: item.qty
+              };
             }),
             shippingKobo: shippingKobo,
             address: {

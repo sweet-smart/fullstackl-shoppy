@@ -24,209 +24,116 @@
         <a href="logout.html"><i class="bi bi-box-arrow-right"></i> Logout</a>
       </nav>
     </aside>
-    <main class="admin-main">
-      <h1 class="h3 mb-2">Import from supplier</h1>
-      <p class="text-muted mb-4">Import a product from CJ Dropshipping or AliExpress. AliExpress inventory is set manually and orders need manual supplier fulfilment.</p>
+    <main class="admin-main import-main">
+      <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-4">
+        <div>
+          <span class="import-eyebrow">CATALOG TOOLS</span>
+          <h1 class="h3 mb-2">Supplier product importer</h1>
+          <p class="text-muted mb-0">Review supplier data, manage each variant, and publish or save a draft.</p>
+        </div>
+        <span class="import-secure"><i class="bi bi-shield-lock"></i> Supplier credentials stay on the server</span>
+      </div>
       <p id="authStatus" class="small text-muted"></p>
 
-      <div class="card p-4 mb-4">
-        <div class="mb-3">
-          <label class="form-label" for="sourceUrl">CJ or AliExpress product URL *</label>
-          <input type="url" class="form-control" id="sourceUrl" required placeholder="https://www.aliexpress.com/item/..." />
-        </div>
-        <div class="row g-3 mb-3">
-          <div class="col-md-4">
-            <label class="form-label" for="priceNaira">Your price (NGN) *</label>
-              <input type="number" class="form-control" id="priceNaira" min="100" step="100" required placeholder="9800" />
-          </div>
-          <div class="col-md-4">
-            <label class="form-label">Category</label>
-            <select class="form-select" id="category">
-              <option>Women</option><option>Men</option><option>Kids</option>
-              <option>Shoes</option><option>Bags</option><option>Tech</option>
-              <option>Home</option><option>Beauty</option><option>Sports</option><option>Other</option>
+      <section class="card p-4 mb-4 import-card">
+        <div class="import-step"><span>1</span><div><h2 class="h5 mb-1">Connect a product</h2><p class="small text-muted mb-0">Paste a CJ Dropshipping or AliExpress product link.</p></div></div>
+        <div class="row g-3 align-items-end mt-1">
+          <div class="col-md-3">
+            <label class="form-label" for="supplierSelect">Supplier</label>
+            <select class="form-select" id="supplierSelect">
+              <option value="CJ Dropshipping">CJ Dropshipping</option>
+              <option value="AliExpress">AliExpress Open Platform</option>
             </select>
           </div>
-          <div class="col-md-4">
-            <label class="form-label">Status</label>
-            <select class="form-select" id="status">
-              <option value="active">Active</option>
-              <option value="draft">Draft</option>
-            </select>
+          <div class="col-md-7">
+            <label class="form-label" for="sourceUrl">Product URL</label>
+            <input type="url" class="form-control" id="sourceUrl" required placeholder="https://..." autocomplete="url" />
+          </div>
+          <div class="col-md-2 d-grid">
+            <button type="button" class="btn btn-primary" id="btnSuggest"><i class="bi bi-arrow-down-circle me-1"></i> Fetch product</button>
           </div>
         </div>
-        <div class="mb-3" id="stockControl" hidden>
-          <label class="form-label" for="availableStock">Available AliExpress stock *</label>
-          <input type="number" class="form-control" id="availableStock" min="1" max="100000" step="1" placeholder="Set the quantity you can fulfil" />
-          <small class="text-muted">AliExpress stock is not synced automatically. Keep this value up to date.</small>
-        </div>
-        <div class="d-flex flex-wrap gap-2">
-          <button type="button" class="btn btn-outline" id="btnSuggest">
-            <i class="bi bi-magic"></i> Load product
-          </button>
-          <button type="button" class="btn btn-primary" id="btnImport" disabled>
-            <i class="bi bi-check2-circle"></i> Apply &amp; import product
-          </button>
-        </div>
-        <p id="formMsg" class="small mt-3 mb-0" style="display:none;"></p>
-      </div>
+        <p id="formMsg" class="small mt-3 mb-0" role="status" hidden></p>
+      </section>
 
-      <div class="card p-4" id="previewCard" style="display:none;">
-        <h2 class="h5 mb-3">Suggested product</h2>
-        <p class="mb-1"><strong id="previewTitle">—</strong></p>
-        <p class="small text-muted mb-3" id="previewSupplier">—</p>
-        <p class="small mb-3" id="previewDescription"></p>
-        <div class="mb-3" id="variantControl" hidden>
-          <label class="form-label" for="variantSelect">CJ variant *</label>
-          <select class="form-select" id="variantSelect" required></select>
+      <section class="card p-4 import-card" id="previewCard" style="display:none;">
+        <div class="import-step"><span>2</span><div><h2 class="h5 mb-1">Review and configure</h2><p class="small text-muted mb-0">All supplier variants are preserved; ShopiLots assigns its own internal IDs.</p></div></div>
+        <div id="duplicateWarning" class="alert alert-warning mt-3 mb-0" hidden></div>
+        <div class="import-source-info mt-3">
+          <div><span>Supplier product ID</span><strong id="sourceProductId">—</strong></div>
+          <div><span>Supplier store</span><strong id="sourceStoreName">—</strong></div>
+          <div><span>Supplier cost</span><strong id="sourceCost">—</strong></div>
+          <div><span>Shipping / dimensions</span><strong id="sourceShipping">Not provided by supplier API</strong></div>
         </div>
-        <div id="previewImages" class="d-flex flex-wrap gap-2 mb-3"></div>
-        <p class="small text-muted mb-0" id="previewFulfilmentNote"></p>
-      </div>
+        <div class="row g-3 mt-2">
+          <div class="col-lg-7">
+            <label class="form-label" for="productTitle">Product title</label>
+            <input class="form-control" id="productTitle" maxlength="180" />
+          </div>
+          <div class="col-lg-5">
+            <label class="form-label" for="brand">Brand</label>
+            <input class="form-control" id="brand" maxlength="120" placeholder="Optional" />
+          </div>
+          <div class="col-12">
+            <label class="form-label" for="description">Description</label>
+            <textarea class="form-control" id="description" rows="3" maxlength="10000"></textarea>
+          </div>
+          <div class="col-sm-6 col-lg-3">
+            <label class="form-label" for="category">Category</label>
+            <select class="form-select" id="category">
+              <option>Women</option><option>Men</option><option>Kids</option><option>Shoes</option>
+              <option>Bags</option><option>Tech</option><option>Home</option><option>Beauty</option>
+              <option>Sports</option><option>Other</option>
+            </select>
+          </div>
+          <div class="col-sm-6 col-lg-3"><label class="form-label" for="subcategory">Subcategory</label><input class="form-control" id="subcategory" maxlength="100" /></div>
+          <div class="col-sm-6 col-lg-3"><label class="form-label" for="productType">Product type</label><input class="form-control" id="productType" maxlength="100" /></div>
+          <div class="col-sm-6 col-lg-3"><label class="form-label" for="tags">Tags</label><input class="form-control" id="tags" placeholder="Comma separated" /></div>
+          <div class="col-md-4">
+            <label class="form-label" for="priceNaira">Default selling price (NGN)</label>
+            <input type="number" class="form-control" id="priceNaira" min="100" step="1" placeholder="9800" />
+          </div>
+          <div class="col-md-4">
+            <label class="form-label" for="availableStock">Product stock (no variants)</label>
+            <input type="number" class="form-control" id="availableStock" min="0" max="100000" step="1" placeholder="Only needed when supplier stock is unavailable" />
+          </div>
+          <div class="col-md-4">
+            <label class="form-label" for="status">Publish state</label>
+            <select class="form-select" id="status"><option value="active">Active</option><option value="draft">Draft</option></select>
+          </div>
+        </div>
+
+        <div class="mt-4">
+          <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-2">
+            <div><h3 class="h6 mb-1">Product images</h3><p class="small text-muted mb-0">Choose which secure images to import.</p></div>
+          </div>
+          <div id="previewImages" class="import-images"></div>
+        </div>
+
+        <div class="mt-4">
+          <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-2">
+            <div><h3 class="h6 mb-1">Variants &amp; inventory</h3><p class="small text-muted mb-0" id="variantHelp">Set a selling price for each supplier option.</p></div>
+            <span class="small text-muted" id="variantCount"></span>
+          </div>
+          <div id="variantRows" class="variant-table"></div>
+          <div id="noVariantsNote" class="alert alert-info small mb-0" hidden></div>
+        </div>
+
+        <div class="import-checks mt-4">
+          <h3 class="h6 mb-2">Import checks</h3>
+          <ul id="validationList" class="list-unstyled mb-0"></ul>
+        </div>
+        <p id="fulfilmentNote" class="small text-muted mt-3 mb-0"></p>
+        <div class="d-flex flex-wrap gap-2 mt-4">
+          <button type="button" class="btn btn-outline" id="btnDraft"><i class="bi bi-file-earmark me-1"></i> Save draft</button>
+          <button type="button" class="btn btn-primary" id="btnPublish"><i class="bi bi-cloud-arrow-up me-1"></i> Import &amp; publish</button>
+        </div>
+      </section>
     </main>
   </div>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="/api.js"></script>
-  <script>
-    (function () {
-      if (!window.ShopiLotsAPI || !ShopiLotsAPI.isLoggedIn() || !ShopiLotsAPI.isAdmin()) {
-        document.getElementById("authStatus").textContent = "Admin login required. Redirecting…";
-        document.getElementById("authStatus").className = "small text-danger";
-        setTimeout(function () { location.href = "/admin/login.html?next=admin/import.html"; }, 800);
-        return;
-      }
-      document.getElementById("authStatus").textContent = "Signed in as admin · API " + ShopiLotsAPI.base;
-
-      var suggested = null;
-      var suggestedUrl = "";
-
-      function showMsg(text, ok) {
-        var el = document.getElementById("formMsg");
-        el.style.display = "block";
-        el.className = "small mt-3 mb-0 " + (ok ? "text-success" : "text-danger");
-        el.textContent = text;
-      }
-
-      document.getElementById("btnSuggest").addEventListener("click", async function () {
-        var url = document.getElementById("sourceUrl").value.trim();
-        if (!url) { showMsg("Paste a supplier product URL first.", false); return; }
-        var btn = document.getElementById("btnSuggest");
-        btn.disabled = true;
-        btn.innerHTML = "Fetching images…";
-        try {
-          var data = await ShopiLotsAPI.adminPreviewImport({ url: url });
-          suggested = data.product;
-          suggestedUrl = url;
-          document.getElementById("previewCard").style.display = "block";
-          document.getElementById("previewTitle").textContent = suggested.title || "Product";
-          document.getElementById("previewSupplier").textContent =
-            (suggested.supplier && suggested.supplier.name ? suggested.supplier.name + " · " : "") +
-            (suggested.imageUrls ? suggested.imageUrls.length + " image(s)" : "0 images");
-          document.getElementById("previewDescription").textContent =
-            suggested.description || "";
-          var variantControl = document.getElementById("variantControl");
-          var variantSelect = document.getElementById("variantSelect");
-          var isAliExpress = suggested.supplier && suggested.supplier.name === "AliExpress";
-          variantSelect.replaceChildren();
-          (suggested.variants || []).forEach(function (variant) {
-            if (!variant.vid || !variant.variantSku || variant.stock < 1) return;
-            var option = document.createElement("option");
-            option.value = variant.vid;
-            option.dataset.sku = variant.variantSku;
-            option.textContent =
-              (variant.variantName || variant.variantKey || variant.variantSku) +
-              (variant.stock > 0 ? " · " + variant.stock + " available" : "");
-            variantSelect.appendChild(option);
-          });
-          variantControl.hidden = isAliExpress || !variantSelect.options.length;
-          document.getElementById("stockControl").hidden = !isAliExpress;
-          var box = document.getElementById("previewImages");
-          box.replaceChildren();
-          (suggested.imageUrls || []).forEach(function (src) {
-            var image = document.createElement("img");
-            image.src = src;
-            image.alt = suggested.title || "Product image";
-            image.width = 72;
-            image.height = 72;
-            image.style.objectFit = "cover";
-            image.style.borderRadius = "8px";
-            image.style.border = "1px solid #eee";
-            image.onerror = function () { image.style.opacity = "0.3"; };
-            box.appendChild(image);
-          });
-          if (!box.childElementCount) {
-            var noImages = document.createElement("span");
-            noImages.className = "text-muted";
-            noImages.textContent = "No images returned";
-            box.appendChild(noImages);
-          }
-          document.getElementById("btnImport").disabled =
-            isAliExpress ? false : !variantSelect.options.length;
-          var returnedVariants = Array.isArray(suggested.variants) ? suggested.variants : [];
-          document.getElementById("previewFulfilmentNote").textContent = isAliExpress
-            ? "AliExpress products are imported from their public product page. Orders must be fulfilled manually."
-            : "Choose an available CJ variant before importing.";
-          showMsg(
-            isAliExpress
-              ? "Product details loaded. Set your available stock before importing."
-              : variantSelect.options.length
-                ? "Product details loaded. Review them, choose a variant, then import."
-              : returnedVariants.length
-                ? "CJ returned " + returnedVariants.length + " variant(s), but none have available inventory. Try another product or check its CJ stock."
-                : "CJ returned product details but no variant IDs and SKUs for ordering. Try another CJ product or check its variant setup.",
-            isAliExpress || !!variantSelect.options.length
-          );
-        } catch (err) {
-          showMsg(err.message || "Could not fetch product images", false);
-          document.getElementById("btnImport").disabled = true;
-        }
-        btn.disabled = false;
-        btn.innerHTML = '<i class="bi bi-magic"></i> Load product';
-      });
-
-      document.getElementById("btnImport").addEventListener("click", async function () {
-        if (!suggested) {
-          showMsg("Fetch suggestions first.", false);
-          return;
-        }
-        var sourceUrl = document.getElementById("sourceUrl").value.trim();
-        if (sourceUrl !== suggestedUrl) {
-          showMsg("Fetch the updated URL before importing.", false);
-          return;
-        }
-        var price = Number(document.getElementById("priceNaira").value);
-        if (!Number.isFinite(price) || price < 100) {
-          showMsg("Enter a selling price of at least NGN 100.", false);
-          return;
-        }
-        var availableStock = Number(document.getElementById("availableStock").value);
-        if (suggested.supplier.name === "AliExpress" &&
-            (!Number.isSafeInteger(availableStock) || availableStock < 1 || availableStock > 100000)) {
-          showMsg("Set a manual available stock between 1 and 100000.", false);
-          return;
-        }
-        var btn = document.getElementById("btnImport");
-        btn.disabled = true;
-        try {
-          var status = document.getElementById("status").value;
-          await ShopiLotsAPI.adminImport({
-            url: sourceUrl,
-            priceKobo: Math.round(price * 100),
-            category: document.getElementById("category").value,
-            status: status,
-            availableStock: availableStock,
-            supplierSku: document.getElementById("variantSelect").selectedOptions[0]?.dataset.sku || "",
-            variantId: document.getElementById("variantSelect").value
-          });
-          showMsg("Product imported and saved (" + status + ").", true);
-          setTimeout(function () { location.href = "products.html"; }, 1000);
-        } catch (err) {
-          showMsg(err.message || "Apply failed", false);
-          btn.disabled = false;
-        }
-      });
-    })();
-  </script>
+  <script src="/admin/importer.js"></script>
   <script src="/admin-gate.js"></script>
 </body>
 </html>
