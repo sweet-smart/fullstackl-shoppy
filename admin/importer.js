@@ -273,6 +273,40 @@
         variantSettings.some((variant) => variant.enabled && variant.stock === undefined)) {
       return showMessage("Enter manual stock for each enabled AliExpress variant before publishing.", false);
     }
+    if (status === "active") {
+      const supplier = state.product.supplier.name;
+      const sourceVariants = Array.isArray(state.product.variants) ? state.product.variants : [];
+      let hasSellableOption = false;
+      if (sourceVariants.length) {
+        hasSellableOption = sourceVariants.some((source, index) => {
+          const selected = variantSettings[index];
+          const supplierVariantId = source.supplierVariantId || source.vid || "";
+          const supplierSku = source.variantSku || "";
+          const identifiable = supplier === "AliExpress"
+            ? !!supplierVariantId || sourceVariants.length === 1
+            : !!supplierVariantId && !!supplierSku;
+          return selected.enabled && Number(selected.stock) > 0 && identifiable;
+        });
+      } else if (supplier === "AliExpress") {
+        const stockField = byId("availableStock").value;
+        const availableStock = stockField === ""
+          ? Number(state.product.inventoryKnown ? state.product.stock : 0)
+          : Number(stockField);
+        hasSellableOption = Number.isSafeInteger(availableStock) && availableStock > 0;
+      } else {
+        hasSellableOption = Number(state.product.stock) > 0 &&
+          !!state.product.supplier.variantId &&
+          !!state.product.supplier.sku;
+      }
+      if (!hasSellableOption) {
+        return showMessage(
+          supplier === "CJ Dropshipping"
+            ? "No purchasable CJ option is available. Enable a variant with stock, supplier variant ID, and SKU, or save this product as a draft."
+            : "No AliExpress option has positive stock and a usable variant. Set manual stock for the option, or save this product as a draft.",
+          false
+        );
+      }
+    }
 
     const action = status === "active" ? byId("btnPublish") : byId("btnDraft");
     setActionButtons(true);
@@ -297,7 +331,12 @@
       showMessage("Product saved as " + status + " with " + (response.product.variants || []).length + " variant(s).", true);
       setTimeout(() => { location.href = "products.html"; }, 900);
     } catch (error) {
-      showMessage(error.message || "Could not save this product.", false);
+      showMessage(
+        error.message === "An active product needs at least one available, identifiable supplier variant."
+          ? "The supplier returned no available, identifiable option. Add stock where supported or save this product as a draft."
+          : error.message || "Could not save this product.",
+        false
+      );
       setActionButtons(false);
     }
   }
