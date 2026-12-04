@@ -792,7 +792,7 @@
 
   // ---------- Color theme switcher ----------
   const THEME_KEY = "shopilots_theme";
-  const THEMES = ["pink", "purple", "blue", "teal", "orange", "rose"];
+  const THEMES = ["pink", "purple", "blue", "teal", "orange", "rose", "white"];
 
   function applyTheme(name) {
     const theme = THEMES.includes(name) ? name : "pink";

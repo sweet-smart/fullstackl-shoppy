@@ -275,6 +275,15 @@
     const doc = global.document;
     if (!doc || !doc.body) return;
 
+    try {
+      const savedTheme = global.localStorage.getItem("shopilots_theme");
+      if (["pink", "purple", "blue", "teal", "orange", "rose", "white"].includes(savedTheme)) {
+        doc.documentElement.setAttribute("data-theme", savedTheme);
+      }
+    } catch (error) {
+      console.warn("Could not read the saved ShopiLots theme.", error);
+    }
+
     const atmosphere = doc.createElement("div");
     atmosphere.className = "ambient-weather";
     atmosphere.setAttribute("aria-hidden", "true");
@@ -325,26 +334,33 @@
 
     doc.body.prepend(atmosphere);
 
-    const startedAt = Date.now();
-    const preloader = doc.createElement("div");
-    preloader.id = "shopilots-preloader";
-    preloader.setAttribute("role", "status");
-    preloader.setAttribute("aria-label", "Loading ShopiLots");
-    preloader.innerHTML =
-      '<span class="preloader-mark" aria-hidden="true"></span>' +
-      '<span class="preloader-label">Loading ShopiLots</span>';
-    doc.body.prepend(preloader);
+    const pagePath = global.location?.pathname || "/";
+    const shouldShowPreloader =
+      pagePath === "/" ||
+      pagePath === "/index.html" ||
+      /\/(?:admin\/)?pages\/(?:login|register)\.html$/i.test(pagePath);
+    if (shouldShowPreloader) {
+      const startedAt = Date.now();
+      const preloader = doc.createElement("div");
+      preloader.id = "shopilots-preloader";
+      preloader.setAttribute("role", "status");
+      preloader.setAttribute("aria-label", "Loading ShopiLots");
+      preloader.innerHTML =
+        '<span class="preloader-mark" aria-hidden="true"></span>' +
+        '<span class="preloader-label">Loading ShopiLots</span>';
+      doc.body.prepend(preloader);
 
-    let isHidden = false;
-    function hidePreloader() {
-      if (isHidden) return;
-      isHidden = true;
-      const delay = Math.max(0, 220 - (Date.now() - startedAt));
-      global.setTimeout(() => preloader.classList.add("is-hidden"), delay);
+      let isHidden = false;
+      function hidePreloader() {
+        if (isHidden) return;
+        isHidden = true;
+        const delay = Math.max(0, 180 - (Date.now() - startedAt));
+        global.setTimeout(() => preloader.classList.add("is-hidden"), delay);
+      }
+      global.addEventListener("load", hidePreloader, { once: true });
+      global.setTimeout(hidePreloader, 1200);
+      if (doc.readyState === "complete") hidePreloader();
     }
-    global.addEventListener("load", hidePreloader, { once: true });
-    global.setTimeout(hidePreloader, 1800);
-    if (doc.readyState === "complete") hidePreloader();
 
     doc.querySelectorAll('input[type="password"]').forEach((input) => {
       let wrapper = input.parentElement;
