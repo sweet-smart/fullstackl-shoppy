@@ -1,1 +1,435 @@
-require("./shoppylot-backky/app");
+
+const path = require("path");
+const fs = require("fs");
+require("./config/loadEnv")();
+
+const express = require("express");
+const cors = require("cors");
+const helmet = require("helmet");
+const morgan = require("morgan");
+const cookieParser = require("cookie-parser");
+
+const connectDB = require("./config/db");
+const { apiLimiter } = require("./middleware/rateLimit");
+const { requirePageAuth } = require("./middleware/pageAuth");
+const { getCountryFromRequest, getCurrencyForCountry } = require("./services/currency");
+
+const authRoutes = require("./routes/auth");
+const productRoutes = require("./routes/products");
+const cartRoutes = require("./routes/cart");
+const checkoutRoutes = require("./routes/checkout");
+const orderRoutes = require("./routes/orders");
+const messageRoutes = require("./routes/messages");
+const adminRoutes = require("./routes/admin");
+const uploadRoutes = require("./routes/upload");
+const paymentRoutes = require("./routes/payments");
+
+const { router: paystackWebhook } = require("./webhooks/paystack");
+
+const { startStockSyncJob } = require("./jobs/syncStock");
+const { startTrackingSyncJob } = require("./jobs/syncTracking");
+const {
+  resolveClientUrl,
+  resolveFrontendPath,
+  resolvePort,
+} = require("./config/runtimeConfig");
+
+const app = express();
+const PORT = resolvePort(process.env);
+const CLIENT_URL = resolveClientUrl(process.env, PORT);
+if (CLIENT_URL) process.env.CLIENT_URL = CLIENT_URL;
+
+// ==========================================
+// FRONTEND CONFIGURATION
+// ==========================================
+
+const frontendPath = resolveFrontendPath(process.env, __dirname);
+
+// Actual admin login location
+const adminPath = path.join(frontendPath, "admin");
+
+// Storefront HTML pages can live in either place depending on deploy layout
+const pagesPathCandidates = [
+  path.join(adminPath, "pages"),
+  path.join(frontendPath, "pages"),
+  path.join(__dirname, "admin", "pages"),
+  path.join(__dirname, "pages"),
+].filter((dir, index, list) => list.indexOf(dir) === index);
+
+const pagesPath =
+  pagesPathCandidates.find((dir) => fs.existsSync(dir)) ||
+  path.join(adminPath, "pages");
+
+const loginFile = path.join(frontendPath, "pages", "login.html");
+const legacyLoginFile = path.join(pagesPath, "login.html");
+
+const adminLoginFile = path.join(adminPath, "login.html");
+const adminDashboardFile = path.join(adminPath, "dashboard.html");
+
+console.log("Frontend directory:", frontendPath);
+console.log("Admin directory:", adminPath);
+console.log("Pages directory:", pagesPath);
+console.log(
+  "Pages present:",
+  fs.existsSync(pagesPath)
+    ? fs.readdirSync(pagesPath).filter((f) => f.endsWith(".html")).join(", ")
+    : "(missing)"
+);
+console.log("Login file:", loginFile);
+
+// ==========================================
+// SECURITY MIDDLEWARE
+// ==========================================
+
+app.use(
+  helmet({
+    crossOriginResourcePolicy: {
+      policy: "cross-origin",
+    },
+    contentSecurityPolicy: false,
+  })
+);
+
+// ==========================================
+// CORS CONFIGURATION
+// ==========================================
+
+app.use(
+  cors({
+    origin: true,
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: [
+      "Content-Type",
+      "Authorization",
+      "Accept",
+    ],
+  })
+);
+
+app.options("*", cors());
+
+// ==========================================
+// GENERAL MIDDLEWARE
+// ==========================================
+
+app.use(
+  morgan(
+    process.env.NODE_ENV === "production"
+      ? "combined"
+      : "dev"
+  )
+);
+
+app.use(cookieParser());
+
+// ==========================================
+// PAYSTACK WEBHOOK
+// ==========================================
+
+app.use(
+  "/webhooks/paystack",
+  express.raw({ type: "*/*" }),
+  paystackWebhook
+);
+
+// ==========================================
+// BODY PARSERS
+// ==========================================
+
+app.use(express.json({ limit: "1mb" }));
+
+app.use(
+  express.urlencoded({
+    extended: true,
+  })
+);
+
+// ==========================================
+// API RATE LIMITER
+// ==========================================
+
+app.use("/api", apiLimiter);
+
+// ==========================================
+// UPLOADS
+// ==========================================
+
+app.use(
+  "/uploads",
+  express.static(
+    path.join(__dirname, "uploads")
+  )
+);
+
+// ==========================================
+// HEALTH CHECK
+// ==========================================
+
+app.get("/health", (req, res) => {
+  res.status(200).json({
+    ok: true,
+    service: "shopilots-api",
+  });
+});
+
+// Diagnostic: confirms the server can see HTML pages (use this on Render)
+app.get("/health/pages", (req, res) => {
+  const pages = fs.existsSync(pagesPath)
+    ? fs.readdirSync(pagesPath).filter((f) => f.endsWith(".html")).sort()
+    : [];
+  res.status(200).json({
+    ok: pages.length > 0,
+    frontendPath,
+    adminPath,
+    pagesPath,
+    pages,
+    sampleUrls: pages.slice(0, 8).map((f) => `/pages/${f}`),
+  });
+});
+
+app.get("/api/locale", async (req, res, next) => {
+  try {
+    const country = getCountryFromRequest(req);
+    res.json(await getCurrencyForCountry(country));
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ==========================================
+// API ROUTES
+// ==========================================
+
+app.use("/api/auth", authRoutes);
+app.use("/api/products", productRoutes);
+app.use("/api/cart", cartRoutes);
+app.use("/api/checkout", checkoutRoutes);
+app.use("/api/orders", orderRoutes);
+app.use("/api/messages", messageRoutes);
+app.use("/api/admin", adminRoutes);
+app.use("/api/upload", uploadRoutes);
+app.use("/api/payments", paymentRoutes);
+
+app.get("/admin/cart.html", (_req, res) => {
+  res.redirect(302, "/pages/cart.html");
+});
+app.get(["/admin/login", "/admin/login.html"], (_req, res) => {
+  res.sendFile(adminLoginFile);
+});
+app.use("/admin", requirePageAuth({ adminOnly: true }));
+app.use(
+  [
+    "/pages/account.html",
+    "/pages/cart.html",
+    "/pages/wishlist.html",
+    "/pages/checkout.html",
+    "/pages/payment.html",
+    "/pages/order-confirmed.html",
+    "/pages/track-order.html",
+  ],
+  requirePageAuth()
+);
+app.get(["/admin", "/admin/"], (_req, res) => {
+  res.sendFile(adminDashboardFile);
+});
+
+const publicPagePaths = new Set([
+  "/",
+  "/index.html",
+  "/login",
+  "/login.html",
+  "/register",
+  "/register.html",
+  "/pages/login",
+  "/pages/login.html",
+  "/pages/register",
+  "/pages/register.html",
+  "/pages/logout",
+  "/pages/logout.html",
+  "/pages/categories.html",
+  "/pages/contact.html",
+  "/pages/flash-sale.html",
+  "/pages/help.html",
+  "/pages/new-arrivals.html",
+  "/pages/product.html",
+  "/pages/shop.html",
+  "/pages/best-sellers.html",
+]);
+app.use((req, res, next) => {
+  if (req.method !== "GET" && req.method !== "HEAD") return next();
+  const requestPath = req.path.toLowerCase().replace(/\/+$/, "") || "/";
+  if (
+    publicPagePaths.has(requestPath) ||
+    requestPath === "/api" ||
+    requestPath.startsWith("/api/") ||
+    requestPath === "/uploads" ||
+    requestPath.startsWith("/uploads/") ||
+    // Allow any /pages/*.html through to static/auth handlers below
+    requestPath.startsWith("/pages/") ||
+    (path.extname(requestPath) && path.extname(requestPath) !== ".html")
+  ) {
+    return next();
+  }
+  return requirePageAuth()(req, res, next);
+});
+
+// ==========================================
+// SERVE FRONTEND STATIC FILES
+// ==========================================
+
+app.use(
+  express.static(frontendPath, {
+    index: ["index.html"],
+    extensions: ["html"],
+  })
+);
+
+// Storefront pages under /pages — try every known pages directory
+for (const dir of pagesPathCandidates) {
+  if (fs.existsSync(dir)) {
+    app.use(
+      "/pages",
+      express.static(dir, {
+        extensions: ["html"],
+      })
+    );
+  }
+}
+
+// Explicit fallback: /pages/:page.html from any candidate directory
+app.get("/pages/:page.html", (req, res, next) => {
+  const page = String(req.params.page || "").replace(/[^a-zA-Z0-9_-]/g, "");
+  if (!page) return next();
+  for (const dir of pagesPathCandidates) {
+    const file = path.join(dir, `${page}.html`);
+    if (fs.existsSync(file)) {
+      return res.sendFile(file);
+    }
+  }
+  return next();
+});
+
+// ==========================================
+// SERVE ADMIN STATIC FILES
+// ==========================================
+
+app.use(
+  "/admin",
+  express.static(adminPath, {
+    index: ["index.html"],
+    extensions: ["html"],
+  })
+);
+
+// ==========================================
+// LOGIN PAGE
+// ==========================================
+
+app.get(
+  ["/login", "/login.html"],
+  (req, res) => {
+    if (fs.existsSync(loginFile)) {
+      return res.sendFile(loginFile);
+    }
+
+    if (fs.existsSync(legacyLoginFile)) {
+      return res.sendFile(legacyLoginFile);
+    }
+
+    console.error("LOGIN PAGE NOT FOUND:", loginFile);
+
+    return res.status(404).send(`
+      <h1>Login page not found</h1>
+      <p>Expected location: ${loginFile} or ${legacyLoginFile}</p>
+    `);
+  }
+);
+
+// ==========================================
+// HOME PAGE
+// ==========================================
+
+app.get("/", (req, res) => {
+  const indexFile = path.join(
+    frontendPath,
+    "index.html"
+  );
+
+  if (fs.existsSync(indexFile)) {
+    return res.sendFile(indexFile);
+  }
+
+  if (fs.existsSync(loginFile)) {
+    return res.sendFile(loginFile);
+  }
+
+  return res.status(404).send(
+    "Frontend index.html or admin/pages/login.html not found."
+  );
+});
+
+// ==========================================
+// 404 HANDLER
+// ==========================================
+
+app.use((req, res) => {
+  if (req.path.startsWith("/api")) {
+    return res.status(404).json({
+      error: "API endpoint not found",
+      path: req.originalUrl,
+    });
+  }
+
+  return res.status(404).send(`
+    <h1>404 - Page Not Found</h1>
+    <p>Requested URL: ${req.originalUrl}</p>
+  `);
+});
+
+// ==========================================
+// GLOBAL ERROR HANDLER
+// ==========================================
+
+app.use((err, req, res, next) => {
+  console.error("SERVER ERROR:", err);
+
+  if (res.headersSent) {
+    return next(err);
+  }
+
+  res.status(err.status || 500).json({
+    error: err.message || "Internal server error",
+  });
+});
+
+// ==========================================
+// START SERVER
+// ==========================================
+
+async function start() {
+  try {
+    await connectDB();
+
+    startStockSyncJob();
+    startTrackingSyncJob();
+
+    app.listen(PORT, () => {
+      console.log("----------------------------------");
+      console.log("ShopiLots server started");
+      console.log(`API: http://localhost:${PORT}`);
+      console.log(`Login: http://localhost:${PORT}/login.html`);
+      console.log(`Admin: http://localhost:${PORT}/admin`);
+      console.log(`Frontend: ${frontendPath}`);
+      console.log("----------------------------------");
+    });
+
+  } catch (err) {
+    console.error("Failed to start server:", err);
+    process.exit(1);
+  }
+}
+
+start();
+
+module.exports = app;
