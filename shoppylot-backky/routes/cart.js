@@ -1,0 +1,71 @@
+const express = require("express");
+const mongoose = require("mongoose");
+const Product = require("../models/Product");
+const { protect } = require("../middleware/auth");
+const { selectProductOption } = require("../services/productSelection");
+
+const router = express.Router();
+
+/**
+ * Cart is primarily client-side (localStorage).
+ * This endpoint validates items and returns fresh prices from DB.
+ * POST /api/cart/validate  { items: [{ productId, shopilotsVariantId, qty }] }
+ */
+router.post("/validate", protect, async (req, res) => {
+  try {
+    const items = Array.isArray(req.body.items) ? req.body.items : [];
+    if (!items.length) return res.status(400).json({ error: "Cart is empty" });
+    const result = [];
+    let totalKobo = 0;
+    for (const line of items) {
+      if (!mongoose.isValidObjectId(line.productId)) {
+        return res.status(400).json({ error: "Cart contains an invalid product" });
+      }
+      const qty = Number(line.qty);
+      if (!Number.isSafeInteger(qty) || qty < 1 || qty > 100) {
+        return res.status(400).json({ error: "Product quantity must be between 1 and 100" });
+      }
+      const p = await Product.findById(line.productId).lean();
+      if (
+        !p ||
+        p.status !== "active" ||
+        !["CJ Dropshipping", "AliExpress"].includes(p.supplier?.name)
+      ) {
+        return res.status(409).json({ error: "A product in your cart is no longer available" });
+      }
+      const selected = selectProductOption(
+        p,
+        line.shopilotsVariantId || line.variantId,
+        qty
+      );
+      if (qty > selected.stock) {
+        return res.status(409).json({ error: `${p.title} does not have enough stock` });
+      }
+      const lineTotal = selected.priceKobo * qty;
+      totalKobo += lineTotal;
+      result.push({
+        productId: p._id,
+        title: p.title,
+        priceKobo: selected.priceKobo,
+        qty,
+        imageUrl: p.imageUrls?.[0] || "",
+        variantImageUrl: selected.variant?.imageUrl || "",
+        shopilotsVariantId: selected.variant?.shopilotsVariantId || "",
+        variantName: selected.variantName,
+        variantAttributes: selected.variantAttributes,
+        supplierSku: selected.supplierSku,
+        supplierVariantId: selected.supplierVariantId,
+        supplierName: p.supplier?.name,
+        supplierSourceUrl: p.supplier?.sourceUrl || "",
+        lineTotalKobo: lineTotal,
+      });
+    }
+    res.json({ items: result, totalKobo });
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    console.error(err);
+    res.status(500).json({ error: "Cart validation failed" });
+  }
+});
+
+module.exports = router;

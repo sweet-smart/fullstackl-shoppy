@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Dashboard – ShopiLots</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="admin-layout">
+    <aside class="admin-sidebar">
+      <a href="dashboard.html" class="logo">ShopiLots</a>
+      <nav class="admin-nav">
+        <a href="dashboard.html" class="active"><i class="bi bi-grid"></i> Dashboard</a>
+        <a href="products.html"><i class="bi bi-box"></i> Products</a>
+        <a href="import.html"><i class="bi bi-cloud-download"></i> Import</a>
+        <a href="orders.html"><i class="bi bi-bag-check"></i> Orders</a>
+        <a href="customers.html"><i class="bi bi-people"></i> Customers</a>
+        <a href="coupons.html"><i class="bi bi-ticket"></i> Coupons</a>
+        <a href="marketing.html"><i class="bi bi-megaphone"></i> Marketing</a>
+        <a href="analytics.html"><i class="bi bi-graph-up"></i> Analytics</a>
+        <a href="suppliers.html"><i class="bi bi-truck"></i> Suppliers</a>
+        <a href="settings.html"><i class="bi bi-gear"></i> Settings</a>
+        <a href="logout.html"><i class="bi bi-box-arrow-right"></i> Logout</a>
+      </nav>
+    </aside>
+    <main class="admin-main">
+      <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1 class="h3 mb-0">Dashboard</h1>
+        <a href="import.html" class="btn btn-primary btn-sm">+ Import product</a>
+      </div>
+      <p id="dashboardStatus" class="small text-muted" role="status">Loading dashboard…</p>
+      <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3"><div class="stat-card"><div class="label">Total orders</div><div class="value" id="statOrders">—</div></div></div>
+        <div class="col-6 col-md-3"><div class="stat-card"><div class="label">Paid revenue</div><div class="value" id="statRevenue">—</div></div></div>
+        <div class="col-6 col-md-3"><div class="stat-card"><div class="label">Customers</div><div class="value" id="statCustomers">—</div></div></div>
+        <div class="col-6 col-md-3"><div class="stat-card"><div class="label">Active products</div><div class="value" id="statProducts">—</div></div></div>
+      </div>
+      <div class="row g-3">
+        <div class="col-lg-4">
+          <div class="card p-3">
+            <h2 class="h6 mb-3">Quick actions</h2>
+            <div class="d-grid gap-2">
+              <a href="products.html" class="btn btn-outline btn-sm">Manage products and images</a>
+              <a href="import.html" class="btn btn-outline btn-sm">Import from CJ Dropshipping</a>
+              <a href="orders.html" class="btn btn-outline btn-sm">Review customer orders</a>
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-8">
+          <div class="card p-3">
+            <h2 class="h6 mb-3">Recent orders</h2>
+            <div class="table-responsive">
+              <table class="table table-sm mb-0">
+                <thead><tr><th>Order</th><th>Customer</th><th>Total</th><th>Status</th></tr></thead>
+                <tbody id="recentOrders">
+                  <tr><td colspan="4" class="text-center text-muted py-3">Loading…</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/api.js"></script>
+  <script src="/admin-gate.js"></script>
+  <script>
+    (async function () {
+      var status = document.getElementById("dashboardStatus");
+      var rows = document.getElementById("recentOrders");
+      function money(kobo) {
+        return new Intl.NumberFormat("en-NG", {
+          style: "currency",
+          currency: "NGN",
+          maximumFractionDigits: 2
+        }).format(Number(kobo || 0) / 100);
+      }
+
+      try {
+        var result = await ShopiLotsAPI.adminDashboard();
+        var stats = result.stats || {};
+        document.getElementById("statOrders").textContent = Number(stats.orders || 0).toLocaleString();
+        document.getElementById("statRevenue").textContent = money(stats.revenueKobo);
+        document.getElementById("statCustomers").textContent = Number(stats.customers || 0).toLocaleString();
+        document.getElementById("statProducts").textContent = Number(stats.products || 0).toLocaleString();
+        rows.replaceChildren();
+        (result.recentOrders || []).forEach(function (order) {
+          var row = document.createElement("tr");
+          [
+            order.orderNumber || "—",
+            order.address && order.address.fullName || "Customer",
+            money(order.totalKobo),
+            order.status || "pending"
+          ].forEach(function (value) {
+            var cell = document.createElement("td");
+            cell.textContent = value;
+            row.appendChild(cell);
+          });
+          rows.appendChild(row);
+        });
+        if (!rows.childElementCount) {
+          var empty = document.createElement("tr");
+          var emptyCell = document.createElement("td");
+          emptyCell.colSpan = 4;
+          emptyCell.className = "text-center text-muted py-3";
+          emptyCell.textContent = "No orders yet.";
+          empty.appendChild(emptyCell);
+          rows.appendChild(empty);
+        }
+        status.textContent = "Dashboard data is up to date.";
+      } catch (error) {
+        status.textContent = error.message || "Could not load dashboard data.";
+        status.className = "small text-danger";
+        rows.replaceChildren();
+        var failed = document.createElement("tr");
+        var failedCell = document.createElement("td");
+        failedCell.colSpan = 4;
+        failedCell.className = "text-center text-muted py-3";
+        failedCell.textContent = "Orders are unavailable.";
+        failed.appendChild(failedCell);
+        rows.appendChild(failed);
+      }
+    })();
+  </script>
+</body>
+</html>

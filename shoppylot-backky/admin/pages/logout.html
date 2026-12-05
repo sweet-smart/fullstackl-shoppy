@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Logging out…</title>
+  <script src="/api.js"></script>
+  <script>
+    (function () {
+      if (window.ShopiLotsAPI && ShopiLotsAPI.clearAuth) ShopiLotsAPI.clearAuth();
+      else {
+        try {
+          localStorage.removeItem("shopilots_token");
+          localStorage.removeItem("shopilots_user");
+        } catch (e) {}
+      }
+      window.location.replace("login.html");
+    })();
+  </script>
+</head>
+<body><p>Signing out…</p></body>
+</html>

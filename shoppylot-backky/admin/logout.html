@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Logging out…</title>
+  <script src="/api.js"></script>
+</head>
+<body>
+  <p id="logoutStatus" role="status">Signing out…</p>
+  <script>
+    (async function () {
+      var status = document.getElementById("logoutStatus");
+      try {
+        await ShopiLotsAPI.logout();
+        window.location.replace("/pages/login.html");
+      } catch (error) {
+        status.textContent = error.message || "Could not log out. Please try again.";
+      }
+    })();
+  </script>
+</body>
+</html>
