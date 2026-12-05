@@ -392,19 +392,12 @@
       preloader.setAttribute("aria-busy", "false");
     }
 
-    // Initial page load: show while parsing, hide as soon as DOM is ready
+    // Initial page load: keep preloader visible for 3 seconds, then show the page
     showPreloader("Loading ShopiLots");
     function hideInitial() {
       forceHidePreloader();
     }
-    if (doc.readyState === "complete" || doc.readyState === "interactive") {
-      global.requestAnimationFrame(hideInitial);
-    } else {
-      doc.addEventListener("DOMContentLoaded", hideInitial, { once: true });
-    }
-    global.addEventListener("load", hideInitial, { once: true });
-    // Safety only — not a designed wait
-    global.setTimeout(hideInitial, 2500);
+    global.setTimeout(hideInitial, 3000);
 
     // Show on internal navigation (same-origin page links)
     doc.addEventListener(

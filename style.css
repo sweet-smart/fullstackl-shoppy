@@ -2297,7 +2297,7 @@ p { margin-bottom: 0.75rem; }
   border-radius: 5px 5px 8px 8px;
   background: rgba(255, 255, 255, 0.04);
   transform-origin: center;
-  animation: preloader-bag-spin 0.4s linear infinite;
+  animation: preloader-bag-spin 0.85s linear infinite;
 }
 
 .preloader-bag-shape::before {
