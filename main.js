@@ -355,24 +355,24 @@
       if (!result || !Array.isArray(result.items)) {
         throw new Error("The product API returned an invalid catalogue.");
       }
+      // Public API already returns only listable active products and redacts supplier
+      // names. Do NOT filter by "CJ Dropshipping"/"AliExpress" here — that hid every product.
       const items = result.items
-        .filter((product) =>
-          product.status === "active" &&
-          product.supplier &&
-          ["CJ Dropshipping", "AliExpress"].includes(product.supplier.name) &&
-          Array.isArray(product.imageUrls) &&
-          product.imageUrls.some(isProductImage)
-        )
+        .filter((product) => {
+          if (!product || product.status && product.status !== "active") return false;
+          const images = Array.isArray(product.imageUrls) ? product.imageUrls : [];
+          return images.some(isProductImage);
+        })
         .map((product) => ({
           id: String(product._id),
           name: product.title,
           price: Math.round(Number(product.priceKobo) / 100),
-          image: product.imageUrls.find(isProductImage),
-          supplier: product.supplier.name,
+          image: (product.imageUrls || []).find(isProductImage),
+          supplier: "",
           supplierSku: product.supplier?.sku || "",
           variantId: product.supplier?.variantId || "",
           variants: (Array.isArray(product.variants) ? product.variants : [])
-            .filter((variant) => variant.isAvailable !== false && Number(variant.stock) > 0)
+            .filter((variant) => variant.isAvailable !== false)
             .map((variant) => ({
               shopilotsVariantId: variant.shopilotsVariantId || "",
               supplierVariantId: variant.supplierVariantId || variant.vid || "",
@@ -380,6 +380,7 @@
               variantName: variant.variantName || variant.variantKey || "",
               price: Math.round(Number(variant.priceKobo ?? product.priceKobo) / 100),
               image: isProductImage(variant.imageUrl) ? variant.imageUrl : "",
+              stock: Number(variant.stock) || 0,
             })),
           category: product.category || "",
           oldPrice: product.oldPriceKobo
@@ -387,7 +388,7 @@
             : null,
           badge: product.badge || "",
           salePct: product.salePct || null,
-          status: product.status,
+          status: product.status || "active",
           description: product.description || "",
           stock: product.stock,
         }));
