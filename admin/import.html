@@ -101,6 +101,18 @@
             <label class="form-label" for="status">Publish state</label>
             <select class="form-select" id="status"><option value="active">Active</option><option value="draft">Draft</option></select>
           </div>
+          <div class="col-md-4">
+            <label class="form-label" for="shippingMode">Shipping mode</label>
+            <select class="form-select" id="shippingMode">
+              <option value="free">Free shipping</option>
+              <option value="manual" selected>Manual shipping</option>
+              <option value="supplier">Supplier-calculated</option>
+            </select>
+          </div>
+          <div class="col-md-4" id="shippingFeeWrap">
+            <label class="form-label" for="shippingFeeNaira">Shipping fee (NGN)</label>
+            <input type="number" class="form-control" id="shippingFeeNaira" min="0" step="1" value="0" placeholder="0" />
+          </div>
         </div>
 
         <div class="mt-4">

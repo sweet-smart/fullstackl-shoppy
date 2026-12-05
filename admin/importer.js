@@ -88,23 +88,47 @@
     price.addEventListener("input", () => { price.dataset.manual = "true"; });
     priceWrap.appendChild(price);
 
+    // Supplier stock (read-only reference)
+    const supplierStockWrap = document.createElement("label");
+    supplierStockWrap.className = "variant-input";
+    supplierStockWrap.appendChild(document.createTextNode("Supplier stock"));
+    const supplierStock = document.createElement("input");
+    supplierStock.type = "text";
+    supplierStock.className = "form-control variant-supplier-stock";
+    supplierStock.readOnly = true;
+    const reported =
+      variant.supplierStock != null
+        ? Number(variant.supplierStock)
+        : variant.inventoryKnown
+          ? Number(variant.stock) || 0
+          : null;
+    supplierStock.value =
+      reported == null || Number.isNaN(reported) ? "Unavailable" : String(reported);
+    supplierStockWrap.appendChild(supplierStock);
+
+    // ShopiLots sellable stock (editable for all suppliers)
     const stockWrap = document.createElement("label");
     stockWrap.className = "variant-input";
-    stockWrap.appendChild(document.createTextNode("Available stock"));
+    stockWrap.appendChild(document.createTextNode("ShopiLots stock"));
     const stock = document.createElement("input");
     stock.type = "number";
     stock.min = "0";
     stock.max = "100000";
     stock.step = "1";
     stock.className = "form-control variant-stock";
-    stock.value = variant.inventoryKnown ? String(Number(variant.stock) || 0) : "";
-    stock.placeholder = variant.inventoryKnown ? "Supplier stock" : "Manual quantity";
-    stock.readOnly = supplier === "CJ Dropshipping";
-    if (supplier === "AliExpress" && variant.inventoryKnown) {
-      stock.max = String(Number(variant.stock) || 0);
-    }
+    // Prefer previously saved ShopiLots stock; otherwise seed from supplier stock when known
+    const seedStock =
+      variant.shopilotsStock != null
+        ? Number(variant.shopilotsStock)
+        : variant.inventoryKnown
+          ? Number(variant.stock) || 0
+          : 0;
+    stock.value = String(Number.isFinite(seedStock) ? seedStock : 0);
+    stock.placeholder = "Sellable quantity";
+    stock.readOnly = false;
     stockWrap.appendChild(stock);
-    row.append(enableWrap, details, priceWrap, stockWrap);
+
+    row.append(enableWrap, details, priceWrap, supplierStockWrap, stockWrap);
     byId("variantRows").appendChild(row);
   }
 
@@ -229,12 +253,14 @@
     const button = byId("btnSuggest");
     button.disabled = true;
     button.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status"></span>Fetching';
+    ShopiLotsAPI.showPreloader?.("Loading product…");
     try {
       const response = await ShopiLotsAPI.adminPreviewImport({ url });
       renderPreview(response);
     } catch (error) {
       showMessage(error.message || "Could not load this supplier product.", false);
     } finally {
+      ShopiLotsAPI.hidePreloader?.();
       button.disabled = false;
       button.innerHTML = '<i class="bi bi-arrow-down-circle me-1"></i> Fetch product';
     }
@@ -276,23 +302,35 @@
     if (status === "active") {
       const supplier = state.product.supplier.name;
       const sourceVariants = Array.isArray(state.product.variants) ? state.product.variants : [];
+      const missingIdentifier = sourceVariants.find((source, index) => {
+        const selected = variantSettings[index];
+        if (!selected?.enabled || !(Number(selected.stock) > 0)) return false;
+        const supplierVariantId = String(source.supplierVariantId || source.vid || "").trim();
+        const supplierSku = String(source.variantSku || "").trim();
+        return !supplierVariantId || (supplier === "CJ Dropshipping" && !supplierSku);
+      });
+      if (missingIdentifier) {
+        const label = String(
+          missingIdentifier.variantName || missingIdentifier.variantKey || "unnamed variant"
+        ).trim();
+        const missing = !String(
+          missingIdentifier.supplierVariantId || missingIdentifier.vid || ""
+        ).trim()
+          ? "supplier variant ID"
+          : "variant SKU";
+        return showMessage(`Variant "${label}" is missing its ${missing}.`, false);
+      }
+
       let hasSellableOption = false;
       if (sourceVariants.length) {
         hasSellableOption = sourceVariants.some((source, index) => {
           const selected = variantSettings[index];
-          const supplierVariantId = source.supplierVariantId || source.vid || "";
-          const supplierSku = source.variantSku || "";
-          const identifiable = supplier === "AliExpress"
-            ? !!supplierVariantId || sourceVariants.length === 1
-            : !!supplierVariantId && !!supplierSku;
+          const supplierVariantId = String(source.supplierVariantId || source.vid || "").trim();
+          const supplierSku = String(source.variantSku || "").trim();
+          const identifiable = !!supplierVariantId &&
+            (supplier !== "CJ Dropshipping" || !!supplierSku);
           return selected.enabled && Number(selected.stock) > 0 && identifiable;
         });
-      } else if (supplier === "AliExpress") {
-        const stockField = byId("availableStock").value;
-        const availableStock = stockField === ""
-          ? Number(state.product.inventoryKnown ? state.product.stock : 0)
-          : Number(stockField);
-        hasSellableOption = Number.isSafeInteger(availableStock) && availableStock > 0;
       } else {
         hasSellableOption = Number(state.product.stock) > 0 &&
           !!state.product.supplier.variantId &&
@@ -311,6 +349,7 @@
     const action = status === "active" ? byId("btnPublish") : byId("btnDraft");
     setActionButtons(true);
     action.disabled = true;
+    ShopiLotsAPI.showPreloader?.(status === "active" ? "Publishing product…" : "Saving draft…");
     try {
       const response = await ShopiLotsAPI.adminImport({
         url: state.url,
@@ -327,6 +366,16 @@
         variants: variantSettings,
         availableStock: byId("availableStock").value === "" ? undefined : Number(byId("availableStock").value),
         status,
+        shipping: (() => {
+          const mode = byId("shippingMode")?.value || "manual";
+          const feeNaira = Number(byId("shippingFeeNaira")?.value || 0);
+          return {
+            mode,
+            feeKobo: mode === "free" ? 0 : Math.max(0, Math.round(feeNaira * 100)),
+            method: "",
+            estimatedDelivery: "",
+          };
+        })(),
       });
       showMessage("Product saved as " + status + " with " + (response.product.variants || []).length + " variant(s).", true);
       setTimeout(() => { location.href = "products.html"; }, 900);
@@ -338,6 +387,8 @@
         false
       );
       setActionButtons(false);
+    } finally {
+      ShopiLotsAPI.hidePreloader?.();
     }
   }
 

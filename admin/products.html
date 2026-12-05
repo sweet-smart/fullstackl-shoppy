@@ -132,6 +132,7 @@
       }
       var editingId = null;
       var editingSupplierSourceUrl = "";
+      var editingImageUrls = [];
       function nairaToKobo(n) { return Math.round(Number(n) * 100); }
       function koboToNaira(k) { return (Number(k) || 0) / 100; }
       function escapeHtml(value) {
@@ -177,6 +178,7 @@
       document.getElementById("btnAddProduct").onclick = function () {
         editingId = null;
         editingSupplierSourceUrl = "";
+        editingImageUrls = [];
         document.getElementById("productForm").reset();
         document.getElementById("productSupplier").value = "CJ Dropshipping";
         document.getElementById("productVariantId").required = true;
@@ -187,6 +189,7 @@
         showPreview("");
       };
       document.getElementById("btnCancelForm").onclick = function () {
+        editingImageUrls = [];
         document.getElementById("productFormCard").style.display = "none";
       };
       document.getElementById("productImage").oninput = function () { showPreview(this.value); };
@@ -217,7 +220,11 @@
           oldPriceKobo: document.getElementById("productOldPrice").value ? nairaToKobo(document.getElementById("productOldPrice").value) : null,
           category: document.getElementById("productCategory").value,
           stock: Number(document.getElementById("productStock").value) || 0,
-          imageUrls: [imageUrl],
+          imageUrls: editingId
+            ? [imageUrl].concat(editingImageUrls.filter(function (url) {
+              return url && url !== imageUrl;
+            }))
+            : [imageUrl],
           supplier: {
             name: document.getElementById("productSupplier").value,
             sku: document.getElementById("productSku").value.trim(),
@@ -232,6 +239,7 @@
         try {
           if (editingId) await ShopiLotsAPI.adminUpdateProduct(editingId, body);
           else await ShopiLotsAPI.adminCreateProduct(body);
+          editingImageUrls = [];
           document.getElementById("productFormCard").style.display = "none";
           await loadTable();
         } catch (err) { alert(err.message || "Save failed"); }
@@ -269,6 +277,9 @@
             editingSupplierSourceUrl = (p.supplier && p.supplier.sourceUrl) || "";
             document.getElementById("productCategory").value = p.category || "Women";
             document.getElementById("productStock").value = p.stock != null ? p.stock : 0;
+            editingImageUrls = Array.isArray(p.imageUrls)
+              ? p.imageUrls.filter(function (url) { return typeof url === "string" && url; })
+              : [];
             document.getElementById("productImage").value = (p.imageUrls && p.imageUrls[0]) || "";
             document.getElementById("productStatus").value = p.status || "active";
             document.getElementById("productDesc").value = p.description || "";
