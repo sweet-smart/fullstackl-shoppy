@@ -12,7 +12,10 @@ const cookieParser = require("cookie-parser");
 const connectDB = require("./config/db");
 const { apiLimiter } = require("./middleware/rateLimit");
 const { requirePageAuth } = require("./middleware/pageAuth");
-const { getCountryFromRequest, getCurrencyForCountry } = require("./services/currency");
+const {
+  getCountryFromRequest,
+  getCurrencyForCountry,
+} = require("./services/currency");
 
 const authRoutes = require("./routes/auth");
 const productRoutes = require("./routes/products");
@@ -28,6 +31,7 @@ const { router: paystackWebhook } = require("./webhooks/paystack");
 
 const { startStockSyncJob } = require("./jobs/syncStock");
 const { startTrackingSyncJob } = require("./jobs/syncTracking");
+
 const {
   resolveClientUrl,
   resolveFrontendPath,
@@ -37,7 +41,10 @@ const {
 const app = express();
 const PORT = resolvePort(process.env);
 const CLIENT_URL = resolveClientUrl(process.env, PORT);
-if (CLIENT_URL) process.env.CLIENT_URL = CLIENT_URL;
+
+if (CLIENT_URL) {
+  process.env.CLIENT_URL = CLIENT_URL;
+}
 
 // ==========================================
 // FRONTEND CONFIGURATION
@@ -47,10 +54,7 @@ const frontendPath = resolveFrontendPath(process.env, __dirname);
 
 const adminPath = path.join(frontendPath, "admin");
 
-const pagesPath = path.join(
-  adminPath,
-  "pages"
-);
+const pagesPath = path.join(adminPath, "pages");
 
 const loginFile = path.join(frontendPath, "pages", "login.html");
 const legacyLoginFile = path.join(pagesPath, "login.html");
@@ -182,22 +186,38 @@ app.use("/api/upload", uploadRoutes);
 app.use("/api/payments", paymentRoutes);
 
 // ==========================================
-// ADMIN ROUTES
+// ADMIN LOGIN PAGE
+// ==========================================
+
+app.get(
+  ["/admin/login", "/admin/login.html"],
+  (_req, res) => {
+    if (fs.existsSync(adminLoginFile)) {
+      return res.sendFile(adminLoginFile);
+    }
+
+    return res.status(404).send("Admin login page not found.");
+  }
+);
+
+// ==========================================
+// ADMIN DASHBOARD PAGE
+// ==========================================
+
+app.get(["/admin", "/admin/"], (req, res) => {
+  if (fs.existsSync(adminDashboardFile)) {
+    return res.sendFile(adminDashboardFile);
+  }
+
+  return res.status(404).send("Admin dashboard not found.");
+});
+
+// ==========================================
+// LEGACY ADMIN CART REDIRECT
 // ==========================================
 
 app.get("/admin/cart.html", (_req, res) => {
   res.redirect(302, "/pages/cart.html");
-});
-
-app.get(["/admin/login", "/admin/login.html"], (_req, res) => {
-  res.sendFile(adminLoginFile);
-});
-
-// Keep admin pages protected by cookie authentication.
-app.use("/admin", requirePageAuth({ adminOnly: true }));
-
-app.get(["/admin", "/admin/"], (_req, res) => {
-  res.sendFile(adminDashboardFile);
 });
 
 // ==========================================
@@ -228,8 +248,8 @@ const publicPagePaths = new Set([
   "/pages/shop.html",
   "/pages/best-sellers.html",
 
-  // Customer pages.
-  // Their private data is protected by API authentication.
+  // Customer pages
+  // Private data is loaded through authenticated API requests.
   "/pages/account.html",
   "/pages/cart.html",
   "/pages/wishlist.html",
@@ -252,12 +272,26 @@ app.use((req, res, next) => {
     req.path.toLowerCase().replace(/\/+$/, "") || "/";
 
   if (
+    // Public pages
     publicPagePaths.has(requestPath) ||
+
+    // API routes handle their own authentication
     requestPath === "/api" ||
     requestPath.startsWith("/api/") ||
+
+    // Admin HTML pages use admin-gate.js
+    requestPath === "/admin" ||
+    requestPath.startsWith("/admin/") ||
+
+    // Uploaded files
     requestPath === "/uploads" ||
     requestPath.startsWith("/uploads/") ||
-    (path.extname(requestPath) && path.extname(requestPath) !== ".html")
+
+    // Static assets such as CSS, JS, images and fonts
+    (
+      path.extname(requestPath) &&
+      path.extname(requestPath) !== ".html"
+    )
   ) {
     return next();
   }
@@ -276,7 +310,10 @@ app.use(
   })
 );
 
-// Older storefront pages live under admin/pages.
+// ==========================================
+// SERVE OLDER STOREFRONT PAGES
+// ==========================================
+
 app.use(
   "/pages",
   express.static(path.join(adminPath, "pages"), {
