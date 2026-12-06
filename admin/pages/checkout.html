@@ -83,7 +83,7 @@
             <h2 class="h5">Order summary</h2>
             <p id="cartSummary" class="small text-muted">Checking your cart…</p>
             <div class="summary-row"><span>Subtotal</span><span id="subtotal">—</span></div>
-            <div class="summary-row"><span>Shipping</span><span id="shipping">NGN 2,500</span></div>
+            <div class="summary-row"><span>Shipping</span><span id="shipping">—</span></div>
             <div class="summary-row total"><span>Total</span><span id="total">—</span></div>
             <a href="/pages/cart.html" class="btn btn-outline w-100 mt-2">Back to cart</a>
           </div>
@@ -95,17 +95,24 @@
   <script src="/main.js"></script>
   <script src="/auth-gate.js"></script>
   <script>
+    function formatMoney(n) {
+      if (window.ShopiLotsAPI && typeof ShopiLotsAPI.formatNaira === "function") {
+        return ShopiLotsAPI.formatNaira(n);
+      }
+      return formatMoney(Number(n).toLocaleString("en-NG");
+    }
+
     (function () {
       var shippingKobo = 250000;
       var checkoutItems = [];
       var message = document.getElementById("checkoutMessage");
 
       function money(kobo) {
-        return new Intl.NumberFormat("en-NG", {
-          style: "currency",
-          currency: "NGN",
-          maximumFractionDigits: 2
-        }).format(Number(kobo || 0) / 100);
+        if (window.ShopiLotsAPI && typeof ShopiLotsAPI.formatNaira === "function") {
+          return ShopiLotsAPI.formatNaira(Number(kobo || 0) / 100);
+        }
+        return new Intl.NumberFormat(undefined, { style: "currency", currency: "NGN" }).format(Number(kobo || 0) / 100);
+      }).format(Number(kobo || 0) / 100);
       }
 
       function showError(text) {

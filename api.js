@@ -165,8 +165,124 @@ function getApiBase() {
     return new Intl.NumberFormat(undefined, {
       style: "currency",
       currency: currencyState.currency,
-      maximumFractionDigits: 2,
+      maximumFractionDigits: currencyState.currency === "NGN" ? 0 : 2,
     }).format((Number(amount) || 0) * currencyState.rate);
+  }
+
+  const DISPLAY_CURRENCIES = [
+    "NGN", "USD", "EUR", "GBP", "GHS", "ZAR", "CNY", "CAD", "AUD", "AED", "INR", "JPY",
+  ];
+
+  function notifyCurrencyChanged() {
+    try {
+      document.dispatchEvent(new CustomEvent("shopilots:currency", {
+        detail: { currency: currencyState.currency, rate: currencyState.rate },
+      }));
+    } catch (_) {}
+    // Sync all currency selects
+    document.querySelectorAll("[data-currency-select]").forEach((el) => {
+      if (el.value !== currencyState.currency) el.value = currencyState.currency;
+    });
+    if (window.ShopiLots && typeof window.ShopiLots.renderProductGrids === "function") {
+      window.ShopiLots.renderProductGrids();
+    }
+    const priceEl = document.getElementById("productPrice");
+    if (priceEl && priceEl.dataset.naira != null) {
+      priceEl.textContent = formatNaira(Number(priceEl.dataset.naira));
+    }
+    const oldEl = document.getElementById("productOldPrice");
+    if (oldEl && oldEl.dataset.naira != null) {
+      oldEl.textContent = formatNaira(Number(oldEl.dataset.naira));
+    }
+    if (typeof window.recalcCartTotals === "function") {
+      window.recalcCartTotals();
+    }
+  }
+
+  // Display currency preference (does not change stored NGN prices or Paystack settlement)
+  async function setDisplayCurrency(code) {
+    const currency = String(code || "NGN").toUpperCase();
+    if (!DISPLAY_CURRENCIES.includes(currency)) {
+      throw new Error("Unsupported currency");
+    }
+    try {
+      localStorage.setItem("shopilots_currency", currency);
+    } catch (_) {}
+
+    if (currency === "NGN") {
+      currencyState.currency = "NGN";
+      currencyState.rate = 1;
+      currencyState.error = "";
+      notifyCurrencyChanged();
+      return currencyState;
+    }
+
+    try {
+      const result = await request("/api/locale/currency/" + encodeURIComponent(currency));
+      if (!result || !Number.isFinite(Number(result.rate)) || Number(result.rate) <= 0) {
+        throw new Error("Invalid rate");
+      }
+      currencyState.currency = result.currency || currency;
+      currencyState.rate = Number(result.rate);
+      currencyState.error = "";
+    } catch (error) {
+      console.warn("Currency conversion failed, keeping NGN.", error);
+      currencyState.currency = "NGN";
+      currencyState.rate = 1;
+      currencyState.error = error.message || "Could not load exchange rate.";
+    }
+    notifyCurrencyChanged();
+    return currencyState;
+  }
+
+  function currencySelectHtml(id) {
+    return (
+      '<select id="' + (id || "currencySelect") + '" data-currency-select class="form-select form-select-sm currency-select" aria-label="Currency">' +
+      DISPLAY_CURRENCIES.map(function (c) {
+        return '<option value="' + c + '">' + c + "</option>";
+      }).join("") +
+      "</select>"
+    );
+  }
+
+  function bindCurrencySelect(el) {
+    if (!el || el.dataset.currencyBound) return;
+    el.dataset.currencyBound = "1";
+    el.value = currencyState.currency;
+    el.addEventListener("change", function () {
+      setDisplayCurrency(el.value).catch(function () {});
+    });
+  }
+
+  function injectCurrencyControls() {
+    // Header
+    const actions = document.querySelector(".header-actions");
+    if (actions && !actions.querySelector("[data-currency-select]")) {
+      const wrap = document.createElement("div");
+      wrap.className = "currency-select-wrap";
+      wrap.innerHTML = currencySelectHtml("currencySelectHeader");
+      actions.insertBefore(wrap, actions.firstChild);
+    }
+    document.querySelectorAll("[data-currency-select]").forEach(bindCurrencySelect);
+  }
+
+  // Restore preferred currency after locale loads (manual choice overrides geo)
+  currencyReady.then(async function () {
+    let preferred = null;
+    try { preferred = localStorage.getItem("shopilots_currency"); } catch (_) {}
+    if (preferred && DISPLAY_CURRENCIES.includes(preferred)) {
+      await setDisplayCurrency(preferred);
+    }
+    injectCurrencyControls();
+  });
+
+  // Also inject on DOM ready if currency already resolved
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", function () {
+      currencyReady.then(injectCurrencyControls);
+    });
+  } else {
+    currencyReady.then(injectCurrencyControls);
   }
 
   const api = {
@@ -185,6 +301,9 @@ function getApiBase() {
     currency: currencyState,
     currencyReady,
     formatNaira,
+    setDisplayCurrency,
+    DISPLAY_CURRENCIES,
+    injectCurrencyControls,
 
     // Auth
     register: (body) => request("/api/auth/register", { method: "POST", body }),
@@ -342,8 +461,7 @@ function getApiBase() {
       preloader.innerHTML =
         '<span class="preloader-bag" aria-hidden="true">' +
           '<span class="preloader-bag-shape"></span>' +
-        "</span>" +
-        '<span class="preloader-label">Loading ShopiLots</span>';
+        "</span>";
       doc.body.prepend(preloader);
     }
 
@@ -360,8 +478,6 @@ function getApiBase() {
         global.clearTimeout(hideTimer);
         hideTimer = null;
       }
-      const labelEl = preloader.querySelector(".preloader-label");
-      if (labelEl && label) labelEl.textContent = label;
       preloader.classList.toggle("is-static", !!reduceMotion);
       preloader.classList.remove("is-hidden");
       preloader.setAttribute("aria-busy", "true");
@@ -394,7 +510,7 @@ function getApiBase() {
     function hideInitial() {
       forceHidePreloader();
     }
-    global.setTimeout(hideInitial, 3000);
+    global.setTimeout(hideInitial, 2000);
 
     // Show on internal navigation (same-origin page links)
     doc.addEventListener(

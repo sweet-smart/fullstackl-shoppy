@@ -12,10 +12,7 @@ const cookieParser = require("cookie-parser");
 const connectDB = require("./config/db");
 const { apiLimiter } = require("./middleware/rateLimit");
 const { requirePageAuth } = require("./middleware/pageAuth");
-const {
-  getCountryFromRequest,
-  getCurrencyForCountry,
-} = require("./services/currency");
+const { getCountryFromRequest, getCurrencyForCountry, getRateFromNgn } = require("./services/currency");
 
 const authRoutes = require("./routes/auth");
 const productRoutes = require("./routes/products");
@@ -169,6 +166,15 @@ app.get("/api/locale", async (req, res, next) => {
     res.json(await getCurrencyForCountry(country));
   } catch (error) {
     next(error);
+  }
+});
+
+// Display-only conversion rate from NGN (does not change stored prices or Paystack)
+app.get("/api/locale/currency/:code", async (req, res, next) => {
+  try {
+    res.json(await getRateFromNgn(req.params.code));
+  } catch (error) {
+    res.status(400).json({ error: error.message || "Unsupported currency" });
   }
 });
 

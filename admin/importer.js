@@ -10,6 +10,11 @@
   }
 
   const byId = (id) => document.getElementById(id);
+  const COLOR_OPTIONS = [
+    "Pink","Light Pink","Deep Pink","Baby Blue","Light Blue","Deep Blue","Black","White","Red","Wine","Maroon",
+    "Purple","Lavender","Green","Dark Green","Mint Green","Yellow","Orange","Peach","Brown","Beige","Cream",
+    "Grey","Silver","Gold","Khaki","Navy Blue","Turquoise","Multicolor"
+  ];
   const state = { product: null, url: "", duplicate: null };
 
   byId("authStatus").textContent = "Signed in as admin · API " + ShopiLotsAPI.base;
@@ -151,24 +156,132 @@
     price.addEventListener("input", () => { price.dataset.manual = "true"; });
     priceWrap.appendChild(price);
 
+    // Supplier stock (read-only reference)
+    const supplierStockWrap = document.createElement("label");
+    supplierStockWrap.className = "variant-input";
+    supplierStockWrap.appendChild(document.createTextNode("Supplier stock"));
+    const supplierStock = document.createElement("input");
+    supplierStock.type = "text";
+    supplierStock.className = "form-control variant-supplier-stock";
+    supplierStock.readOnly = true;
+    const reported =
+      variant.supplierStock != null
+        ? Number(variant.supplierStock)
+        : variant.inventoryKnown
+          ? Number(variant.stock) || 0
+          : null;
+    supplierStock.value =
+      reported == null || Number.isNaN(reported) ? "Unavailable" : String(reported);
+    supplierStockWrap.appendChild(supplierStock);
+
+    // ShopiLots sellable stock (editable for all suppliers)
     const stockWrap = document.createElement("label");
     stockWrap.className = "variant-input";
-    stockWrap.appendChild(document.createTextNode("Available stock"));
+    stockWrap.appendChild(document.createTextNode("ShopiLots stock"));
     const stock = document.createElement("input");
     stock.type = "number";
     stock.min = "0";
     stock.max = "100000";
     stock.step = "1";
     stock.className = "form-control variant-stock";
-    stock.value = variant.inventoryKnown ? String(Number(variant.stock) || 0) : "";
-    stock.placeholder = variant.inventoryKnown ? "Supplier stock" : "Manual quantity";
-    stock.readOnly = supplier === "CJ Dropshipping";
-    if (supplier === "AliExpress" && variant.inventoryKnown) {
-      stock.max = String(Number(variant.stock) || 0);
-    }
+    const seed =
+      variant.shopilotsStock != null
+        ? Number(variant.shopilotsStock)
+        : variant.inventoryKnown
+          ? Number(variant.stock) || 0
+          : 0;
+    stock.value = String(Number.isFinite(seed) ? seed : 0);
+    stock.placeholder = "Sellable quantity";
+    stock.readOnly = false;
     stockWrap.appendChild(stock);
-    row.append(enableWrap, details, priceWrap, stockWrap);
+    // Color name (admin-selectable)
+    const colorWrap = document.createElement("label");
+    colorWrap.className = "variant-input";
+    colorWrap.appendChild(document.createTextNode("Color"));
+    const colorSelect = document.createElement("select");
+    colorSelect.className = "form-select variant-color";
+    const emptyOpt = document.createElement("option");
+    emptyOpt.value = "";
+    emptyOpt.textContent = "Select color";
+    colorSelect.appendChild(emptyOpt);
+    const inferred = String(
+      variant.color ||
+      (variant.attributes && (variant.attributes.color || variant.attributes.Color || variant.attributes.Colour)) ||
+      ""
+    ).trim();
+    COLOR_OPTIONS.forEach((name) => {
+      const opt = document.createElement("option");
+      opt.value = name;
+      opt.textContent = name;
+      if (inferred && inferred.toLowerCase() === name.toLowerCase()) opt.selected = true;
+      colorSelect.appendChild(opt);
+    });
+    if (inferred && !COLOR_OPTIONS.some((n) => n.toLowerCase() === inferred.toLowerCase())) {
+      const opt = document.createElement("option");
+      opt.value = inferred;
+      opt.textContent = inferred;
+      opt.selected = true;
+      colorSelect.appendChild(opt);
+    }
+    colorWrap.appendChild(colorSelect);
+
+    // Color thumbnail: pick from product images or keep supplier variant image
+    const imgWrap = document.createElement("label");
+    imgWrap.className = "variant-input";
+    imgWrap.appendChild(document.createTextNode("Color image"));
+    const imgSelect = document.createElement("select");
+    imgSelect.className = "form-select variant-color-image";
+    const keep = document.createElement("option");
+    keep.value = String(variant.imageUrl || "");
+    keep.textContent = variant.imageUrl ? "Supplier / current image" : "No image yet";
+    imgSelect.appendChild(keep);
+    imgWrap.appendChild(imgSelect);
+    const preview = document.createElement("img");
+    preview.className = "variant-color-preview";
+    preview.alt = "";
+    preview.style.cssText = "width:48px;height:48px;object-fit:cover;border-radius:8px;margin-top:6px;display:none;";
+    if (variant.imageUrl) {
+      preview.src = variant.imageUrl;
+      preview.style.display = "block";
+    }
+    imgSelect.addEventListener("change", () => {
+      if (imgSelect.value) {
+        preview.src = imgSelect.value;
+        preview.style.display = "block";
+      } else {
+        preview.removeAttribute("src");
+        preview.style.display = "none";
+      }
+    });
+    imgWrap.append(imgSelect, preview);
+
+    row.append(enableWrap, details, priceWrap, supplierStockWrap, stockWrap, colorWrap, imgWrap);
     byId("variantRows").appendChild(row);
+  }
+
+  function refreshVariantColorImageOptions() {
+    const urls = Array.from(document.querySelectorAll("#previewImages input"))
+      .map((input) => input.value)
+      .filter(Boolean);
+    document.querySelectorAll(".variant-color-image").forEach((select) => {
+      const current = select.value;
+      const first = select.options[0];
+      select.replaceChildren(first);
+      urls.forEach((url, index) => {
+        const opt = document.createElement("option");
+        opt.value = url;
+        opt.textContent = "Product image " + (index + 1);
+        if (url === current) opt.selected = true;
+        select.appendChild(opt);
+      });
+      if (current && ![...select.options].some((o) => o.value === current)) {
+        const opt = document.createElement("option");
+        opt.value = current;
+        opt.textContent = "Custom image";
+        opt.selected = true;
+        select.appendChild(opt);
+      }
+    });
   }
 
   function setCategory(value) {
@@ -189,6 +302,7 @@
 
     byId("supplierSelect").value = supplier;
     byId("previewCard").style.display = "block";
+    refreshVariantColorImageOptions();
     byId("productTitle").value = product.title || "";
     byId("brand").value = product.brand || "";
     byId("description").value = product.description || "";
@@ -321,12 +435,16 @@
     const variantSettings = Array.from(document.querySelectorAll(".variant-row")).map((row) => {
       const price = Number(row.querySelector(".variant-price").value);
       const stockInput = row.querySelector(".variant-stock");
+      const colorEl = row.querySelector(".variant-color");
+      const imgEl = row.querySelector(".variant-color-image");
       return {
         sourceIndex: Number(row.dataset.sourceIndex),
         supplierVariantId: row.dataset.supplierVariantId,
         priceKobo: Math.round(price * 100),
         stock: stockInput.value === "" ? undefined : Number(stockInput.value),
         enabled: row.querySelector(".variant-enabled").checked,
+        color: colorEl ? colorEl.value : "",
+        imageUrl: imgEl ? imgEl.value : "",
       };
     });
     if (variantSettings.some((variant) => !Number.isSafeInteger(variant.priceKobo) || variant.priceKobo < 10000)) {
@@ -408,11 +526,13 @@
     } catch (error) {
       showMessage(
         error.message === "An active product needs at least one available, identifiable supplier variant."
-          ? "The supplier returned no available, identifiable option. Add stock where supported or save this product as a draft."
+          ? "No purchasable option found. Enter ShopiLots stock > 0 on an enabled variant with a supplier ID (and SKU for CJ), or Save draft."
           : error.message || "Could not save this product.",
         false
       );
+    } finally {
       setActionButtons(false);
+      action.disabled = false;
     }
   }
 

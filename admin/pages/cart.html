@@ -46,6 +46,13 @@
   <main class="page-content">
     <div class="container-fluid-custom py-4">
       <h1 class="mb-4">Your cart <span class="text-muted fs-5" id="cartCountLabel">(0 items)</span></h1>
+      <div class="cart-item-select mb-3" id="cartSelectBar">
+        <label class="d-flex align-items-center gap-2 mb-0">
+          <input type="checkbox" id="selectAllCart" checked />
+          <span>Select all</span>
+        </label>
+        <span class="small text-muted" id="selectedCartCount"></span>
+      </div>
 
       <div class="row g-4">
         <div class="col-lg-8" id="cartItems">
@@ -95,6 +102,9 @@
   <script src="/auth-gate.js"></script>
   <script>
     function formatNGN(n) {
+      if (window.ShopiLotsAPI && typeof ShopiLotsAPI.formatNaira === "function") {
+        return ShopiLotsAPI.formatNaira(n);
+      }
       return "NGN " + Number(n).toLocaleString("en-NG");
     }
 
@@ -128,6 +138,9 @@
       cart.forEach((item) => {
         html += `
           <div class="cart-item" data-cart-id="${escapeHTML(item.id)}" data-cart-variant-id="${escapeHTML(item.shopilotsVariantId || "")}">
+            <label class="cart-item-check mb-0 me-2">
+              <input type="checkbox" data-cart-select checked aria-label="Select ${escapeHTML(item.name)}" />
+            </label>
             <img src="${escapeHTML(item.image || "")}" alt="${escapeHTML(item.name)}" width="80" height="80" loading="lazy" style="object-fit:cover;border-radius:8px;" onerror="this.style.visibility='hidden'" />
             <div class="cart-item-info">
               <h4>${escapeHTML(item.name)}</h4>
@@ -164,7 +177,7 @@
     }
 
     window.recalcCartTotals = function () {
-      const cart = window.ShopiLots.getCart();
+      const cart = (typeof getSelectedCartItems === "function") ? getSelectedCartItems() : window.ShopiLots.getCart();
       const sub = cart.reduce((s, i) => s + i.price * (i.qty || 1), 0);
       const ship = sub > 0 ? 2500 : 0;
       document.getElementById("subtotal").textContent = formatNGN(sub);
@@ -172,7 +185,25 @@
       document.getElementById("total").textContent = formatNGN(sub + ship);
     };
 
-    document.addEventListener("DOMContentLoaded", renderCart);
+    document.addEventListener("DOMContentLoaded", function () {
+      renderCart();
+      updateSelectAllState();
+      document.querySelectorAll('a[href*="checkout"]').forEach((link) => {
+        link.addEventListener("click", function (e) {
+          const selected = getSelectedCartItems();
+          if (!selected.length) {
+            e.preventDefault();
+            window.ShopiLots.showToast("Select at least one product to checkout");
+            return;
+          }
+          try {
+            sessionStorage.setItem("shopilots_checkout_selection", JSON.stringify(
+              selected.map((i) => ({ id: i.id, shopilotsVariantId: i.shopilotsVariantId || "" }))
+            ));
+          } catch (_) {}
+        });
+      });
+    });
   </script>
 </body>
 </html>

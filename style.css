@@ -2297,7 +2297,7 @@ p { margin-bottom: 0.75rem; }
   border-radius: 5px 5px 8px 8px;
   background: rgba(255, 255, 255, 0.04);
   transform-origin: center;
-  animation: preloader-bag-spin 0.85s linear infinite;
+  animation: preloader-bag-spin 0.9s ease-in-out infinite;
 }
 
 .preloader-bag-shape::before {
@@ -2323,14 +2323,13 @@ p { margin-bottom: 0.75rem; }
 }
 
 @keyframes preloader-bag-spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  0% { transform: rotate(-12deg); }
+  50% { transform: rotate(12deg); }
+  100% { transform: rotate(-12deg); }
 }
 
 .preloader-label {
-  font-size: 0.85rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  display: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2925,4 +2924,161 @@ html[data-theme="white"] .import-checks { background: rgba(248, 250, 252, 0.9); 
 @media (max-width: 767.98px) {
   .pdp-gallery { flex-direction: column; }
   .pdp-main-image { border-radius: 12px; }
+}
+
+
+/* shopilots-corrections */
+.product-card .product-title,
+.product-card .product-title a {
+  color: var(--ink, #f8fafc);
+  font-weight: 600;
+}
+html[data-theme="white"] .product-card .product-title,
+html[data-theme="white"] .product-card .product-title a {
+  color: #0f172a !important;
+}
+.toast-msg {
+  color: #0f172a !important;
+  background: #ffffff !important;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+}
+html:not([data-theme="white"]) .toast-msg {
+  color: #f8fafc !important;
+  background: rgba(15, 23, 42, 0.95) !important;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+.pdp-swatch {
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.pdp-swatch-label {
+  display: block;
+  font-size: 0.7rem;
+  text-align: center;
+  margin-top: 0.25rem;
+  color: var(--muted, #94a3b8);
+  max-width: 64px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cart-item-select {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+
+/* Part 2 — variant bottom sheet */
+.variant-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.45);
+  z-index: 19000;
+}
+.variant-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 19001;
+  max-height: 85vh;
+  overflow: auto;
+  background: var(--surface, #111827);
+  color: var(--ink, #f8fafc);
+  border-radius: 20px 20px 0 0;
+  padding: 12px 16px 24px;
+  transform: translateY(100%);
+  transition: transform 0.28s ease;
+  box-shadow: 0 -8px 32px rgba(0,0,0,0.35);
+}
+.variant-sheet.is-open {
+  transform: translateY(0);
+}
+html[data-theme="white"] .variant-sheet {
+  background: #fff;
+  color: #0f172a;
+}
+.variant-sheet-handle {
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(148,163,184,0.6);
+  margin: 4px auto 12px;
+}
+.variant-sheet-close {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  border: 0;
+  background: transparent;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: inherit;
+  opacity: 0.7;
+}
+.variant-sheet-colors {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  margin-bottom: 12px;
+}
+.pdp-swatch-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pdp-size-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pdp-size-btn {
+  min-width: 44px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148,163,184,0.35);
+  background: transparent;
+  color: inherit;
+  font-weight: 600;
+}
+.pdp-size-btn.active {
+  border-color: var(--p2, #e6007e);
+  color: var(--p2, #e6007e);
+  background: rgba(230,0,126,0.08);
+}
+.pdp-swatch {
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  border: 2px solid transparent;
+  background-size: cover;
+  background-position: center;
+  background-color: rgba(148,163,184,0.2);
+  padding: 0;
+}
+.pdp-swatch.active {
+  border-color: var(--p2, #e6007e);
+}
+.variant-sheet-summary {
+  border-top: 1px solid rgba(148,163,184,0.25);
+  padding-top: 12px;
+  display: grid;
+  gap: 4px;
+}
+
+.currency-select-wrap { display: flex; align-items: center; }
+.currency-select {
+  min-width: 4.75rem;
+  width: auto;
+  font-size: 0.8rem;
+  padding: 0.25rem 0.4rem;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  border: 1px solid rgba(148,163,184,0.35);
 }

@@ -129,6 +129,13 @@
     const addBtn = e.target.closest("[data-add-to-cart]");
     if (addBtn) {
       e.preventDefault();
+      e.stopPropagation();
+      // Multi-variant without a resolved variant: open product page so customer can pick options
+      if (addBtn.dataset.needsOptions === "1" && !addBtn.dataset.shopilotsVariantId) {
+        const id = addBtn.dataset.id;
+        if (id) location.href = getProductPath(id);
+        return;
+      }
       const card = addBtn.closest(".product-card, .ranked-item, [data-product]");
       const product = {
         id: addBtn.dataset.id || (card && card.dataset.id) || Date.now().toString(),
@@ -483,8 +490,10 @@
       trackRecentlyViewed(String(product._id));
       document.title = product.title + " | ShopiLots";
       document.getElementById("productTitle").textContent = product.title;
-      document.getElementById("productPrice").textContent =
-        ShopiLotsAPI.formatNaira(Number(product.priceKobo) / 100);
+      const priceEl = document.getElementById("productPrice");
+      const nairaPrice = Number(product.priceKobo) / 100;
+      priceEl.dataset.naira = String(nairaPrice);
+      priceEl.textContent = ShopiLotsAPI.formatNaira(nairaPrice);
 
       const oldPrice = document.getElementById("productOldPrice");
       const saleBadge = document.getElementById("productSaleBadge");
@@ -622,15 +631,58 @@
         .filter((v) => v.isAvailable !== false);
       const sellable = allVariants.filter((v) => Number(v.stock) > 0);
 
-      // Group by colour / size
+      // --- Bottom sheet (Part 2) ---
+      let sheetQty = 1;
+      const sheet = document.getElementById("variantSheet");
+      const sheetBackdrop = document.getElementById("variantSheetBackdrop");
+      const openVariantSheet = () => {
+        if (!sheet) return;
+        sheet.hidden = false;
+        if (sheetBackdrop) sheetBackdrop.hidden = false;
+        requestAnimationFrame(() => sheet.classList.add("is-open"));
+        document.body.style.overflow = "hidden";
+      };
+      const closeVariantSheet = () => {
+        if (!sheet) return;
+        sheet.classList.remove("is-open");
+        setTimeout(() => {
+          sheet.hidden = true;
+          if (sheetBackdrop) sheetBackdrop.hidden = true;
+          document.body.style.overflow = "";
+        }, 280);
+      };
+      document.getElementById("variantSheetClose")?.addEventListener("click", closeVariantSheet);
+      sheetBackdrop?.addEventListener("click", closeVariantSheet);
+      document.getElementById("productOpenSheet")?.addEventListener("click", openVariantSheet);
+      document.getElementById("sheetQtyMinus")?.addEventListener("click", () => {
+        sheetQty = Math.max(1, sheetQty - 1);
+        const el = document.getElementById("sheetQtyValue");
+        if (el) el.textContent = String(sheetQty);
+        if (typeof updateSheetSummary === "function") updateSheetSummary();
+      });
+      document.getElementById("sheetQtyPlus")?.addEventListener("click", () => {
+        sheetQty += 1;
+        const el = document.getElementById("sheetQtyValue");
+        if (el) el.textContent = String(sheetQty);
+        if (typeof updateSheetSummary === "function") updateSheetSummary();
+      });
+
+
+      // Group by colour / size — prefer explicit variant.color, then attributes
       const colors = [];
       const colorSeen = new Set();
-      sellable.forEach((v) => {
+      const colorSource = sellable.length ? sellable : allVariants;
+      colorSource.forEach((v) => {
         const a = attrMap(v);
-        const c = a.Colour || a.Color || a.colour || a.color || "";
+        const c = String(
+          v.color || a.Colour || a.Color || a.colour || a.color || ""
+        ).trim();
         if (c && !colorSeen.has(c.toLowerCase())) {
           colorSeen.add(c.toLowerCase());
-          colors.push({ name: c, image: isProductImage(v.imageUrl) ? v.imageUrl : "" });
+          colors.push({
+            name: c,
+            image: isProductImage(v.imageUrl) ? v.imageUrl : "",
+          });
         }
       });
 
@@ -642,8 +694,8 @@
         const seen = new Set();
         sellable.forEach((v) => {
           const a = attrMap(v);
-          const c = a.Colour || a.Color || a.colour || a.color || "";
-          const s = a.Size || a.size || "";
+          const c = String(v.color || a.Colour || a.Color || a.colour || a.color || "").trim();
+          const s = String(v.size || a.Size || a.size || "").trim();
           if (color && c && c.toLowerCase() !== color.toLowerCase()) return;
           if (s && !seen.has(s.toLowerCase())) {
             seen.add(s.toLowerCase());
@@ -653,11 +705,11 @@
         return sizes;
       };
 
-      const findVariant = (color, size) => {
+            const findVariant = (color, size) => {
         return sellable.find((v) => {
           const a = attrMap(v);
-          const c = a.Colour || a.Color || a.colour || a.color || "";
-          const s = a.Size || a.size || "";
+          const c = String(v.color || a.Colour || a.Color || a.colour || a.color || "").trim();
+          const s = String(v.size || a.Size || a.size || "").trim();
           const colorOk = !color || !c || c.toLowerCase() === color.toLowerCase();
           const sizeOk = !size || !s || s.toLowerCase() === size.toLowerCase();
           return colorOk && sizeOk;
@@ -744,12 +796,79 @@
             renderSizes();
             applyVariant(findVariant(selectedColor, selectedSize));
           });
-          colorSwatches.appendChild(btn);
+          const wrap = document.createElement("div");
+          wrap.className = "pdp-swatch-wrap text-center";
+          const lab = document.createElement("span");
+          lab.className = "pdp-swatch-label";
+          lab.textContent = c.name;
+          wrap.append(btn, lab);
+          colorSwatches.appendChild(wrap);
         });
         if (colorLabel) colorLabel.textContent = selectedColor;
         renderSizes();
         applyVariant(findVariant(selectedColor, selectedSize));
         if (fallbackControl) fallbackControl.hidden = true;
+        // Mirror colours into bottom sheet
+        const sheetColorRow = document.getElementById("sheetColorRow");
+        if (sheetColorRow) {
+          sheetColorRow.replaceChildren();
+          colors.forEach((c) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "pdp-swatch" + (c.name === selectedColor ? " active" : "");
+            btn.title = c.name;
+            if (c.image) btn.style.backgroundImage = "url(\"" + c.image.replace(/"/g, "%22") + "\")";
+            else btn.textContent = c.name.slice(0, 1).toUpperCase();
+            btn.addEventListener("click", () => {
+              selectedColor = c.name;
+              if (colorLabel) colorLabel.textContent = c.name;
+              document.querySelectorAll("#productColorSwatches .pdp-swatch, #sheetColorRow .pdp-swatch").forEach((el) => el.classList.remove("active"));
+              btn.classList.add("active");
+              const pageBtn = [...document.querySelectorAll("#productColorSwatches .pdp-swatch")].find((b) => b.title === c.name);
+              if (pageBtn) pageBtn.classList.add("active");
+              renderSizes();
+              applyVariant(findVariant(selectedColor, selectedSize));
+              updateSheetSummary();
+            });
+            const wrap = document.createElement("div");
+            wrap.className = "pdp-swatch-wrap text-center";
+            const lab = document.createElement("span");
+            lab.className = "pdp-swatch-label";
+            lab.textContent = c.name;
+            wrap.append(btn, lab);
+            sheetColorRow.appendChild(wrap);
+          });
+        }
+        function updateSheetSummary() {
+          const summary = document.getElementById("sheetSummary");
+          if (!summary) return;
+          const v = findVariant(selectedColor, selectedSize);
+          const unit = Number(v?.priceKobo ?? product.priceKobo) / 100;
+          const ship = product.shipping || {};
+          let shipLine = "Shipping calculated at checkout";
+          if (ship.mode === "free") shipLine = "FREE SHIPPING";
+          else if (ship.mode === "manual" && Number(ship.feeKobo) > 0) {
+            shipLine = "Shipping: " + ShopiLotsAPI.formatNaira(Number(ship.feeKobo) / 100);
+          }
+          const total = unit * sheetQty;
+          summary.innerHTML =
+            "<div><strong>" + (selectedColor || "Option") + (selectedSize ? " / " + selectedSize : "") + "</strong></div>" +
+            "<div>Qty: " + sheetQty + "</div>" +
+            "<div>Unit: " + ShopiLotsAPI.formatNaira(unit) + "</div>" +
+            "<div>" + shipLine + "</div>" +
+            "<div class=\"fw-bold\">Total: " + ShopiLotsAPI.formatNaira(total) + "</div>";
+        }
+        updateSheetSummary();
+        document.getElementById("sheetAddToCart")?.addEventListener("click", () => {
+          const v = findVariant(selectedColor, selectedSize);
+          if (!v) return;
+          applyVariant(v);
+          const qtyEl = document.querySelector("#productContent [data-qty-value]");
+          if (qtyEl) qtyEl.textContent = String(sheetQty);
+          document.getElementById("productAddButton")?.click();
+          closeVariantSheet();
+        });
+
       } else if (sellable.length > 1 && fallbackSelect) {
         // Fallback dropdown when attributes are not colour/size structured
         fallbackSelect.replaceChildren();
@@ -997,16 +1116,19 @@
     })[character]);
     const variants = Array.isArray(p.variants) ? p.variants : [];
     const quickVariant = variants.length === 1 ? variants[0] : null;
-    const action = variants.length > 1
-      ? '<a class="btn btn-primary btn-sm" href="' + escapeHTML(getProductPath(p.id)) + '">Choose options</a>'
-      : '<button class="btn btn-primary btn-sm" data-add-to-cart data-id="' + escapeHTML(p.id) +
+    // Always show Add to cart. Multi-variant products open the product page only via image/title.
+    // If multiple variants, still offer Add to cart using first available variant when possible;
+    // otherwise add with product id and let cart/sheet resolve selection on product page.
+    const pick = quickVariant || (variants.length ? variants[0] : null);
+    const action = '<button class="btn btn-primary btn-sm" data-add-to-cart data-id="' + escapeHTML(p.id) +
         '" data-name="' + escapeHTML(p.name || "") +
-        '" data-price="' + (quickVariant ? quickVariant.price : price) +
-        '" data-image="' + escapeHTML((quickVariant && quickVariant.image) || img) +
-        '" data-supplier-sku="' + escapeHTML((quickVariant && quickVariant.supplierSku) || p.supplierSku || "") +
-        '" data-supplier-variant-id="' + escapeHTML((quickVariant && quickVariant.supplierVariantId) || p.variantId || "") +
-        '" data-shopilots-variant-id="' + escapeHTML((quickVariant && quickVariant.shopilotsVariantId) || "") +
-        '" data-variant-name="' + escapeHTML((quickVariant && quickVariant.variantName) || "") +
+        '" data-price="' + (pick ? pick.price : price) +
+        '" data-image="' + escapeHTML((pick && pick.image) || img) +
+        '" data-supplier-sku="' + escapeHTML((pick && pick.supplierSku) || p.supplierSku || "") +
+        '" data-supplier-variant-id="' + escapeHTML((pick && pick.supplierVariantId) || p.variantId || "") +
+        '" data-shopilots-variant-id="' + escapeHTML((pick && pick.shopilotsVariantId) || "") +
+        '" data-variant-name="' + escapeHTML((pick && pick.variantName) || "") +
+        '" data-needs-options="' + (variants.length > 1 ? "1" : "0") +
         '">Add to cart</button>';
     return (
       '<article class="card product-card" data-id="' + escapeHTML(p.id) + '" data-price="' + price + '">' +
@@ -1234,7 +1356,7 @@
     const wrap = document.createElement("div");
     wrap.className = "theme-switcher";
     wrap.innerHTML =
-      '<button type="button" class="theme-switcher-btn" title="Change colour theme" aria-label="Change colour theme">' +
+      '<button type="button" class="theme-switcher-btn" title="Settings" aria-label="Settings">' +
       '<i class="bi bi-palette2"></i></button>' +
       '<div class="theme-menu" role="menu">' +
       '<div class="theme-menu-title">Colour theme</div>' +
@@ -1250,6 +1372,17 @@
           t +
           ' theme"></button>'
       ).join("") +
+      "</div>" +
+      '<div class="theme-menu-title mt-2">Currency</div>' +
+      '<div class="px-1 pb-1">' +
+      (window.ShopiLotsAPI && ShopiLotsAPI.DISPLAY_CURRENCIES
+        ? '<select data-currency-select class="form-select form-select-sm currency-select" aria-label="Currency">' +
+          ShopiLotsAPI.DISPLAY_CURRENCIES.map(function (c) {
+            return '<option value="' + c + '">' + c + "</option>";
+          }).join("") +
+          "</select>"
+        : "") +
+      '<p class="small text-muted mb-0 mt-1">Display only. Checkout still charges in NGN via Paystack.</p>' +
       "</div></div>";
 
     // Insert before cart / at start of actions
@@ -1277,6 +1410,10 @@
     document.addEventListener("click", function () {
       menu.classList.remove("open");
     });
+
+    if (window.ShopiLotsAPI && typeof ShopiLotsAPI.injectCurrencyControls === "function") {
+      ShopiLotsAPI.injectCurrencyControls();
+    }
 
     applyTheme(getSavedTheme());
   }
