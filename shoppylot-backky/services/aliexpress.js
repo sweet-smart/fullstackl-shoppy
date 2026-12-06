@@ -1,6 +1,7 @@
 const { createHmac } = require("node:crypto");
 const { cleanProductDescription } = require("./productDescription");
 const axios = require("axios");
+const { getValidAccessToken } = require("./aliexpressAuth");
 
 const API_URL = "https://api-sg.aliexpress.com/sync";
 
@@ -240,17 +241,17 @@ function normalizeProductResponse(response, productId, sourceUrl) {
 async function fetchProductFromUrl(sourceUrl) {
   const appKey = process.env.ALIEXPRESS_APP_KEY;
   const appSecret = process.env.ALIEXPRESS_APP_SECRET;
-  const accessToken = process.env.ALIEXPRESS_ACCESS_TOKEN;
-  if (!appKey || !appSecret || !accessToken) {
+  if (!appKey || !appSecret) {
     throw new Error(
-      "AliExpress Open Platform is not configured. Set ALIEXPRESS_APP_KEY, ALIEXPRESS_APP_SECRET and ALIEXPRESS_ACCESS_TOKEN on the server."
+      "AliExpress Open Platform is not configured. Set ALIEXPRESS_APP_KEY and ALIEXPRESS_APP_SECRET on the server."
     );
   }
 
+  const accessToken = await getValidAccessToken();
   const productId = extractProductId(sourceUrl);
   const parameters = {
     app_key: appKey,
-    access_token: accessToken,
+    session: accessToken,
     method: "aliexpress.ds.product.get",
     timestamp: String(Date.now()),
     sign_method: "sha256",

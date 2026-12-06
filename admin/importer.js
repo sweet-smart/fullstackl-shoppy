@@ -11,7 +11,59 @@
 
   const byId = (id) => document.getElementById(id);
   const state = { product: null, url: "", duplicate: null };
+
   byId("authStatus").textContent = "Signed in as admin · API " + ShopiLotsAPI.base;
+
+  const connectButton = byId("btnConnectAliExpress");
+  const aliExpressStatus = byId("aliexpressStatus");
+  const oauthResult = new URLSearchParams(location.search).get("aliexpress");
+
+  if (oauthResult === "connected") {
+    aliExpressStatus.textContent = "AliExpress connected successfully.";
+    aliExpressStatus.className = "small text-success";
+  } else if (oauthResult) {
+    aliExpressStatus.textContent =
+      oauthResult === "missing_code" ? "AliExpress did not return an authorization code." :
+      oauthResult === "invalid_state" ? "Authorization expired or could not be verified. Try connecting again." :
+      "AliExpress connection failed. Check the backend logs and app permissions.";
+    aliExpressStatus.className = "small text-danger";
+  }
+
+  async function loadAliExpressStatus() {
+    try {
+      const status = await ShopiLotsAPI.request("/api/aliexpress/status");
+      if (status.connected) {
+        aliExpressStatus.textContent = "Connected" +
+          (status.account ? " · " + status.account : "") +
+          (status.expiresAt ? " · expires " + new Date(status.expiresAt).toLocaleDateString() : "");
+        aliExpressStatus.className = "small text-success";
+        connectButton.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i> Reconnect AliExpress';
+      } else {
+        aliExpressStatus.textContent = "AliExpress is not connected yet.";
+        aliExpressStatus.className = "small text-muted";
+      }
+    } catch (error) {
+      aliExpressStatus.textContent = error.message || "Could not check AliExpress connection.";
+      aliExpressStatus.className = "small text-danger";
+    }
+  }
+
+  connectButton.addEventListener("click", async () => {
+    connectButton.disabled = true;
+    connectButton.textContent = "Opening AliExpress…";
+    try {
+      const result = await ShopiLotsAPI.request("/api/aliexpress/connect");
+      if (!result.url) throw new Error("Backend did not return an AliExpress authorization URL.");
+      location.assign(result.url);
+    } catch (error) {
+      aliExpressStatus.textContent = error.message || "Could not start AliExpress authorization.";
+      aliExpressStatus.className = "small text-danger";
+      connectButton.disabled = false;
+      connectButton.textContent = "Connect AliExpress";
+    }
+  });
+
+  loadAliExpressStatus();
 
   function showMessage(text, success) {
     const message = byId("formMsg");
@@ -88,47 +140,23 @@
     price.addEventListener("input", () => { price.dataset.manual = "true"; });
     priceWrap.appendChild(price);
 
-    // Supplier stock (read-only reference)
-    const supplierStockWrap = document.createElement("label");
-    supplierStockWrap.className = "variant-input";
-    supplierStockWrap.appendChild(document.createTextNode("Supplier stock"));
-    const supplierStock = document.createElement("input");
-    supplierStock.type = "text";
-    supplierStock.className = "form-control variant-supplier-stock";
-    supplierStock.readOnly = true;
-    const reported =
-      variant.supplierStock != null
-        ? Number(variant.supplierStock)
-        : variant.inventoryKnown
-          ? Number(variant.stock) || 0
-          : null;
-    supplierStock.value =
-      reported == null || Number.isNaN(reported) ? "Unavailable" : String(reported);
-    supplierStockWrap.appendChild(supplierStock);
-
-    // ShopiLots sellable stock (editable for all suppliers)
     const stockWrap = document.createElement("label");
     stockWrap.className = "variant-input";
-    stockWrap.appendChild(document.createTextNode("ShopiLots stock"));
+    stockWrap.appendChild(document.createTextNode("Available stock"));
     const stock = document.createElement("input");
     stock.type = "number";
     stock.min = "0";
     stock.max = "100000";
     stock.step = "1";
     stock.className = "form-control variant-stock";
-    // Prefer previously saved ShopiLots stock; otherwise seed from supplier stock when known
-    const seedStock =
-      variant.shopilotsStock != null
-        ? Number(variant.shopilotsStock)
-        : variant.inventoryKnown
-          ? Number(variant.stock) || 0
-          : 0;
-    stock.value = String(Number.isFinite(seedStock) ? seedStock : 0);
-    stock.placeholder = "Sellable quantity";
-    stock.readOnly = false;
+    stock.value = variant.inventoryKnown ? String(Number(variant.stock) || 0) : "";
+    stock.placeholder = variant.inventoryKnown ? "Supplier stock" : "Manual quantity";
+    stock.readOnly = supplier === "CJ Dropshipping";
+    if (supplier === "AliExpress" && variant.inventoryKnown) {
+      stock.max = String(Number(variant.stock) || 0);
+    }
     stockWrap.appendChild(stock);
-
-    row.append(enableWrap, details, priceWrap, supplierStockWrap, stockWrap);
+    row.append(enableWrap, details, priceWrap, stockWrap);
     byId("variantRows").appendChild(row);
   }
 
@@ -253,14 +281,12 @@
     const button = byId("btnSuggest");
     button.disabled = true;
     button.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status"></span>Fetching';
-    ShopiLotsAPI.showPreloader?.("Loading product…");
     try {
       const response = await ShopiLotsAPI.adminPreviewImport({ url });
       renderPreview(response);
     } catch (error) {
       showMessage(error.message || "Could not load this supplier product.", false);
     } finally {
-      ShopiLotsAPI.hidePreloader?.();
       button.disabled = false;
       button.innerHTML = '<i class="bi bi-arrow-down-circle me-1"></i> Fetch product';
     }
@@ -349,7 +375,6 @@
     const action = status === "active" ? byId("btnPublish") : byId("btnDraft");
     setActionButtons(true);
     action.disabled = true;
-    ShopiLotsAPI.showPreloader?.(status === "active" ? "Publishing product…" : "Saving draft…");
     try {
       const response = await ShopiLotsAPI.adminImport({
         url: state.url,
@@ -366,16 +391,6 @@
         variants: variantSettings,
         availableStock: byId("availableStock").value === "" ? undefined : Number(byId("availableStock").value),
         status,
-        shipping: (() => {
-          const mode = byId("shippingMode")?.value || "manual";
-          const feeNaira = Number(byId("shippingFeeNaira")?.value || 0);
-          return {
-            mode,
-            feeKobo: mode === "free" ? 0 : Math.max(0, Math.round(feeNaira * 100)),
-            method: "",
-            estimatedDelivery: "",
-          };
-        })(),
       });
       showMessage("Product saved as " + status + " with " + (response.product.variants || []).length + " variant(s).", true);
       setTimeout(() => { location.href = "products.html"; }, 900);
@@ -387,8 +402,6 @@
         false
       );
       setActionButtons(false);
-    } finally {
-      ShopiLotsAPI.hidePreloader?.();
     }
   }
 

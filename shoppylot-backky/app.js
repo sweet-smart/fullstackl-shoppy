@@ -26,6 +26,7 @@ const messageRoutes = require("./routes/messages");
 const adminRoutes = require("./routes/admin");
 const uploadRoutes = require("./routes/upload");
 const paymentRoutes = require("./routes/payments");
+const aliexpressRoutes = require("./routes/aliexpress");
 
 const { router: paystackWebhook } = require("./webhooks/paystack");
 
@@ -184,6 +185,7 @@ app.use("/api/messages", messageRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/upload", uploadRoutes);
 app.use("/api/payments", paymentRoutes);
+app.use("/api/aliexpress", aliexpressRoutes);
 
 // ==========================================
 // ADMIN LOGIN PAGE

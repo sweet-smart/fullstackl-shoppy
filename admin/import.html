@@ -34,6 +34,12 @@
         <span class="import-secure"><i class="bi bi-shield-lock"></i> Supplier credentials stay on the server</span>
       </div>
       <p id="authStatus" class="small text-muted"></p>
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-4">
+        <button type="button" class="btn btn-outline-primary" id="btnConnectAliExpress">
+          <i class="bi bi-link-45deg me-1"></i> Connect AliExpress
+        </button>
+        <span id="aliexpressStatus" class="small text-muted" role="status">Checking AliExpress connection…</span>
+      </div>
 
       <section class="card p-4 mb-4 import-card">
         <div class="import-step"><span>1</span><div><h2 class="h5 mb-1">Connect a product</h2><p class="small text-muted mb-0">Paste a CJ Dropshipping or AliExpress product link.</p></div></div>
@@ -100,18 +106,6 @@
           <div class="col-md-4">
             <label class="form-label" for="status">Publish state</label>
             <select class="form-select" id="status"><option value="active">Active</option><option value="draft">Draft</option></select>
-          </div>
-          <div class="col-md-4">
-            <label class="form-label" for="shippingMode">Shipping mode</label>
-            <select class="form-select" id="shippingMode">
-              <option value="free">Free shipping</option>
-              <option value="manual" selected>Manual shipping</option>
-              <option value="supplier">Supplier-calculated</option>
-            </select>
-          </div>
-          <div class="col-md-4" id="shippingFeeWrap">
-            <label class="form-label" for="shippingFeeNaira">Shipping fee (NGN)</label>
-            <input type="number" class="form-control" id="shippingFeeNaira" min="0" step="1" value="0" placeholder="0" />
           </div>
         </div>
 

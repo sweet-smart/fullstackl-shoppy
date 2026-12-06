@@ -139,7 +139,7 @@ test("AliExpress import calls the authorized Open Platform API with server crede
     assert.equal(requestUrl, API_URL);
     assert.equal(requestParameters.method, "aliexpress.ds.product.get");
     assert.equal(requestParameters.product_id, "1005001234567890");
-    assert.equal(requestParameters.access_token, "server-token");
+    assert.equal(requestParameters.session, "server-token");
     assert.equal(
       requestParameters.sign,
       signParameters(
@@ -170,7 +170,7 @@ test("AliExpress import fails explicitly until Open Platform credentials are con
   try {
     await assert.rejects(
       fetchProductFromUrl(sourceUrl),
-      /ALIEXPRESS_APP_KEY, ALIEXPRESS_APP_SECRET and ALIEXPRESS_ACCESS_TOKEN/
+      /ALIEXPRESS_APP_KEY and ALIEXPRESS_APP_SECRET/
     );
   } finally {
     for (const key of envKeys) {

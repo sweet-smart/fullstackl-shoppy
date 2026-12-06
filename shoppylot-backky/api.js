@@ -4,29 +4,26 @@
 (function (global) {
   "use strict";
 
-  function getApiBase() {
-    const location = global.location;
-    const hostname = location && location.hostname;
-    const isLocalhost =
-      hostname && ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
+  
+function getApiBase() {
+  const location = global.location;
+  const hostname = location && location.hostname;
 
-    if (global.SHOPILOTS_API_BASE) {
-      return String(global.SHOPILOTS_API_BASE).replace(/\/+$/, "");
-    }
-    if (isLocalhost) {
-      const protocol = location.protocol === "https:" ? "https:" : "http:";
-      return protocol + "//" + hostname + ":4100";
-    }
-
-    try {
-      const configured = typeof localStorage !== "undefined" &&
-        localStorage.getItem("shopilots_api_base");
-      if (configured) return String(configured).replace(/\/+$/, "");
-    } catch (error) {
-      console.warn("Could not read the configured ShopiLots API URL.", error);
-    }
-    return "https://shipolotback.onrender.com";
+  // Allow an explicit API URL override.
+  if (global.SHOPILOTS_API_BASE) {
+    return String(global.SHOPILOTS_API_BASE).replace(/\/+$/, "");
   }
+
+  // Local development.
+  if (hostname && ["localhost", "127.0.0.1", "[::1]"].includes(hostname)) {
+    const protocol = location.protocol === "https:" ? "https:" : "http:";
+    return protocol + "//" + hostname + ":4100";
+  }
+
+  // Production backend on Render.
+  return "https://fullstackl-shoppy.onrender.com";
+}
+
 
   const API_BASE = getApiBase();
   const pageLocation = global.location;
@@ -334,33 +331,102 @@
 
     doc.body.prepend(atmosphere);
 
-    const pagePath = global.location?.pathname || "/";
-    const shouldShowPreloader =
-      pagePath === "/" ||
-      pagePath === "/index.html" ||
-      /\/(?:admin\/)?pages\/(?:login|register)\.html$/i.test(pagePath);
-    if (shouldShowPreloader) {
-      const startedAt = Date.now();
-      const preloader = doc.createElement("div");
+    // Branded shopping-bag preloader (reuses ambient bag outline style).
+    // Separate from the falling-bag background — never modifies ambient-weather.
+    let preloader = doc.getElementById("shopilots-preloader");
+    if (!preloader) {
+      preloader = doc.createElement("div");
       preloader.id = "shopilots-preloader";
       preloader.setAttribute("role", "status");
       preloader.setAttribute("aria-label", "Loading ShopiLots");
       preloader.innerHTML =
-        '<span class="preloader-mark" aria-hidden="true"></span>' +
+        '<span class="preloader-bag" aria-hidden="true">' +
+          '<span class="preloader-bag-shape"></span>' +
+        "</span>" +
         '<span class="preloader-label">Loading ShopiLots</span>';
       doc.body.prepend(preloader);
-
-      let isHidden = false;
-      function hidePreloader() {
-        if (isHidden) return;
-        isHidden = true;
-        const delay = Math.max(0, 180 - (Date.now() - startedAt));
-        global.setTimeout(() => preloader.classList.add("is-hidden"), delay);
-      }
-      global.addEventListener("load", hidePreloader, { once: true });
-      global.setTimeout(hidePreloader, 1200);
-      if (doc.readyState === "complete") hidePreloader();
     }
+
+    const reduceMotion = global.matchMedia?.(
+      "(prefers-reduced-motion: reduce)"
+    )?.matches;
+    let preloaderDepth = 0;
+    let hideTimer = null;
+
+    function showPreloader(label) {
+      // Still show the overlay when reduced-motion is on; CSS disables the spin.
+      preloaderDepth += 1;
+      if (hideTimer) {
+        global.clearTimeout(hideTimer);
+        hideTimer = null;
+      }
+      const labelEl = preloader.querySelector(".preloader-label");
+      if (labelEl && label) labelEl.textContent = label;
+      preloader.classList.toggle("is-static", !!reduceMotion);
+      preloader.classList.remove("is-hidden");
+      preloader.setAttribute("aria-busy", "true");
+    }
+
+    function hidePreloader() {
+      preloaderDepth = Math.max(0, preloaderDepth - 1);
+      if (preloaderDepth > 0) return;
+      if (hideTimer) {
+        global.clearTimeout(hideTimer);
+        hideTimer = null;
+      }
+      // Hide immediately — never delay page usability
+      preloader.classList.add("is-hidden");
+      preloader.setAttribute("aria-busy", "false");
+    }
+
+    function forceHidePreloader() {
+      preloaderDepth = 0;
+      if (hideTimer) {
+        global.clearTimeout(hideTimer);
+        hideTimer = null;
+      }
+      preloader.classList.add("is-hidden");
+      preloader.setAttribute("aria-busy", "false");
+    }
+
+    // Initial page load: keep preloader visible for 3 seconds, then show the page
+    showPreloader("Loading ShopiLots");
+    function hideInitial() {
+      forceHidePreloader();
+    }
+    global.setTimeout(hideInitial, 3000);
+
+    // Show on internal navigation (same-origin page links)
+    doc.addEventListener(
+      "click",
+      (event) => {
+        const anchor = event.target.closest?.("a[href]");
+        if (!anchor || event.defaultPrevented || event.button !== 0) return;
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const href = anchor.getAttribute("href") || "";
+        if (!href || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:")) {
+          return;
+        }
+        if (anchor.target === "_blank" || anchor.hasAttribute("download")) return;
+        let url;
+        try {
+          url = new URL(href, global.location.href);
+        } catch {
+          return;
+        }
+        if (url.origin !== global.location.origin) return;
+        if (url.pathname === global.location.pathname && url.hash) return;
+        showPreloader("Loading ShopiLots");
+        // Safety: never leave the overlay stuck if navigation is cancelled
+        global.setTimeout(forceHidePreloader, 8000);
+      },
+      true
+    );
+
+    // Expose for catalog / product loading without covering every tiny request
+    api.showPreloader = showPreloader;
+    api.hidePreloader = hidePreloader;
+    api.forceHidePreloader = forceHidePreloader;
 
     doc.querySelectorAll('input[type="password"]').forEach((input) => {
       let wrapper = input.parentElement;
