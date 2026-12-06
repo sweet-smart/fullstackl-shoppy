@@ -45,7 +45,6 @@ if (CLIENT_URL) process.env.CLIENT_URL = CLIENT_URL;
 
 const frontendPath = resolveFrontendPath(process.env, __dirname);
 
-// Actual admin login location
 const adminPath = path.join(frontendPath, "admin");
 
 const pagesPath = path.join(
@@ -182,32 +181,34 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/upload", uploadRoutes);
 app.use("/api/payments", paymentRoutes);
 
+// ==========================================
+// ADMIN ROUTES
+// ==========================================
+
 app.get("/admin/cart.html", (_req, res) => {
   res.redirect(302, "/pages/cart.html");
 });
+
 app.get(["/admin/login", "/admin/login.html"], (_req, res) => {
   res.sendFile(adminLoginFile);
 });
+
+// Keep admin pages protected by cookie authentication.
 app.use("/admin", requirePageAuth({ adminOnly: true }));
-app.use(
-  [
-    "/pages/account.html",
-    "/pages/cart.html",
-    "/pages/wishlist.html",
-    "/pages/checkout.html",
-    "/pages/payment.html",
-    "/pages/order-confirmed.html",
-    "/pages/track-order.html",
-  ],
-  requirePageAuth()
-);
+
 app.get(["/admin", "/admin/"], (_req, res) => {
   res.sendFile(adminDashboardFile);
 });
 
+// ==========================================
+// PUBLIC PAGE PATHS
+// ==========================================
+
 const publicPagePaths = new Set([
   "/",
   "/index.html",
+
+  // Login and registration
   "/login",
   "/login.html",
   "/register",
@@ -216,6 +217,8 @@ const publicPagePaths = new Set([
   "/pages/login.html",
   "/pages/register",
   "/pages/register.html",
+
+  // Public storefront pages
   "/pages/categories.html",
   "/pages/contact.html",
   "/pages/flash-sale.html",
@@ -224,10 +227,30 @@ const publicPagePaths = new Set([
   "/pages/product.html",
   "/pages/shop.html",
   "/pages/best-sellers.html",
+
+  // Customer pages.
+  // Their private data is protected by API authentication.
+  "/pages/account.html",
+  "/pages/cart.html",
+  "/pages/wishlist.html",
+  "/pages/checkout.html",
+  "/pages/payment.html",
+  "/pages/order-confirmed.html",
+  "/pages/track-order.html",
 ]);
+
+// ==========================================
+// PAGE AUTHENTICATION
+// ==========================================
+
 app.use((req, res, next) => {
-  if (req.method !== "GET" && req.method !== "HEAD") return next();
-  const requestPath = req.path.toLowerCase().replace(/\/+$/, "") || "/";
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    return next();
+  }
+
+  const requestPath =
+    req.path.toLowerCase().replace(/\/+$/, "") || "/";
+
   if (
     publicPagePaths.has(requestPath) ||
     requestPath === "/api" ||
@@ -238,6 +261,7 @@ app.use((req, res, next) => {
   ) {
     return next();
   }
+
   return requirePageAuth()(req, res, next);
 });
 
@@ -252,7 +276,7 @@ app.use(
   })
 );
 
-// Older storefront pages live under admin/pages; keep their public /pages URLs working.
+// Older storefront pages live under admin/pages.
 app.use(
   "/pages",
   express.static(path.join(adminPath, "pages"), {
