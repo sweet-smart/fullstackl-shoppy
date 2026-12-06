@@ -255,13 +255,21 @@ function getApiBase() {
   }
 
   function injectCurrencyControls() {
-    // Header
     const actions = document.querySelector(".header-actions");
-    if (actions && !actions.querySelector("[data-currency-select]")) {
-      const wrap = document.createElement("div");
-      wrap.className = "currency-select-wrap";
-      wrap.innerHTML = currencySelectHtml("currencySelectHeader");
-      actions.insertBefore(wrap, actions.firstChild);
+    if (actions) {
+      // Remove accidental duplicates in the header (keep a single select)
+      const existing = actions.querySelectorAll("[data-currency-select]");
+      if (existing.length > 1) {
+        existing.forEach((el, i) => {
+          if (i > 0) el.closest(".currency-select-wrap")?.remove() || el.remove();
+        });
+      }
+      if (!actions.querySelector("[data-currency-select]")) {
+        const wrap = document.createElement("div");
+        wrap.className = "currency-select-wrap";
+        wrap.innerHTML = currencySelectHtml("currencySelectHeader");
+        actions.insertBefore(wrap, actions.firstChild);
+      }
     }
     document.querySelectorAll("[data-currency-select]").forEach(bindCurrencySelect);
   }
