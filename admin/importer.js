@@ -18,6 +18,7 @@
   const aliExpressStatus = byId("aliexpressStatus");
   const oauthResult = new URLSearchParams(location.search).get("aliexpress");
 
+  const oauthDetail = new URLSearchParams(location.search).get("detail");
   if (oauthResult === "connected") {
     aliExpressStatus.textContent = "AliExpress connected successfully.";
     aliExpressStatus.className = "small text-success";
@@ -25,7 +26,8 @@
     aliExpressStatus.textContent =
       oauthResult === "missing_code" ? "AliExpress did not return an authorization code." :
       oauthResult === "invalid_state" ? "Authorization expired or could not be verified. Try connecting again." :
-      "AliExpress connection failed. Check the backend logs and app permissions.";
+      ("AliExpress connection failed" +
+        (oauthDetail ? ": " + oauthDetail : ". Check App Key, Secret, and that the callback URL matches AliExpress console."));
     aliExpressStatus.className = "small text-danger";
   }
 
@@ -39,7 +41,10 @@
         aliExpressStatus.className = "small text-success";
         connectButton.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i> Reconnect AliExpress';
       } else {
-        aliExpressStatus.textContent = "AliExpress is not connected yet.";
+        const cb = status.config && status.config.callbackUrl;
+        aliExpressStatus.textContent = cb
+          ? "AliExpress is not connected yet. Callback must be: " + cb
+          : "AliExpress is not connected yet. Set ALIEXPRESS_* env vars on Render.";
         aliExpressStatus.className = "small text-muted";
       }
     } catch (error) {
@@ -54,9 +59,15 @@
     try {
       const result = await ShopiLotsAPI.request("/api/aliexpress/connect");
       if (!result.url) throw new Error("Backend did not return an AliExpress authorization URL.");
+      if (result.callbackUrl) {
+        console.info("[ShopiLots] AliExpress callback URL (must match console):", result.callbackUrl);
+      }
       location.assign(result.url);
     } catch (error) {
-      aliExpressStatus.textContent = error.message || "Could not start AliExpress authorization.";
+      const extra = error.data && error.data.config && error.data.config.callbackUrl
+        ? " Callback: " + error.data.config.callbackUrl
+        : "";
+      aliExpressStatus.textContent = (error.message || "Could not start AliExpress authorization.") + extra;
       aliExpressStatus.className = "small text-danger";
       connectButton.disabled = false;
       connectButton.textContent = "Connect AliExpress";
