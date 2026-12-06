@@ -4,29 +4,26 @@
 (function (global) {
   "use strict";
 
-  function getApiBase() {
-    const location = global.location;
-    const hostname = location && location.hostname;
-    const isLocalhost =
-      hostname && ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
+  
+function getApiBase() {
+  const location = global.location;
+  const hostname = location && location.hostname;
 
-    if (global.SHOPILOTS_API_BASE) {
-      return String(global.SHOPILOTS_API_BASE).replace(/\/+$/, "");
-    }
-    if (isLocalhost) {
-      const protocol = location.protocol === "https:" ? "https:" : "http:";
-      return protocol + "//" + hostname + ":4100";
-    }
-
-    try {
-      const configured = typeof localStorage !== "undefined" &&
-        localStorage.getItem("shopilots_api_base");
-      if (configured) return String(configured).replace(/\/+$/, "");
-    } catch (error) {
-      console.warn("Could not read the configured ShopiLots API URL.", error);
-    }
-    return "https://shipolotback.onrender.com";
+  // Allow an explicit API URL override.
+  if (global.SHOPILOTS_API_BASE) {
+    return String(global.SHOPILOTS_API_BASE).replace(/\/+$/, "");
   }
+
+  // Local development.
+  if (hostname && ["localhost", "127.0.0.1", "[::1]"].includes(hostname)) {
+    const protocol = location.protocol === "https:" ? "https:" : "http:";
+    return protocol + "//" + hostname + ":4100";
+  }
+
+  // Production backend on Render.
+  return "https://fullstackl-shoppy.onrender.com";
+}
+
 
   const API_BASE = getApiBase();
   const pageLocation = global.location;
