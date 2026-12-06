@@ -11,9 +11,13 @@
 
   const byId = (id) => document.getElementById(id);
   const COLOR_OPTIONS = [
-    "Pink","Light Pink","Deep Pink","Baby Blue","Light Blue","Deep Blue","Black","White","Red","Wine","Maroon",
-    "Purple","Lavender","Green","Dark Green","Mint Green","Yellow","Orange","Peach","Brown","Beige","Cream",
-    "Grey","Silver","Gold","Khaki","Navy Blue","Turquoise","Multicolor"
+    "Blue","Light Blue","Baby Blue","Sky Blue","Navy Blue","Royal Blue","Turquoise","Teal",
+    "Pink","Light Pink","Baby Pink","Hot Pink","Rose Pink","Dusty Pink","Deep Pink",
+    "Red","Dark Red","Burgundy","Wine","Wine Red","Maroon",
+    "Green","Light Green","Dark Green","Olive Green","Mint Green","Emerald Green",
+    "Purple","Light Purple","Lavender","Lilac","Dark Purple",
+    "Yellow","Light Yellow","Mustard","Orange","Peach",
+    "Black","White","Cream","Beige","Brown","Chocolate Brown","Grey","Silver","Gold","Khaki","Multicolor"
   ];
   const state = { product: null, url: "", duplicate: null };
 
@@ -505,6 +509,22 @@
     setActionButtons(true);
     action.disabled = true;
     try {
+      const shipMode = byId("shippingMode") ? byId("shippingMode").value : "manual";
+      const sizeGuide = (() => {
+        const headersRaw = byId("sizeGuideHeaders") ? byId("sizeGuideHeaders").value.trim() : "";
+        const rowsRaw = byId("sizeGuideRows") ? byId("sizeGuideRows").value.trim() : "";
+        if (!headersRaw || !rowsRaw) return undefined;
+        const headers = headersRaw.split(",").map((h) => h.trim()).filter(Boolean);
+        if (!headers.length) return undefined;
+        const rows = rowsRaw.split("\n").map((line) => line.trim()).filter(Boolean).map((line) => {
+          const cells = line.split(",").map((c) => c.trim());
+          const row = {};
+          headers.forEach((h, i) => { row[h] = cells[i] || ""; });
+          return row;
+        });
+        return rows.length ? { headers, rows } : undefined;
+      })();
+      const shipFee = byId("shippingFeeNaira") ? Number(byId("shippingFeeNaira").value || 0) : 0;
       const response = await ShopiLotsAPI.adminImport({
         url: state.url,
         supplierName: state.product.supplier.name,
@@ -519,6 +539,11 @@
         imageUrls: selectedImages,
         variants: variantSettings,
         availableStock: byId("availableStock").value === "" ? undefined : Number(byId("availableStock").value),
+        shipping: {
+          mode: shipMode,
+          feeKobo: shipMode === "free" ? 0 : shipMode === "manual" ? Math.round(Math.max(0, shipFee) * 100) : 0,
+        },
+        sizeGuide,
         status,
       });
       showMessage("Product saved as " + status + " with " + (response.product.variants || []).length + " variant(s).", true);
@@ -534,6 +559,17 @@
       setActionButtons(false);
       action.disabled = false;
     }
+  }
+
+    const shippingModeEl = byId("shippingMode");
+  const shippingFeeWrap = byId("shippingFeeWrap");
+  function syncShippingFeeVisibility() {
+    if (!shippingModeEl || !shippingFeeWrap) return;
+    shippingFeeWrap.hidden = shippingModeEl.value !== "manual";
+  }
+  if (shippingModeEl) {
+    shippingModeEl.addEventListener("change", syncShippingFeeVisibility);
+    syncShippingFeeVisibility();
   }
 
   byId("btnDraft").addEventListener("click", () => saveProduct("draft"));

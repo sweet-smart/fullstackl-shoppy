@@ -149,6 +149,13 @@ app.use(
   )
 );
 
+app.use(
+  "/assets",
+  express.static(
+    path.join(frontendPath, "assets")
+  )
+);
+
 // ==========================================
 // HEALTH CHECK
 // ==========================================

@@ -88,9 +88,32 @@
           <div class="col-sm-6 col-lg-3">
             <label class="form-label" for="category">Category</label>
             <select class="form-select" id="category">
-              <option>Women</option><option>Men</option><option>Kids</option><option>Shoes</option>
-              <option>Bags</option><option>Tech</option><option>Home</option><option>Beauty</option>
-              <option>Sports</option><option>Other</option>
+              <option value="Women">Women's Fashion</option>
+              <option value="Men">Men's Fashion</option>
+              <option value="Kids">Children's Fashion</option>
+              <option value="Shoes">Shoes & Footwear</option>
+              <option value="Bags">Bags & Luggage</option>
+              <option value="Beauty">Beauty & Personal Care</option>
+              <option value="Health">Beauty & Health</option>
+              <option value="Tech">Electronics & Technology</option>
+              <option value="Phones">Cell Phones & Accessories</option>
+              <option value="Home">Home & Living</option>
+              <option value="Kitchen">Kitchen & Dining</option>
+              <option value="Appliances">Home Appliances</option>
+              <option value="Tools">Tools & Home Improvement</option>
+              <option value="Automotive">Automotive</option>
+              <option value="Pets">Pet Supplies</option>
+              <option value="Toys">Toys & Games</option>
+              <option value="Office">Office & School Supplies</option>
+              <option value="Sports">Sports & Outdoors</option>
+              <option value="Massage">Massage & Relaxation</option>
+              <option value="Packaging">Packaging & Business Supplies</option>
+              <option value="Adult">Adult Products</option>
+              <option value="Travel">Travel Accessories</option>
+              <option value="Accessories">Fashion Accessories</option>
+              <option value="Jewelry">Watches & Jewelry</option>
+              <option value="Other">Other</option>
+
             </select>
           </div>
           <div class="col-sm-6 col-lg-3"><label class="form-label" for="subcategory">Subcategory</label><input class="form-control" id="subcategory" maxlength="100" /></div>
@@ -99,6 +122,20 @@
           <div class="col-md-4">
             <label class="form-label" for="priceNaira">Default selling price (NGN)</label>
             <input type="number" class="form-control" id="priceNaira" min="100" step="1" placeholder="9800" />
+
+            <div class="mb-3">
+              <label class="form-label" for="shippingMode">Customer shipping</label>
+              <select class="form-select" id="shippingMode">
+                <option value="manual">Manual shipping fee</option>
+                <option value="supplier">Automatic supplier shipping</option>
+                <option value="free">Free shipping</option>
+              </select>
+              <div class="form-text">Shown on the product page and used in cart/checkout.</div>
+            </div>
+            <div class="mb-3" id="shippingFeeWrap">
+              <label class="form-label" for="shippingFeeNaira">Manual shipping fee (NGN)</label>
+              <input type="number" class="form-control" id="shippingFeeNaira" min="0" step="1" placeholder="0" value="0" />
+            </div>
           </div>
           <div class="col-md-4">
             <label class="form-label" for="availableStock">Product stock (no variants)</label>
@@ -122,6 +159,16 @@
             <div><h3 class="h6 mb-1">Variants &amp; inventory</h3><p class="small text-muted mb-0" id="variantHelp">Set a selling price for each supplier option.</p></div>
             <span class="small text-muted" id="variantCount"></span>
           </div>
+          
+          <div class="mb-3">
+            <h3 class="h6 mb-2">Size guide (optional)</h3>
+            <p class="small text-muted">Example headers: Size, Bust, Waist, Hips. One measurement row per line as comma-separated values matching the headers.</p>
+            <label class="form-label" for="sizeGuideHeaders">Headers (comma-separated)</label>
+            <input type="text" class="form-control mb-2" id="sizeGuideHeaders" placeholder="Size, Bust, Waist, Hips" />
+            <label class="form-label" for="sizeGuideRows">Rows (one per line, comma-separated)</label>
+            <textarea class="form-control" id="sizeGuideRows" rows="4" placeholder="S, 84, 66, 90&#10;M, 88, 70, 94&#10;L, 92, 74, 98"></textarea>
+          </div>
+
           <div id="variantRows" class="variant-table"></div>
           <div id="noVariantsNote" class="alert alert-info small mb-0" hidden></div>
         </div>

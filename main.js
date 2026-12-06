@@ -410,18 +410,19 @@
         : grid.hasAttribute("data-sale-only")
           ? apiCatalog.filter((product) => product.badge === "sale" || product.oldPrice).length
           : apiCatalog.length;
-      setCatalogStatus(
-        matchingCount
-          ? (grid.hasAttribute("data-wishlist-only")
-              ? "Showing " + matchingCount + " saved product(s)."
-              : "Showing " + matchingCount + " product(s).")
-          : grid.hasAttribute("data-wishlist-only")
+      // Customer-facing: no product-count labels (Section 5)
+      if (!matchingCount) {
+        setCatalogStatus(
+          grid.hasAttribute("data-wishlist-only")
             ? "You have no saved products yet."
             : grid.hasAttribute("data-sale-only")
               ? "No products are currently marked on sale."
               : "No active products are available yet. Import and activate a product in Admin > Import to show its images.",
-        false
-      );
+          false
+        );
+      } else {
+        setCatalogStatus("", false);
+      }
     } catch (error) {
       setCatalogStatus(error.message || "Could not load products.", true);
       console.error("Could not load the product catalogue:", error);
@@ -948,6 +949,8 @@
 
       // Related products (same category)
       loadRelatedProducts(product);
+      loadRecentlyViewed(String(product._id));
+      initDiscoverMoreOnProductPage(String(product._id));
 
       // Recently viewed
       loadRecentlyViewed(String(product._id));
@@ -1027,6 +1030,57 @@
       }
     } catch (_) {
       list.innerHTML = '<p class="small text-muted">Reviews are unavailable right now.</p>';
+    }
+  }
+
+  
+  function initDiscoverMoreOnProductPage(excludeId) {
+    const grid = document.querySelector("#discoverMoreWrap [data-catalog-grid]");
+    if (!grid || !window.ShopiLotsAPI) return;
+    let page = 1;
+    let pages = 1;
+    let loading = false;
+    const seen = new Set([String(excludeId)]);
+
+    async function loadMore() {
+      if (loading || page > pages) return;
+      loading = true;
+      try {
+        const result = await ShopiLotsAPI.getProducts({ page, limit: 12 });
+        pages = Number(result.pages) || 1;
+        const items = (result.items || [])
+          .filter((p) => !seen.has(String(p._id)))
+          .map((p) => {
+            seen.add(String(p._id));
+            return {
+              id: String(p._id),
+              name: p.title,
+              price: Math.round(Number(p.priceKobo) / 100),
+              image: (p.imageUrls || []).find(isProductImage) || "",
+              oldPrice: p.oldPriceKobo ? Math.round(Number(p.oldPriceKobo) / 100) : null,
+              badge: p.badge || "",
+              salePct: p.salePct || null,
+              variants: [],
+            };
+          });
+        if (items.length) {
+          grid.insertAdjacentHTML("beforeend", items.map(productCardHTML).join(""));
+        }
+        page += 1;
+      } catch (e) {
+        console.warn("Discover more failed", e);
+      } finally {
+        loading = false;
+      }
+    }
+
+    loadMore();
+    const sentinel = document.querySelector("#discoverMoreWrap [data-catalog-sentinel]");
+    if (sentinel && typeof IntersectionObserver !== "undefined") {
+      const obs = new IntersectionObserver((entries) => {
+        if (entries.some((e) => e.isIntersecting)) loadMore();
+      }, { rootMargin: "200px" });
+      obs.observe(sentinel);
     }
   }
 

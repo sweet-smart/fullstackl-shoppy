@@ -318,6 +318,7 @@ router.post("/import", async (req, res) => {
       variants: variantSettings,
       availableStock,
       shipping: shippingInput,
+      sizeGuide: sizeGuideInput,
     } = req.body;
     const sourceUrl = String(url || "").trim();
     if (!sourceUrl) return res.status(400).json({ error: "url required" });
@@ -487,6 +488,20 @@ router.post("/import", async (req, res) => {
         importedVariants.some((variant) => variant.inventoryKnown),
       weight: data.weight || {},
       dimensions: data.dimensions || {},
+      sizeGuide: (() => {
+        if (!sizeGuideInput || typeof sizeGuideInput !== "object") return { headers: [], rows: [] };
+        const headers = Array.isArray(sizeGuideInput.headers)
+          ? sizeGuideInput.headers.map((h) => String(h).slice(0, 40)).filter(Boolean).slice(0, 12)
+          : [];
+        const rows = Array.isArray(sizeGuideInput.rows)
+          ? sizeGuideInput.rows.slice(0, 40).map((row) => {
+              const out = {};
+              headers.forEach((h) => { out[h] = String(row?.[h] ?? "").slice(0, 40); });
+              return out;
+            })
+          : [];
+        return { headers, rows };
+      })(),
       shipping: (() => {
         const mode = ["free", "manual", "supplier"].includes(shippingInput?.mode)
           ? shippingInput.mode

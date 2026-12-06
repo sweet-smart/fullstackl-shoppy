@@ -518,7 +518,7 @@ function getApiBase() {
     function hideInitial() {
       forceHidePreloader();
     }
-    global.setTimeout(hideInitial, 2000);
+    global.setTimeout(hideInitial, 1000);
 
     // Show on internal navigation (same-origin page links)
     doc.addEventListener(

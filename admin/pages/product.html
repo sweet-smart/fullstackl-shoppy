@@ -98,16 +98,52 @@
           </div>
         </div>
       </div>
+      <div class="mt-4" id="sizeGuideSection" hidden>
+        <button type="button" class="btn btn-outline btn-sm" id="openSizeGuide">Size guide</button>
+        <div class="table-responsive mt-3">
+          <table class="table table-sm" id="sizeGuideTable"></table>
+        </div>
+      </div>
+
       <div class="mt-5" id="productDescriptionWrap" hidden>
         <h2 class="h5 mb-3">Product description</h2>
-        <div class="text-muted" id="productDescription"></div>
+        <div class="text-muted product-description-body" id="productDescription"></div>
       </div>
+
+      <div class="mt-5" id="productExtraImagesWrap" hidden>
+        <h2 class="h5 mb-3">More pictures</h2>
+        <div class="product-extra-images" id="productExtraImages"></div>
+      </div>
+
       <div class="mt-5" id="relatedProductsWrap" hidden>
-        <h2 class="h5 mb-3">You may also like</h2>
-        <div class="product-grid" id="relatedProducts"></div>
+        <h2 class="h5 mb-3">Similar Products</h2>
+        <div class="related-carousel product-grid" id="relatedProductsGrid"></div>
+      </div>
+
+      <div class="mt-5" id="recentProductsWrap" hidden>
+        <h2 class="h5 mb-3">Recently viewed</h2>
+        <div class="product-grid" id="recentProductsGrid"></div>
+      </div>
+
+      <div class="mt-5" id="discoverMoreWrap">
+        <h2 class="h5 mb-3">Discover more</h2>
+        <div class="product-grid" data-catalog-grid data-exclude-current="1"></div>
+        <div class="catalog-sentinel" data-catalog-sentinel aria-hidden="true"></div>
       </div>
     </div>
   </main>
+
+  <div id="sizeGuideModal" class="size-guide-modal" hidden>
+    <div class="size-guide-modal-card">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <strong>Size guide</strong>
+        <button type="button" id="sizeGuideClose" class="btn btn-sm btn-outline">Close</button>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm" id="sizeGuideModalTable"></table>
+      </div>
+    </div>
+  </div>
 
   <!-- Variant selection bottom sheet -->
   <div id="variantSheetBackdrop" class="variant-sheet-backdrop" hidden></div>
