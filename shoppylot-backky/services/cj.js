@@ -286,7 +286,15 @@ function normalizeProduct(product, fallbackSku) {
 
   return {
     title: productTitle,
-    description: cleanProductDescription(product.description || product.remark || ""),
+    description: cleanProductDescription(
+      product.description ||
+      product.productDesc ||
+      product.descriptionEn ||
+      product.productDescription ||
+      product.remark ||
+      product.detail ||
+      ""
+    ),
     imageUrls: allImageUrls,
     supplier: {
       name: "CJ Dropshipping",

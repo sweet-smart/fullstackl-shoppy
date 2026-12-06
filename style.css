@@ -1082,6 +1082,26 @@ p { margin-bottom: 0.75rem; }
   }
 }
 
+/* Staggered card enter for product grids (safe, non-breaking) */
+.product-grid .product-card {
+  animation: card-enter 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.product-grid .product-card:nth-child(1) { animation-delay: 0.03s; }
+.product-grid .product-card:nth-child(2) { animation-delay: 0.06s; }
+.product-grid .product-card:nth-child(3) { animation-delay: 0.09s; }
+.product-grid .product-card:nth-child(4) { animation-delay: 0.12s; }
+.product-grid .product-card:nth-child(5) { animation-delay: 0.15s; }
+.product-grid .product-card:nth-child(6) { animation-delay: 0.18s; }
+.product-grid .product-card:nth-child(7) { animation-delay: 0.21s; }
+.product-grid .product-card:nth-child(8) { animation-delay: 0.24s; }
+.product-grid .product-card:nth-child(n+9) { animation-delay: 0.27s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .product-grid .product-card {
+    animation: none;
+  }
+}
+
 /* ---------- Flash sale specific ---------- */
 .flash-banner {
   background: var(--p);
@@ -3175,3 +3195,11 @@ html[data-theme="white"] .size-guide-modal-card {
 }
 .category-tile .icon-circle { display: none; }
 .category-tile.has-photo .icon-circle { display: none; }
+
+/* Product description: preserve line breaks from cleaned supplier text */
+.product-description-body {
+  white-space: pre-wrap;
+  line-height: 1.55;
+  word-break: break-word;
+}
+

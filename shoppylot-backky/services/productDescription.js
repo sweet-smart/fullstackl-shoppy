@@ -91,6 +91,10 @@ function cleanProductDescription(value) {
     .replace(/([A-Za-z0-9])\s*\{+\s*\}+\s*([A-Za-z0-9])/g, "$1 $2")
     // Collapse sequences of pure symbol noise that sit alone between spaces
     .replace(/\s+[<>\[\]{}|\\\/]{1,4}\s+/g, " ")
+    // Drop isolated pure-numeric tokens that are common leftovers from HTML
+    // attributes / image dimensions (e.g. " 120 80 1 0 ") while keeping
+    // measurements that include units or sit next to letters (e.g. "1.5 m").
+    .replace(/(^|\n)\s*(?:\d+(?:\.\d+)?\s+){3,}\d+(?:\.\d+)?\s*(?=\n|$)/g, "$1")
     .replace(/[\t\f\v ]+/g, " ")
     .replace(/ *\n */g, "\n")
     .replace(/\n{3,}/g, "\n\n")

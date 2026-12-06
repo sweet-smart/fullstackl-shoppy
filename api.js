@@ -513,14 +513,25 @@ function getApiBase() {
       preloader.setAttribute("aria-busy", "false");
     }
 
-    // Initial page load: keep preloader visible for 3 seconds, then show the page
+    // Initial page load / forward navigation: short intentional preloader (~1s)
     showPreloader("Loading ShopiLots");
     function hideInitial() {
       forceHidePreloader();
     }
     global.setTimeout(hideInitial, 1000);
 
-    // Show on internal navigation (same-origin page links)
+    // Browser back / forward (including bfcache restore): hide immediately so
+    // backward navigation feels as fast as forward (~1s max, no 4–5s hang).
+    global.addEventListener("pageshow", (event) => {
+      if (event.persisted) {
+        forceHidePreloader();
+      } else {
+        // Soft reload path — still keep the short hide window
+        global.setTimeout(forceHidePreloader, 1000);
+      }
+    });
+
+    // Show on internal navigation (same-origin page links) — forward clicks
     doc.addEventListener(
       "click",
       (event) => {
@@ -542,7 +553,7 @@ function getApiBase() {
         if (url.pathname === global.location.pathname && url.hash) return;
         showPreloader("Loading ShopiLots");
         // Safety: never leave the overlay stuck if navigation is cancelled
-        global.setTimeout(forceHidePreloader, 8000);
+        global.setTimeout(forceHidePreloader, 2000);
       },
       true
     );

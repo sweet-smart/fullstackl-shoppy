@@ -214,7 +214,17 @@ function normalizeProductResponse(response, productId, sourceUrl) {
 
   return {
     title,
-    description: cleanProductDescription(firstValue(base.detail, base.description, "")),
+    description: cleanProductDescription(
+      firstValue(
+        base.detail,
+        base.description,
+        base.product_description,
+        base.detail_desc,
+        base.mobile_detail,
+        base.desc,
+        ""
+      )
+    ),
     imageUrls: allImageUrls,
     brand: String(firstValue(base.brand_name, base.brand, "")),
     category: String(firstValue(base.category_name, "")),

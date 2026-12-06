@@ -321,10 +321,10 @@
       status.textContent = statusMessage;
       status.className = isError ? "small text-danger" : "small text-muted";
     });
+    // Customer-facing: do not show product-count labels (homepage, shop, recommendations)
     document.querySelectorAll("#resultCount").forEach((count) => {
-      count.textContent = apiCatalog.length
-        ? "Showing " + apiCatalog.length + " products"
-        : "No products";
+      count.textContent = "";
+      count.hidden = true;
     });
   }
 
