@@ -17,6 +17,9 @@
       <nav class="admin-nav">
         <a href="dashboard.html"><i class="bi bi-grid"></i> Dashboard</a>
         <a href="products.html" class="active"><i class="bi bi-box"></i> Products</a>
+        <a href="bulk-classify.html"><i class="bi bi-tags"></i> Bulk Classification</a>
+        <a href="campaigns.html"><i class="bi bi-megaphone-fill"></i> Campaign Manager</a>
+        <a href="homepage-banner.html"><i class="bi bi-image"></i> Homepage Banner</a>
         <a href="import.html"><i class="bi bi-cloud-download"></i> Import</a>
         <a href="orders.html"><i class="bi bi-bag-check"></i> Orders</a>
         <a href="customers.html"><i class="bi bi-people"></i> Customers</a>
@@ -59,25 +62,11 @@
                 <option>Women</option><option>Men</option><option>Kids</option>
                 <option>Shoes</option><option>Bags</option><option>Tech</option>
                 <option>Home</option><option>Beauty</option><option>Sports</option>
-                <option>Plus Size</option><option>Twin Girls</option><option>Twin Boys</option>
-                <option>Underwear</option><option>Bottoms</option><option>Denim</option>
-                <option>Makeup</option><option>Automotive</option><option>Adult Toys</option>
-                <option>Home Appliances</option><option>Other</option>
               </select>
             </div>
             <div class="col-md-4">
               <label class="form-label">Stock</label>
               <input type="number" class="form-control" id="productStock" min="0" required />
-            </div>
-            <div class="col-md-4">
-              <label class="form-label">Subcategory</label>
-              <input class="form-control" id="productSubcategory" maxlength="100" placeholder="e.g. Dresses, Smart Glasses" list="subcategorySuggestions" />
-              <datalist id="subcategorySuggestions"></datalist>
-            </div>
-            <div class="col-md-4">
-              <label class="form-label">Units Sold</label>
-              <input type="number" class="form-control" id="productUnitsSold" min="0" step="1" placeholder="e.g. 400" />
-              <small class="text-muted">Displayed as “400+ sold” on the product page</small>
             </div>
             <div class="col-md-6">
               <label class="form-label" id="supplierSkuLabel">CJ variant SKU *</label>
@@ -111,46 +100,6 @@
               <label class="form-label">Description</label>
               <textarea class="form-control" id="productDesc" rows="2"></textarea>
             </div>
-            <div class="col-12">
-              <div class="admin-shipping-box">
-                <h3>Shipping configuration</h3>
-                <div class="row g-3">
-                  <div class="col-md-4">
-                    <label class="form-label" for="shipMode">Shipping mode</label>
-                    <select class="form-select" id="shipMode">
-                      <option value="manual">Paid (manual fee)</option>
-                      <option value="free">Free shipping</option>
-                      <option value="conditional">Conditional free shipping</option>
-                      <option value="supplier">Supplier-calculated</option>
-                    </select>
-                  </div>
-                  <div class="col-md-4">
-                    <label class="form-label" for="shipFeeNaira">Manual shipping fee (NGN)</label>
-                    <input type="number" class="form-control" id="shipFeeNaira" min="0" step="1" placeholder="0" />
-                  </div>
-                  <div class="col-md-4">
-                    <label class="form-label" for="shipFreeMinNaira">Free-shipping min order (NGN)</label>
-                    <input type="number" class="form-control" id="shipFreeMinNaira" min="0" step="1" placeholder="e.g. 69000" />
-                  </div>
-                  <div class="col-md-4">
-                    <label class="form-label" for="shipMethod">Shipping method label</label>
-                    <input type="text" class="form-control" id="shipMethod" maxlength="120" placeholder="e.g. Express / DHL" />
-                  </div>
-                  <div class="col-md-4">
-                    <label class="form-label" for="shipEta">Estimated delivery text</label>
-                    <input type="text" class="form-control" id="shipEta" maxlength="120" placeholder="e.g. 7–14 business days" />
-                  </div>
-                  <div class="col-md-2">
-                    <label class="form-label" for="shipTransitMin">Transit days min</label>
-                    <input type="number" class="form-control" id="shipTransitMin" min="0" step="1" />
-                  </div>
-                  <div class="col-md-2">
-                    <label class="form-label" for="shipTransitMax">Transit days max</label>
-                    <input type="number" class="form-control" id="shipTransitMax" min="0" step="1" />
-                  </div>
-                </div>
-              </div>
-            </div>
             <div class="col-12 d-flex gap-2">
               <button type="submit" class="btn btn-primary" id="btnSave">Save product</button>
               <button type="button" class="btn btn-outline" id="btnCancelForm">Cancel</button>
@@ -162,7 +111,7 @@
         <div class="table-responsive">
           <table class="table mb-0 align-middle">
             <thead>
-              <tr><th></th><th>Product</th><th>Supplier</th><th>Category</th><th>Stock</th><th>Price</th><th>Status</th><th></th></tr>
+              <tr><th></th><th>Image</th><th>Product</th><th>Supplier</th><th>Category</th><th>Stock</th><th>Price</th><th>Status</th><th></th></tr>
             </thead>
             <tbody id="productsTableBody"></tbody>
           </table>
@@ -275,23 +224,6 @@
           oldPriceKobo: document.getElementById("productOldPrice").value ? nairaToKobo(document.getElementById("productOldPrice").value) : null,
           category: document.getElementById("productCategory").value,
           stock: Number(document.getElementById("productStock").value) || 0,
-          unitsSold: Number(document.getElementById("productUnitsSold").value) || 0,
-          subcategory: (document.getElementById("productSubcategory").value || "").trim(),
-          shipping: {
-            mode: document.getElementById("shipMode").value || "manual",
-            feeKobo: nairaToKobo(document.getElementById("shipFeeNaira").value || 0),
-            freeShippingMinOrderKobo: document.getElementById("shipFreeMinNaira").value
-              ? nairaToKobo(document.getElementById("shipFreeMinNaira").value)
-              : null,
-            method: (document.getElementById("shipMethod").value || "").trim(),
-            estimatedDelivery: (document.getElementById("shipEta").value || "").trim(),
-            transitDaysMin: document.getElementById("shipTransitMin").value !== ""
-              ? Number(document.getElementById("shipTransitMin").value)
-              : null,
-            transitDaysMax: document.getElementById("shipTransitMax").value !== ""
-              ? Number(document.getElementById("shipTransitMax").value)
-              : null
-          },
           imageUrls: editingId
             ? [imageUrl].concat(editingImageUrls.filter(function (url) {
               return url && url !== imageUrl;
@@ -349,17 +281,6 @@
             editingSupplierSourceUrl = (p.supplier && p.supplier.sourceUrl) || "";
             document.getElementById("productCategory").value = p.category || "Women";
             document.getElementById("productStock").value = p.stock != null ? p.stock : 0;
-            document.getElementById("productUnitsSold").value = p.unitsSold != null ? p.unitsSold : 0;
-            document.getElementById("productSubcategory").value = p.subcategory || "";
-            var ship = p.shipping || {};
-            document.getElementById("shipMode").value = ship.mode || "manual";
-            document.getElementById("shipFeeNaira").value = ship.feeKobo ? koboToNaira(ship.feeKobo) : "";
-            document.getElementById("shipFreeMinNaira").value = ship.freeShippingMinOrderKobo
-              ? koboToNaira(ship.freeShippingMinOrderKobo) : "";
-            document.getElementById("shipMethod").value = ship.method || "";
-            document.getElementById("shipEta").value = ship.estimatedDelivery || "";
-            document.getElementById("shipTransitMin").value = ship.transitDaysMin != null ? ship.transitDaysMin : "";
-            document.getElementById("shipTransitMax").value = ship.transitDaysMax != null ? ship.transitDaysMax : "";
             editingImageUrls = Array.isArray(p.imageUrls)
               ? p.imageUrls.filter(function (url) { return typeof url === "string" && url; })
               : [];

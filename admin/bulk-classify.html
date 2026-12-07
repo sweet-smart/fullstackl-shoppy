@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bulk Product Classification – ShopiLots</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="admin-layout">
+    <aside class="admin-sidebar">
+      <a href="dashboard.html" class="logo">ShopiLots</a>
+      <nav class="admin-nav">
+        <a href="dashboard.html"><i class="bi bi-grid"></i> Dashboard</a>
+        <a href="products.html"><i class="bi bi-box"></i> Products</a>
+        <a href="bulk-classify.html" class="active"><i class="bi bi-tags"></i> Bulk Classification</a>
+        <a href="campaigns.html"><i class="bi bi-megaphone-fill"></i> Campaign Manager</a>
+        <a href="logout.html"><i class="bi bi-box-arrow-right"></i> Logout</a>
+      </nav>
+    </aside>
+    <main class="admin-main">
+      <h1 class="h3 mb-2">Bulk Product Classification</h1>
+      <p class="text-muted small">Assign colour, pattern, material, aesthetic and season attributes to multiple products without changing titles, prices, variants or supplier data.</p>
+      <div class="row g-3">
+        <div class="col-lg-7">
+          <div class="card p-3">
+            <div class="d-flex gap-2 mb-2">
+              <input class="form-control" id="q" placeholder="Search products by name…" />
+              <button type="button" class="btn btn-outline" id="btnSearch">Search</button>
+            </div>
+            <div class="table-responsive" style="max-height:420px;overflow:auto">
+              <table class="table table-sm align-middle">
+                <thead><tr><th></th><th></th><th>Product</th><th>Category</th></tr></thead>
+                <tbody id="tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-5">
+          <div class="card p-3">
+            <h2 class="h6">Assign attributes</h2>
+            <label class="form-label">Colours (comma-separated)</label>
+            <input class="form-control mb-2" id="colours" placeholder="Pink, Brown" />
+            <label class="form-label">Sizes</label>
+            <input class="form-control mb-2" id="sizes" placeholder="S, M, L" />
+            <label class="form-label">Patterns</label>
+            <input class="form-control mb-2" id="patterns" placeholder="Floral, Plain" />
+            <label class="form-label">Materials</label>
+            <input class="form-control mb-2" id="materials" placeholder="Cotton, Denim" />
+            <label class="form-label">Aesthetics</label>
+            <input class="form-control mb-2" id="aesthetics" placeholder="Feminine, Luxury" />
+            <label class="form-label">Seasons</label>
+            <input class="form-control mb-2" id="seasons" placeholder="Summer, Festive" />
+            <div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="replaceMode" /><label class="form-check-label" for="replaceMode">Replace existing values (default merges)</label></div>
+            <button type="button" class="btn btn-primary" id="btnApply">Apply to selected</button>
+            <p class="small mt-2" id="status"></p>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+  <script src="/api.js"></script>
+  <script src="/admin-gate.js"></script>
+  <script>
+    function split(v) { return String(v || "").split(",").map((s) => s.trim()).filter(Boolean); }
+    async function search() {
+      const q = document.getElementById("q").value.trim();
+      const data = await ShopiLotsAPI.request("/api/campaigns/products/search?limit=80" + (q ? "&q=" + encodeURIComponent(q) : ""));
+      const tbody = document.getElementById("tbody");
+      tbody.innerHTML = "";
+      (data.items || []).forEach((p) => {
+        const img = (p.imageUrls && p.imageUrls[0]) || "";
+        const tr = document.createElement("tr");
+        tr.innerHTML =
+          '<td><input type="checkbox" data-id="' + p._id + '" /></td>' +
+          '<td>' + (img ? '<img src="' + img.replace(/"/g,"&quot;") + '" width="40" height="40" style="object-fit:cover;border-radius:6px" />' : "") + '</td>' +
+          '<td class="small">' + (p.title || "") + '</td>' +
+          '<td class="small text-muted">' + (p.category || "") + '</td>';
+        tbody.appendChild(tr);
+      });
+    }
+    document.getElementById("btnSearch").onclick = () => search().catch((e) => alert(e.message));
+    document.getElementById("btnApply").onclick = async () => {
+      const ids = Array.from(document.querySelectorAll("#tbody input[data-id]:checked")).map((el) => el.getAttribute("data-id"));
+      if (!ids.length) return alert("Select products first");
+      const body = {
+        productIds: ids,
+        mode: document.getElementById("replaceMode").checked ? "replace" : "merge",
+        classification: {
+          colours: split(document.getElementById("colours").value),
+          sizes: split(document.getElementById("sizes").value),
+          patterns: split(document.getElementById("patterns").value),
+          materials: split(document.getElementById("materials").value),
+          aesthetics: split(document.getElementById("aesthetics").value),
+          seasons: split(document.getElementById("seasons").value),
+        },
+      };
+      try {
+        const res = await ShopiLotsAPI.request("/api/campaigns/classify/bulk", { method: "POST", body });
+        document.getElementById("status").textContent = "Updated " + (res.modified || 0) + " of " + (res.matched || 0) + " products.";
+        document.getElementById("status").className = "small text-success mt-2";
+      } catch (e) {
+        document.getElementById("status").textContent = e.message;
+        document.getElementById("status").className = "small text-danger mt-2";
+      }
+    };
+    search().catch(() => {});
+  </script>
+</body>
+</html>

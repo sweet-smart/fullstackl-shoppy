@@ -90,10 +90,10 @@ const productSchema = new mongoose.Schema(
       unit: { type: String, default: "" },
     },
     shipping: {
-      // free | manual | supplier | conditional
+      // free | manual | supplier
       mode: {
         type: String,
-        enum: ["free", "manual", "supplier", "conditional"],
+        enum: ["free", "manual", "supplier"],
         default: "manual",
       },
       warehouse: { type: String, default: "" },
@@ -102,16 +102,18 @@ const productSchema = new mongoose.Schema(
       estimatedDelivery: { type: String, default: "" },
       // Stored in kobo (same unit as priceKobo). 0 when mode is free.
       feeKobo: { type: Number, min: 0, default: 0 },
-      // Free shipping when order value (kobo) meets this threshold (conditional mode)
-      freeShippingMinOrderKobo: { type: Number, min: 0, default: null },
-      processingDaysMin: { type: Number, min: 0, default: null },
-      processingDaysMax: { type: Number, min: 0, default: null },
-      transitDaysMin: { type: Number, min: 0, default: null },
-      transitDaysMax: { type: Number, min: 0, default: null },
     },
-    unitsSold: { type: Number, min: 0, default: 0 },
     importStatus: { type: String, default: "imported" },
     importedAt: { type: Date, default: Date.now },
+    classification: {
+      colours: { type: [String], default: [] },
+      sizes: { type: [String], default: [] },
+      patterns: { type: [String], default: [] },
+      materials: { type: [String], default: [] },
+      aesthetics: { type: [String], default: [] },
+      seasons: { type: [String], default: [] },
+      custom: { type: [String], default: [] },
+    },
     badge: { type: String, enum: ["", "sale", "new"], default: "" },
     salePct: { type: Number, default: null },
     // Optional size chart: { headers: string[], rows: object[] }

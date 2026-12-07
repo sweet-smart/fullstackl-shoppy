@@ -24,6 +24,7 @@ const adminRoutes = require("./routes/admin");
 const uploadRoutes = require("./routes/upload");
 const paymentRoutes = require("./routes/payments");
 const aliexpressRoutes = require("./routes/aliexpress");
+const campaignRoutes = require("./routes/campaigns");
 
 const { router: paystackWebhook } = require("./webhooks/paystack");
 
@@ -199,6 +200,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/upload", uploadRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/aliexpress", aliexpressRoutes);
+app.use("/api/campaigns", campaignRoutes);
 
 // ==========================================
 // ADMIN LOGIN PAGE
@@ -398,6 +400,17 @@ app.get("/", (req, res) => {
 // ==========================================
 // 404 HANDLER
 // ==========================================
+
+
+// Campaign collection pages → admin/pages/collection.html
+app.get(["/collections/:slug", "/collections/:slug.html"], (req, res, next) => {
+  try {
+    const pagesPath = path.join(adminPath, "pages");
+    const file = path.join(pagesPath, "collection.html");
+    if (fs.existsSync(file)) return res.sendFile(file);
+  } catch (_) {}
+  next();
+});
 
 app.use((req, res) => {
   if (req.path.startsWith("/api")) {
