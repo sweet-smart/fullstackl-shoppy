@@ -90,10 +90,10 @@ const productSchema = new mongoose.Schema(
       unit: { type: String, default: "" },
     },
     shipping: {
-      // free | manual | supplier
+      // free | manual | supplier | conditional
       mode: {
         type: String,
-        enum: ["free", "manual", "supplier"],
+        enum: ["free", "manual", "supplier", "conditional"],
         default: "manual",
       },
       warehouse: { type: String, default: "" },
@@ -102,7 +102,14 @@ const productSchema = new mongoose.Schema(
       estimatedDelivery: { type: String, default: "" },
       // Stored in kobo (same unit as priceKobo). 0 when mode is free.
       feeKobo: { type: Number, min: 0, default: 0 },
+      // Free shipping when order value (kobo) meets this threshold (conditional mode)
+      freeShippingMinOrderKobo: { type: Number, min: 0, default: null },
+      processingDaysMin: { type: Number, min: 0, default: null },
+      processingDaysMax: { type: Number, min: 0, default: null },
+      transitDaysMin: { type: Number, min: 0, default: null },
+      transitDaysMax: { type: Number, min: 0, default: null },
     },
+    unitsSold: { type: Number, min: 0, default: 0 },
     importStatus: { type: String, default: "imported" },
     importedAt: { type: Date, default: Date.now },
     badge: { type: String, enum: ["", "sale", "new"], default: "" },

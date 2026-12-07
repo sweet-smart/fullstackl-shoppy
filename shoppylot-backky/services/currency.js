@@ -88,5 +88,6 @@ module.exports = {
   getCountryFromRequest,
   getCurrencyForCountry,
   getRateFromNgn,
+  getUsdRates,
   SUPPORTED,
 };

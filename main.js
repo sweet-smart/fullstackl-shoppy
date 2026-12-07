@@ -130,6 +130,23 @@
     if (addBtn) {
       e.preventDefault();
       e.stopPropagation();
+      // Product page: require size/color when the page marks them required
+      if (addBtn.id === "productAddButton") {
+        if (addBtn.dataset.requiresSize === "1" && !addBtn.dataset.size) {
+          showToast("Please select a size");
+          document.getElementById("productOpenSheet")?.click();
+          return;
+        }
+        if (addBtn.dataset.requiresColor === "1" && !addBtn.dataset.color) {
+          showToast("Please select a color");
+          document.getElementById("productOpenSheet")?.click();
+          return;
+        }
+        if (addBtn.disabled) {
+          showToast("Select available options before adding to cart");
+          return;
+        }
+      }
       // Multi-variant without a resolved variant: open product page so customer can pick options
       if (addBtn.dataset.needsOptions === "1" && !addBtn.dataset.shopilotsVariantId) {
         const id = addBtn.dataset.id;
@@ -309,6 +326,9 @@
       limit: parseInt(grid.getAttribute("data-limit") || "12", 10),
       status: "active",
       ...(category && category.toLowerCase() !== "all" ? { cat: category } : {}),
+      ...((grid.getAttribute("data-subcategory") || "").trim()
+        ? { subcat: grid.getAttribute("data-subcategory").trim() }
+        : {}),
       ...(query ? { q: query } : {}),
     };
   }
@@ -493,66 +513,182 @@
       document.getElementById("productTitle").textContent = product.title;
       const priceEl = document.getElementById("productPrice");
       const nairaPrice = Number(product.priceKobo) / 100;
-      priceEl.dataset.naira = String(nairaPrice);
-      priceEl.textContent = ShopiLotsAPI.formatNaira(nairaPrice);
+      if (priceEl) {
+        priceEl.dataset.naira = String(nairaPrice);
+        priceEl.textContent = ShopiLotsAPI.formatNaira(nairaPrice);
+      }
 
       const oldPrice = document.getElementById("productOldPrice");
-      const saleBadge = document.getElementById("productSaleBadge");
+      const discountPctEl = document.getElementById("productDiscountPct");
       if (product.oldPriceKobo && Number(product.oldPriceKobo) > Number(product.priceKobo)) {
-        oldPrice.textContent = ShopiLotsAPI.formatNaira(Number(product.oldPriceKobo) / 100);
-        oldPrice.hidden = false;
         const pct = Math.round(
           ((Number(product.oldPriceKobo) - Number(product.priceKobo)) / Number(product.oldPriceKobo)) * 100
         );
-        if (saleBadge && pct > 0) {
-          saleBadge.textContent = "-" + pct + "%";
-          saleBadge.hidden = false;
+        if (oldPrice) {
+          oldPrice.textContent = ShopiLotsAPI.formatNaira(Number(product.oldPriceKobo) / 100);
+          oldPrice.hidden = false;
         }
-      } else if (oldPrice) {
-        oldPrice.textContent = "";
-        oldPrice.hidden = true;
+        if (discountPctEl && pct > 0) {
+          discountPctEl.textContent = "-" + pct + "%";
+          discountPctEl.hidden = false;
+        }
+      } else {
+        if (oldPrice) { oldPrice.textContent = ""; oldPrice.hidden = true; }
+        if (discountPctEl) discountPctEl.hidden = true;
       }
 
-      // Shipping info
-      const shipEl = document.getElementById("productShippingInfo");
-      if (shipEl) {
-        const ship = product.shipping || {};
-        if (ship.mode === "free" || Number(ship.feeKobo) === 0) {
-          shipEl.innerHTML = '<span class="badge text-bg-success">FREE SHIPPING</span>';
-        } else if (ship.mode === "supplier") {
-          shipEl.textContent = "Shipping calculated at checkout (depends on delivery location).";
-        } else if (Number(ship.feeKobo) > 0) {
-          shipEl.textContent = "Shipping: " + ShopiLotsAPI.formatNaira(Number(ship.feeKobo) / 100);
+      // Units sold banner
+      const unitsEl = document.getElementById("productUnitsSold");
+      const units = Number(product.unitsSold) || 0;
+      if (unitsEl) {
+        if (units > 0) {
+          const label = units >= 1000 ? (Math.floor(units / 100) * 100) + "+ SOLD"
+            : units >= 100 ? (Math.floor(units / 10) * 10) + "+ SOLD"
+            : units + "+ SOLD";
+          unitsEl.textContent = label;
+          unitsEl.hidden = false;
         } else {
-          shipEl.textContent = "Shipping calculated at checkout.";
+          unitsEl.textContent = "";
+          unitsEl.hidden = true;
         }
       }
 
-      // Gallery
+      // Shipping info tag
+      const shipEl = document.getElementById("productShipping");
+      const shipEta = document.getElementById("productShippingEta");
+      let lastShippingQuote = null;
+      const renderShippingTag = (quote) => {
+        const ship = product.shipping || {};
+        const q = quote || lastShippingQuote;
+        let main = "Shipping calculated at checkout";
+        if (q && q.available && q.mode === "supplier" && q.feeKobo != null) {
+          main = "SHIPPING: " + ShopiLotsAPI.formatNaira(Number(q.feeKobo) / 100);
+          if (q.method) main += " · " + q.method;
+        } else if (ship.mode === "free" || (q && q.mode === "free")) {
+          main = "FREE SHIPPING";
+        } else if (ship.mode === "conditional" && ship.freeShippingMinOrderKobo) {
+          main = "FREE SHIPPING (Orders ≥ " + ShopiLotsAPI.formatNaira(Number(ship.freeShippingMinOrderKobo) / 100) + ")";
+        } else if (ship.mode === "supplier") {
+          main = q && q.note ? q.label || "Shipping calculated for your destination" : "Shipping calculated for your destination";
+        } else if (Number(ship.feeKobo) > 0) {
+          main = "SHIPPING: " + ShopiLotsAPI.formatNaira(Number(ship.feeKobo) / 100);
+        }
+        if (shipEl) shipEl.textContent = main;
+        if (shipEta) {
+          const eta = (q && q.estimatedDelivery) || ship.estimatedDelivery;
+          if (eta) {
+            shipEta.textContent = "EST. DELIVERY — " + eta;
+          } else if (ship.transitDaysMin != null && ship.transitDaysMax != null) {
+            shipEta.textContent = "EST. DELIVERY — " + ship.transitDaysMin + "–" + ship.transitDaysMax + " business days";
+          } else {
+            shipEta.textContent = "";
+          }
+        }
+      };
+
+      const fetchShippingQuote = async () => {
+        const d = loadDest();
+        if (!d || !d.countryCode) {
+          renderShippingTag(null);
+          return;
+        }
+        if (shipEl) shipEl.textContent = "Calculating shipping…";
+        try {
+          const qtyEl = document.querySelector("#productContent [data-qty-value]");
+          const qty = qtyEl ? (parseInt(qtyEl.textContent, 10) || 1) : 1;
+          const addButton = document.getElementById("productAddButton");
+          const params = new URLSearchParams({
+            country: d.countryCode || "",
+            qty: String(qty),
+            shopilotsVariantId: addButton?.dataset.shopilotsVariantId || "",
+            variantId: addButton?.dataset.supplierVariantId || "",
+          });
+          const base = (window.ShopiLotsAPI && ShopiLotsAPI.API_BASE) || "/api";
+          const res = await fetch(base + "/products/" + encodeURIComponent(product._id) + "/shipping-quote?" + params.toString(), {
+            credentials: "include",
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || "Quote unavailable");
+          lastShippingQuote = data.quote || null;
+          renderShippingTag(lastShippingQuote);
+        } catch (err) {
+          lastShippingQuote = null;
+          renderShippingTag(null);
+          if (shipEl && (product.shipping || {}).mode === "supplier") {
+            shipEl.textContent = "Shipping quote unavailable — see checkout";
+          }
+        }
+      };
+
+      // Shipping destination selector (session)
+      const DEST_KEY = "shopilots_ship_dest";
+      const loadDest = () => {
+        try { return JSON.parse(localStorage.getItem(DEST_KEY) || "null"); } catch (_) { return null; }
+      };
+      const saveDest = (d) => { try { localStorage.setItem(DEST_KEY, JSON.stringify(d)); } catch (_) {} };
+      const shipToLabel = document.getElementById("shipToLabel");
+      const refreshShipTo = () => {
+        const d = loadDest();
+        if (shipToLabel) {
+          shipToLabel.textContent = d
+            ? [d.country, d.region, d.city].filter(Boolean).join(", ")
+            : "Select destination";
+        }
+      };
+      refreshShipTo();
+      renderShippingTag(null);
+      fetchShippingQuote();
+      document.getElementById("productShipToBtn")?.addEventListener("click", () => {
+        openDestinationPanel((d) => { saveDest(d); refreshShipTo(); fetchShippingQuote(); });
+      });
+      document.getElementById("productShippingTag")?.addEventListener("click", () => {
+        openDeliveryInfoPanel(product, loadDest(), lastShippingQuote);
+      });
+      document.querySelectorAll("#productContent [data-qty]").forEach((btn) => {
+        btn.addEventListener("click", () => setTimeout(fetchShippingQuote, 0));
+      });
+
+      // Large swipeable gallery
       let activeImageIndex = 0;
       const mainImage = document.getElementById("productMainImage");
-      const mainImageElement = document.createElement("img");
-      mainImageElement.className = "product-img";
-      mainImageElement.alt = product.title;
-      mainImageElement.src = images[0];
-      mainImage.replaceChildren(mainImageElement);
+      const galleryCounter = document.getElementById("galleryCounter");
+      const slideImgs = [];
+      if (mainImage) {
+        mainImage.replaceChildren();
+        images.forEach((url, index) => {
+          const img = document.createElement("img");
+          img.src = url;
+          img.alt = product.title + " image " + (index + 1);
+          img.loading = index === 0 ? "eager" : "lazy";
+          img.className = "pdp-slide";
+          img.draggable = false;
+          mainImage.appendChild(img);
+          slideImgs.push(img);
+        });
+      }
 
       const setMainImage = (url, index) => {
         activeImageIndex = index;
-        mainImageElement.src = url;
+        if (mainImage) {
+          const target = slideImgs[index] || mainImage.children[index];
+          if (target) target.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
+        }
         const thumbs = document.getElementById("productThumbs");
         if (thumbs) {
-          thumbs.querySelectorAll(".thumb").forEach((t, i) => {
-            t.classList.toggle("active", i === index);
-          });
+          thumbs.querySelectorAll(".thumb").forEach((el, i) => el.classList.toggle("active", i === index));
         }
         const dots = document.getElementById("productDots");
         if (dots) {
-          dots.querySelectorAll("button").forEach((d, i) => {
-            d.classList.toggle("active", i === index);
-          });
+          dots.querySelectorAll("button").forEach((el, i) => el.classList.toggle("active", i === index));
+        }
+        if (galleryCounter) {
+          galleryCounter.hidden = images.length <= 1;
+          galleryCounter.textContent = (index + 1) + " / " + images.length;
         }
       };
+
+      // Keep a reference element for code that still reads .src
+      const mainImageElement = slideImgs[0] || document.createElement("img");
 
       const thumbs = document.getElementById("productThumbs");
       if (thumbs) {
@@ -581,40 +717,45 @@
         });
       }
 
-      // Lightbox
-      const lightbox = document.getElementById("pdpLightbox");
-      const lightboxImg = document.getElementById("pdpLightboxImg");
-      const openLightbox = () => {
-        if (!lightbox || !lightboxImg) return;
-        lightboxImg.src = mainImageElement.src;
-        lightbox.hidden = false;
-      };
-      mainImage.addEventListener("click", openLightbox);
-      mainImage.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openLightbox(); }
-      });
-      document.getElementById("pdpLightboxClose")?.addEventListener("click", () => {
-        if (lightbox) lightbox.hidden = true;
-      });
-      lightbox?.addEventListener("click", (e) => {
-        if (e.target === lightbox) lightbox.hidden = true;
-      });
-
-      // Swipe on main image (mobile)
-      let touchStartX = 0;
-      mainImage.addEventListener("touchstart", (e) => {
-        touchStartX = e.changedTouches[0].clientX;
-      }, { passive: true });
-      mainImage.addEventListener("touchend", (e) => {
-        const dx = e.changedTouches[0].clientX - touchStartX;
-        if (Math.abs(dx) < 40) return;
-        const next = dx < 0
-          ? Math.min(images.length - 1, activeImageIndex + 1)
-          : Math.max(0, activeImageIndex - 1);
+      document.getElementById("galleryPrev")?.addEventListener("click", () => {
+        const next = Math.max(0, activeImageIndex - 1);
         setMainImage(images[next], next);
-      }, { passive: true });
+      });
+      document.getElementById("galleryNext")?.addEventListener("click", () => {
+        const next = Math.min(images.length - 1, activeImageIndex + 1);
+        setMainImage(images[next], next);
+      });
 
-      const addButton = document.getElementById("productAddButton");
+      // Sync active index on scroll
+      if (mainImage) {
+        let scrollTimer = null;
+        mainImage.addEventListener("scroll", () => {
+          clearTimeout(scrollTimer);
+          scrollTimer = setTimeout(() => {
+            const w = mainImage.clientWidth || 1;
+            const idx = Math.round(mainImage.scrollLeft / w);
+            if (idx !== activeImageIndex && idx >= 0 && idx < images.length) {
+              setMainImage(images[idx], idx);
+            }
+          }, 60);
+        }, { passive: true });
+      }
+
+      // Gallery wishlist heart
+      const galleryWish = document.getElementById("productGalleryWishlist");
+      if (galleryWish) {
+        galleryWish.dataset.id = product._id;
+        galleryWish.setAttribute("data-wishlist", "");
+        const inList = getWishlist().includes(String(product._id));
+        galleryWish.classList.toggle("active", inList);
+        galleryWish.setAttribute("aria-pressed", inList ? "true" : "false");
+        galleryWish.querySelector("i")?.classList.toggle("bi-heart-fill", inList);
+        galleryWish.querySelector("i")?.classList.toggle("bi-heart", !inList);
+      }
+
+      setMainImage(images[0], 0);
+
+            const addButton = document.getElementById("productAddButton");
       addButton.dataset.id = product._id;
       addButton.dataset.name = product.title;
       addButton.dataset.price = String(Math.round(Number(product.priceKobo) / 100));
@@ -721,12 +862,25 @@
       const applyVariant = (variant) => {
         if (!variant) return;
         const priceKobo = Number(variant.priceKobo ?? product.priceKobo);
+        const a = attrMap(variant);
+        const colorVal = String(variant.color || a.Colour || a.Color || a.colour || a.color || selectedColor || "").trim();
+        const sizeVal = String(variant.size || a.Size || a.size || selectedSize || "").trim();
         addButton.dataset.price = String(Math.round(priceKobo / 100));
         addButton.dataset.supplierSku = variant.variantSku || "";
         addButton.dataset.supplierVariantId = variant.supplierVariantId || variant.vid || "";
         addButton.dataset.shopilotsVariantId = variant.shopilotsVariantId || "";
         addButton.dataset.variantName = variant.variantName || variant.variantKey || "";
         addButton.dataset.image = isProductImage(variant.imageUrl) ? variant.imageUrl : images[0];
+        addButton.dataset.color = colorVal;
+        addButton.dataset.size = sizeVal;
+        addButton.dataset.requiresColor = colors.length ? "1" : "0";
+        addButton.dataset.requiresSize = (sizesForColor(selectedColor || colorVal).length || (sizeVal ? 1 : 0)) ? "1" : "0";
+        // If sizes exist for this product family, require size
+        const anySizes = sellable.some((v) => {
+          const aa = attrMap(v);
+          return String(v.size || aa.Size || aa.size || "").trim();
+        });
+        addButton.dataset.requiresSize = anySizes ? "1" : "0";
         document.getElementById("productPrice").textContent =
           ShopiLotsAPI.formatNaira(priceKobo / 100);
         if (isProductImage(variant.imageUrl)) {
@@ -739,7 +893,20 @@
             ? stock + " in stock"
             : "Out of stock";
         }
-        addButton.disabled = stock <= 0;
+        addButton.disabled = stock <= 0 || (anySizes && !sizeVal);
+        // Sheet header
+        const thumb = document.getElementById("sheetProductThumb");
+        if (thumb) {
+          thumb.src = addButton.dataset.image || images[0] || "";
+          thumb.hidden = !thumb.src;
+        }
+        const titleEl = document.getElementById("sheetProductTitle");
+        if (titleEl) titleEl.textContent = product.title || "";
+        const labelEl = document.getElementById("sheetVariantLabel");
+        if (labelEl) {
+          labelEl.textContent = [colorVal, sizeVal].filter(Boolean).join(" / ");
+        }
+        if (typeof updateSheetSummary === "function") updateSheetSummary();
       };
 
       const colorControl = document.getElementById("productColorControl");
@@ -848,8 +1015,12 @@
           const ship = product.shipping || {};
           let shipLine = "Shipping calculated at checkout";
           if (ship.mode === "free") shipLine = "FREE SHIPPING";
-          else if (ship.mode === "manual" && Number(ship.feeKobo) > 0) {
+          else if (ship.mode === "conditional" && ship.freeShippingMinOrderKobo) {
+            shipLine = "FREE SHIPPING (Orders ≥ " + ShopiLotsAPI.formatNaira(Number(ship.freeShippingMinOrderKobo) / 100) + ")";
+          } else if ((ship.mode === "manual" || ship.mode === "conditional") && Number(ship.feeKobo) > 0) {
             shipLine = "Shipping: " + ShopiLotsAPI.formatNaira(Number(ship.feeKobo) / 100);
+          } else if (ship.mode === "supplier") {
+            shipLine = "Shipping calculated for your destination";
           }
           const total = unit * sheetQty;
           summary.innerHTML =
@@ -860,8 +1031,30 @@
             "<div class=\"fw-bold\">Total: " + ShopiLotsAPI.formatNaira(total) + "</div>";
         }
         updateSheetSummary();
-        document.getElementById("sheetAddToCart")?.addEventListener("click", () => {
+        const sheetValidate = () => {
+          const msg = document.getElementById("sheetValidationMsg");
+          const sizeChoices = sizesForColor(selectedColor);
+          if (sizeChoices.length && !selectedSize) {
+            if (msg) { msg.textContent = "Please select a size"; msg.hidden = false; }
+            showToast("Please select a size");
+            return false;
+          }
+          if (colors.length && !selectedColor) {
+            if (msg) { msg.textContent = "Please select a color"; msg.hidden = false; }
+            showToast("Please select a color");
+            return false;
+          }
           const v = findVariant(selectedColor, selectedSize);
+          if (!v || Number(v.stock) <= 0) {
+            if (msg) { msg.textContent = "Selected combination is unavailable"; msg.hidden = false; }
+            showToast("Selected combination is unavailable");
+            return false;
+          }
+          if (msg) msg.hidden = true;
+          return v;
+        };
+        document.getElementById("sheetAddToCart")?.addEventListener("click", () => {
+          const v = sheetValidate();
           if (!v) return;
           applyVariant(v);
           const qtyEl = document.querySelector("#productContent [data-qty-value]");
@@ -869,6 +1062,23 @@
           document.getElementById("productAddButton")?.click();
           closeVariantSheet();
         });
+        document.getElementById("sheetCheckout")?.addEventListener("click", () => {
+          const v = sheetValidate();
+          if (!v) return;
+          applyVariant(v);
+          const qtyEl = document.querySelector("#productContent [data-qty-value]");
+          if (qtyEl) qtyEl.textContent = String(sheetQty);
+          document.getElementById("productAddButton")?.click();
+          closeVariantSheet();
+          setTimeout(() => { location.href = "/pages/checkout.html"; }, 200);
+        });
+        const sheetWish = document.getElementById("sheetWishlist");
+        if (sheetWish) {
+          sheetWish.dataset.id = product._id;
+          const inList = getWishlist().includes(String(product._id));
+          sheetWish.classList.toggle("active", inList);
+          sheetWish.setAttribute("aria-pressed", inList ? "true" : "false");
+        }
 
       } else if (sellable.length > 1 && fallbackSelect) {
         // Fallback dropdown when attributes are not colour/size structured
@@ -1351,7 +1561,9 @@
     const params = new URLSearchParams(window.location.search);
     const grid = getCatalogGrid();
     const categoryFromUrl = params.get("cat");
+    const subcatFromUrl = params.get("subcat") || params.get("subcategory");
     if (grid && categoryFromUrl) grid.setAttribute("data-category", categoryFromUrl);
+    if (grid && subcatFromUrl) grid.setAttribute("data-subcategory", subcatFromUrl);
     const activeCategory = categoryFromUrl || "all";
     document.querySelectorAll("[data-filter]").forEach((button) => {
       button.classList.toggle(
@@ -1505,10 +1717,391 @@
     observer.observe(sentinel);
   }
 
+
+  // ---------- Shipping destination panel ----------
+  function openDestinationPanel(onSelect) {
+    let panel = document.getElementById("destPanel");
+    if (!panel) {
+      panel = document.createElement("div");
+      panel.id = "destPanel";
+      panel.className = "dest-panel";
+      panel.hidden = true;
+      panel.innerHTML =
+        '<div class="dest-panel-card">' +
+        '<div class="d-flex justify-content-between align-items-center mb-2"><strong>Shipping destination</strong>' +
+        '<button type="button" class="btn btn-sm btn-outline" id="destPanelClose">Close</button></div>' +
+        '<input type="search" id="destSearch" class="form-control" placeholder="Search country..." autocomplete="off" />' +
+        '<div class="small text-muted mb-2" id="destBreadcrumb"></div>' +
+        '<div class="dest-list" id="destList"></div></div>';
+      document.body.appendChild(panel);
+      panel.addEventListener("click", (e) => { if (e.target === panel) panel.hidden = true; });
+      panel.querySelector("#destPanelClose").addEventListener("click", () => { panel.hidden = true; });
+    }
+    const list = panel.querySelector("#destList");
+    const search = panel.querySelector("#destSearch");
+    const crumb = panel.querySelector("#destBreadcrumb");
+    let step = "country";
+    let selected = {};
+    let countries = [];
+    let loading = true;
+
+    const setCrumb = () => {
+      if (!crumb) return;
+      const parts = [selected.country, selected.region, selected.city].filter(Boolean);
+      crumb.textContent = parts.length ? parts.join(" › ") : "Select a country";
+    };
+
+    const render = (items, kind) => {
+      list.replaceChildren();
+      if (!items.length) {
+        const empty = document.createElement("div");
+        empty.className = "small text-muted p-2";
+        empty.textContent = loading ? "Loading locations…" : "No matches";
+        list.appendChild(empty);
+        return;
+      }
+      items.forEach((item) => {
+        const name = typeof item === "string" ? item : item.name;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = name;
+        btn.addEventListener("click", () => {
+          if (kind === "country") {
+            selected = { country: name, countryCode: item.code || "" };
+            const regions = item.regions || [];
+            if (regions.length) {
+              step = "region";
+              search.placeholder = "Search region…";
+              search.value = "";
+              setCrumb();
+              render(regions, "region");
+            } else {
+              panel.hidden = true;
+              onSelect && onSelect(selected);
+            }
+          } else if (kind === "region") {
+            selected.region = name;
+            const cities = (item.cities || []).filter(Boolean);
+            if (cities.length > 1) {
+              step = "city";
+              search.placeholder = "Search city…";
+              search.value = "";
+              setCrumb();
+              render(cities.map((c) => (typeof c === "string" ? { name: c } : c)), "city");
+            } else {
+              selected.city = cities[0] || name;
+              panel.hidden = true;
+              onSelect && onSelect(selected);
+            }
+          } else if (kind === "city") {
+            selected.city = name;
+            panel.hidden = true;
+            onSelect && onSelect(selected);
+          }
+        });
+        list.appendChild(btn);
+      });
+    };
+
+    search.oninput = () => {
+      const q = search.value.trim().toLowerCase();
+      if (step === "country") {
+        render(countries.filter((c) => c.name.toLowerCase().includes(q)), "country");
+      } else if (step === "region") {
+        const country = countries.find((c) => c.name === selected.country);
+        const regions = country?.regions || [];
+        render(regions.filter((r) => r.name.toLowerCase().includes(q)), "region");
+      } else if (step === "city") {
+        const country = countries.find((c) => c.name === selected.country);
+        const region = (country?.regions || []).find((r) => r.name === selected.region);
+        const cities = (region?.cities || []).map((c) => (typeof c === "string" ? { name: c } : c));
+        render(cities.filter((c) => c.name.toLowerCase().includes(q)), "city");
+      }
+    };
+
+    step = "country";
+    selected = {};
+    search.value = "";
+    search.placeholder = "Search country…";
+    setCrumb();
+    panel.hidden = false;
+    loading = true;
+    render([], "country");
+
+    const base = (window.ShopiLotsAPI && ShopiLotsAPI.API_BASE) || "/api";
+    fetch(base + "/products/meta/locations", { credentials: "include" })
+      .then((r) => r.json())
+      .then((data) => {
+        countries = Array.isArray(data.countries) ? data.countries : [];
+        loading = false;
+        render(countries, "country");
+      })
+      .catch(() => {
+        loading = false;
+        // Minimal fallback if API unavailable
+        countries = [
+          { code: "NG", name: "Nigeria", regions: [{ name: "Lagos", cities: ["Lagos"] }, { name: "Abuja Federal Capital Territory", cities: ["Abuja"] }] },
+          { code: "GH", name: "Ghana", regions: [{ name: "Greater Accra", cities: ["Accra"] }] },
+          { code: "US", name: "United States", regions: [{ name: "California", cities: ["Los Angeles"] }, { name: "New York", cities: ["New York City"] }] },
+          { code: "GB", name: "United Kingdom", regions: [{ name: "England", cities: ["London"] }] },
+        ];
+        render(countries, "country");
+      });
+  }
+
+  function openDeliveryInfoPanel(product, dest, quote) {
+    let panel = document.getElementById("deliveryInfoPanel");
+    if (!panel) {
+      panel = document.createElement("div");
+      panel.id = "deliveryInfoPanel";
+      panel.className = "dest-panel";
+      panel.hidden = true;
+      panel.innerHTML =
+        '<div class="dest-panel-card">' +
+        '<div class="d-flex justify-content-between align-items-center mb-2"><strong>DELIVERY</strong>' +
+        '<button type="button" class="btn btn-sm btn-outline" id="deliveryInfoClose">Close</button></div>' +
+        '<div id="deliveryInfoBody"></div></div>';
+      document.body.appendChild(panel);
+      panel.addEventListener("click", (e) => { if (e.target === panel) panel.hidden = true; });
+      panel.querySelector("#deliveryInfoClose").addEventListener("click", () => { panel.hidden = true; });
+    }
+    const ship = product.shipping || {};
+    const destLabel = dest ? [dest.country, dest.region, dest.city].filter(Boolean).join(", ") : "Not selected";
+    let costLine = "Calculated at checkout";
+    if (quote && quote.available && quote.feeKobo != null)
+      costLine = window.ShopiLotsAPI ? ShopiLotsAPI.formatNaira(Number(quote.feeKobo)/100) : String(quote.feeKobo);
+    else if (ship.mode === "free") costLine = "FREE";
+    else if (ship.mode === "conditional" && ship.freeShippingMinOrderKobo)
+      costLine = "Free when order ≥ " + (window.ShopiLotsAPI ? ShopiLotsAPI.formatNaira(Number(ship.freeShippingMinOrderKobo)/100) : ship.freeShippingMinOrderKobo);
+    else if (Number(ship.feeKobo) > 0)
+      costLine = window.ShopiLotsAPI ? ShopiLotsAPI.formatNaira(Number(ship.feeKobo)/100) : String(ship.feeKobo);
+    else if (quote && quote.note) costLine = quote.note;
+    const method = (quote && quote.method) || ship.method || "Standard shipping";
+    const eta = (quote && quote.estimatedDelivery) || ship.estimatedDelivery ||
+      ((ship.transitDaysMin != null && ship.transitDaysMax != null)
+        ? (ship.transitDaysMin + "–" + ship.transitDaysMax + " business days") : "See checkout");
+    const body = panel.querySelector("#deliveryInfoBody");
+    body.innerHTML =
+      '<p class="small mb-2">Shipping to: <strong>' + destLabel + '</strong></p>' +
+      '<div class="mb-3"><div class="small text-muted">Shipment and cost</div>' +
+      '<div><strong>' + costLine + '</strong></div>' +
+      '<div class="small">Method: ' + method + '</div></div>' +
+      '<div class="mb-3"><div class="small text-muted">Estimated delivery</div>' +
+      '<div>' + eta + '</div></div>' +
+      '<div class="mb-3 small text-muted">' +
+      'Delivery availability may vary by destination. Certain locations may be restricted by logistics providers. ' +
+      'Processing and delivery estimates may be affected by weather, flight arrangements and other external circumstances. ' +
+      'Tracking information should be consulted for the latest delivery updates.</div>' +
+      '<a href="/pages/shipping-terms.html" class="btn btn-outline btn-sm">Terms and Conditions</a>';
+    panel.hidden = false;
+  }
+
+  // ---------- Camera / visual product search ----------
+  function initCameraSearch() {
+    document.querySelectorAll(".search-bar").forEach((bar) => {
+      if (bar.querySelector(".search-camera-btn")) return;
+      if (bar.closest("#destPanel") || bar.id === "destSearch") return;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "search-camera-btn";
+      btn.title = "Search by image";
+      btn.setAttribute("aria-label", "Search by image");
+      btn.innerHTML = '<i class="bi bi-camera"></i>';
+      bar.appendChild(btn);
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openImageSearchModal();
+      });
+    });
+  }
+
+  function openImageSearchModal() {
+    let modal = document.getElementById("imageSearchModal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "imageSearchModal";
+      modal.className = "image-search-modal";
+      modal.hidden = true;
+      modal.innerHTML =
+        '<div class="image-search-card">' +
+        '<div class="d-flex justify-content-between align-items-center"><strong>Search by image</strong>' +
+        '<button type="button" class="btn btn-sm btn-outline" id="imageSearchClose">Close</button></div>' +
+        '<p class="small text-muted mt-2 mb-2">Upload a photo or take a picture to find similar products.</p>' +
+        '<input type="file" id="imageSearchFile" accept="image/*" capture="environment" class="form-control mb-2" />' +
+        '<img id="imageSearchPreview" class="image-search-preview" hidden alt="Preview" />' +
+        '<div class="image-search-actions">' +
+        '<button type="button" class="btn btn-primary" id="imageSearchSubmit" disabled>Search</button>' +
+        '<button type="button" class="btn btn-outline" id="imageSearchClear" hidden>Remove</button></div>' +
+        '<div id="imageSearchStatus" class="small text-muted mt-2" role="status"></div>' +
+        '<div id="imageSearchResults" class="product-grid mt-3"></div></div>';
+      document.body.appendChild(modal);
+      modal.addEventListener("click", (e) => { if (e.target === modal) modal.hidden = true; });
+      modal.querySelector("#imageSearchClose").addEventListener("click", () => { modal.hidden = true; });
+      const fileInput = modal.querySelector("#imageSearchFile");
+      const preview = modal.querySelector("#imageSearchPreview");
+      const submit = modal.querySelector("#imageSearchSubmit");
+      const clearBtn = modal.querySelector("#imageSearchClear");
+      const status = modal.querySelector("#imageSearchStatus");
+      let selectedFile = null;
+      fileInput.addEventListener("change", () => {
+        const file = fileInput.files && fileInput.files[0];
+        selectedFile = file || null;
+        if (file) {
+          preview.src = URL.createObjectURL(file);
+          preview.hidden = false;
+          submit.disabled = false;
+          clearBtn.hidden = false;
+          status.textContent = "";
+        }
+      });
+      clearBtn.addEventListener("click", () => {
+        selectedFile = null;
+        fileInput.value = "";
+        preview.hidden = true;
+        preview.removeAttribute("src");
+        submit.disabled = true;
+        clearBtn.hidden = true;
+        status.textContent = "";
+        modal.querySelector("#imageSearchResults").replaceChildren();
+      });
+      const averageColor = (source) => new Promise((resolve) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+          try {
+            const canvas = document.createElement("canvas");
+            const size = 32;
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext("2d", { willReadFrequently: true });
+            ctx.drawImage(img, 0, 0, size, size);
+            const data = ctx.getImageData(0, 0, size, size).data;
+            let r = 0, g = 0, b = 0, n = 0;
+            for (let i = 0; i < data.length; i += 4) {
+              const a = data[i + 3];
+              if (a < 20) continue;
+              r += data[i]; g += data[i + 1]; b += data[i + 2]; n++;
+            }
+            if (!n) return resolve(null);
+            resolve({ r: r / n, g: g / n, b: b / n });
+          } catch (_) {
+            resolve(null);
+          }
+        };
+        img.onerror = () => resolve(null);
+        if (typeof source === "string") img.src = source;
+        else img.src = URL.createObjectURL(source);
+      });
+      const colorDistance = (a, b) => {
+        if (!a || !b) return 1e9;
+        const dr = a.r - b.r, dg = a.g - b.g, db = a.b - b.b;
+        return Math.sqrt(dr * dr + dg * dg + db * db);
+      };
+
+      submit.addEventListener("click", async () => {
+        if (!selectedFile) return;
+        status.textContent = "Analysing image…";
+        submit.disabled = true;
+        try {
+          const form = new FormData();
+          form.append("image", selectedFile);
+          const base = (window.ShopiLotsAPI && ShopiLotsAPI.API_BASE) || "/api";
+
+          // Prefer external visual service when configured
+          let externalProducts = null;
+          try {
+            const res = await fetch(base + "/products/visual-search", {
+              method: "POST",
+              body: form,
+              credentials: "include",
+            });
+            if (res.ok) {
+              const data = await res.json();
+              externalProducts = data.products || data.items || [];
+            }
+          } catch (_) { /* fall through to local ranking */ }
+
+          if (externalProducts && externalProducts.length) {
+            renderImageSearchResults(externalProducts, modal);
+            status.textContent = "Found " + externalProducts.length + " similar products";
+            return;
+          }
+
+          // Local visual ranking: dominant-color distance against catalogue images
+          status.textContent = "Matching colours against catalogue…";
+          const queryColor = await averageColor(selectedFile);
+          const localRes = await fetch(base + "/products/visual-search/local", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify({ limit: 40 }),
+          });
+          if (!localRes.ok) {
+            const err = await localRes.json().catch(() => ({}));
+            throw new Error(err.error || "Visual search unavailable");
+          }
+          const localData = await localRes.json();
+          const candidates = localData.products || [];
+          if (!queryColor) {
+            renderImageSearchResults(candidates.slice(0, 12), modal);
+            status.textContent = "Showing recent products (could not read image colours).";
+            return;
+          }
+          const scored = [];
+          for (const p of candidates) {
+            const url = (p.imageUrls && p.imageUrls[0]) || p.image || "";
+            if (!url) continue;
+            const c = await averageColor(url);
+            const dist = colorDistance(queryColor, c);
+            scored.push({ p, dist });
+          }
+          scored.sort((a, b) => a.dist - b.dist);
+          const top = scored.filter((s) => s.dist < 120).slice(0, 12).map((s) => s.p);
+          const results = top.length ? top : scored.slice(0, 8).map((s) => s.p);
+          renderImageSearchResults(results, modal);
+          status.textContent = results.length
+            ? ("Found " + results.length + " visually similar products")
+            : "No similar products found.";
+        } catch (err) {
+          status.textContent = err.message || "Image search failed.";
+        } finally {
+          submit.disabled = false;
+        }
+      });
+    }
+    modal.hidden = false;
+  }
+
+  function renderImageSearchResults(products, modal) {
+    const grid = modal.querySelector("#imageSearchResults");
+    if (!grid) return;
+    grid.replaceChildren();
+    const list = Array.isArray(products) ? products : [];
+    list.slice(0, 12).forEach((p) => {
+      const id = p._id || p.id;
+      const title = p.title || p.name || "Product";
+      const img = (p.imageUrls && p.imageUrls[0]) || p.image || "";
+      const price = p.priceKobo != null ? Math.round(Number(p.priceKobo) / 100) : (p.price || 0);
+      const card = document.createElement("article");
+      card.className = "card product-card";
+      card.innerHTML =
+        '<div class="card-img-wrap"><img class="product-img" src="' + String(img).replace(/"/g, "&quot;") +
+        '" alt="" loading="lazy" /></div><div class="card-body"><h3 class="product-title"><a href="' +
+        (typeof getProductPath === "function" ? getProductPath(id) : ("/pages/product.html?id=" + id)) +
+        '">' + String(title).replace(/</g, "&lt;") + '</a></h3>' +
+        '<span class="product-price">' +
+        (window.ShopiLotsAPI ? ShopiLotsAPI.formatNaira(price) : price) +
+        "</span></div>";
+      grid.appendChild(card);
+    });
+  }
+
   function start() {
     init();
     initSearchAndFilter();
     initInfiniteScroll();
+    initCameraSearch();
   }
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", start, { once: true });

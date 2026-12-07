@@ -1,0 +1,1167 @@
+{
+  "countries": [
+    {
+      "code": "AU",
+      "name": "Australia",
+      "regions": [
+        {
+          "name": "New South Wales",
+          "cities": [
+            "Sydney"
+          ]
+        },
+        {
+          "name": "Victoria",
+          "cities": [
+            "Melbourne"
+          ]
+        },
+        {
+          "name": "Queensland",
+          "cities": [
+            "Brisbane"
+          ]
+        },
+        {
+          "name": "Western Australia",
+          "cities": [
+            "Perth"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "AT",
+      "name": "Austria",
+      "regions": [
+        {
+          "name": "Vienna",
+          "cities": [
+            "Vienna"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "BD",
+      "name": "Bangladesh",
+      "regions": [
+        {
+          "name": "Dhaka",
+          "cities": [
+            "Dhaka"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "BE",
+      "name": "Belgium",
+      "regions": [
+        {
+          "name": "Brussels",
+          "cities": [
+            "Brussels"
+          ]
+        },
+        {
+          "name": "Flanders",
+          "cities": [
+            "Antwerp"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "BR",
+      "name": "Brazil",
+      "regions": [
+        {
+          "name": "São Paulo",
+          "cities": [
+            "São Paulo"
+          ]
+        },
+        {
+          "name": "Rio de Janeiro",
+          "cities": [
+            "Rio de Janeiro"
+          ]
+        },
+        {
+          "name": "Distrito Federal",
+          "cities": [
+            "Brasília"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "CM",
+      "name": "Cameroon",
+      "regions": [
+        {
+          "name": "Littoral",
+          "cities": [
+            "Douala"
+          ]
+        },
+        {
+          "name": "Centre",
+          "cities": [
+            "Yaoundé"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "CA",
+      "name": "Canada",
+      "regions": [
+        {
+          "name": "Ontario",
+          "cities": [
+            "Toronto",
+            "Ottawa"
+          ]
+        },
+        {
+          "name": "Quebec",
+          "cities": [
+            "Montreal",
+            "Quebec City"
+          ]
+        },
+        {
+          "name": "British Columbia",
+          "cities": [
+            "Vancouver"
+          ]
+        },
+        {
+          "name": "Alberta",
+          "cities": [
+            "Calgary",
+            "Edmonton"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "CN",
+      "name": "China",
+      "regions": [
+        {
+          "name": "Beijing",
+          "cities": [
+            "Beijing"
+          ]
+        },
+        {
+          "name": "Shanghai",
+          "cities": [
+            "Shanghai"
+          ]
+        },
+        {
+          "name": "Guangdong",
+          "cities": [
+            "Guangzhou",
+            "Shenzhen"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "CI",
+      "name": "Côte d'Ivoire",
+      "regions": [
+        {
+          "name": "Abidjan",
+          "cities": [
+            "Abidjan"
+          ]
+        },
+        {
+          "name": "Yamoussoukro",
+          "cities": [
+            "Yamoussoukro"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "EG",
+      "name": "Egypt",
+      "regions": [
+        {
+          "name": "Cairo",
+          "cities": [
+            "Cairo",
+            "Giza"
+          ]
+        },
+        {
+          "name": "Alexandria",
+          "cities": [
+            "Alexandria"
+          ]
+        },
+        {
+          "name": "Giza",
+          "cities": [
+            "Giza"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "ET",
+      "name": "Ethiopia",
+      "regions": [
+        {
+          "name": "Addis Ababa",
+          "cities": [
+            "Addis Ababa"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "FR",
+      "name": "France",
+      "regions": [
+        {
+          "name": "Île-de-France",
+          "cities": [
+            "Paris"
+          ]
+        },
+        {
+          "name": "Auvergne-Rhône-Alpes",
+          "cities": [
+            "Lyon"
+          ]
+        },
+        {
+          "name": "Provence-Alpes-Côte d'Azur",
+          "cities": [
+            "Marseille",
+            "Nice"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "DE",
+      "name": "Germany",
+      "regions": [
+        {
+          "name": "Berlin",
+          "cities": [
+            "Berlin"
+          ]
+        },
+        {
+          "name": "Bavaria",
+          "cities": [
+            "Munich"
+          ]
+        },
+        {
+          "name": "Hamburg",
+          "cities": [
+            "Hamburg"
+          ]
+        },
+        {
+          "name": "North Rhine-Westphalia",
+          "cities": [
+            "Cologne",
+            "Düsseldorf"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "GH",
+      "name": "Ghana",
+      "regions": [
+        {
+          "name": "Greater Accra",
+          "cities": [
+            "Accra",
+            "Tema"
+          ]
+        },
+        {
+          "name": "Ashanti",
+          "cities": [
+            "Kumasi"
+          ]
+        },
+        {
+          "name": "Western",
+          "cities": [
+            "Takoradi"
+          ]
+        },
+        {
+          "name": "Central",
+          "cities": [
+            "Cape Coast"
+          ]
+        },
+        {
+          "name": "Eastern",
+          "cities": [
+            "Koforidua"
+          ]
+        },
+        {
+          "name": "Northern",
+          "cities": [
+            "Tamale"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "HK",
+      "name": "Hong Kong",
+      "regions": [
+        {
+          "name": "Hong Kong",
+          "cities": [
+            "Hong Kong"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "IN",
+      "name": "India",
+      "regions": [
+        {
+          "name": "Maharashtra",
+          "cities": [
+            "Mumbai",
+            "Pune"
+          ]
+        },
+        {
+          "name": "Delhi",
+          "cities": [
+            "New Delhi",
+            "Delhi"
+          ]
+        },
+        {
+          "name": "Karnataka",
+          "cities": [
+            "Bengaluru"
+          ]
+        },
+        {
+          "name": "Tamil Nadu",
+          "cities": [
+            "Chennai"
+          ]
+        },
+        {
+          "name": "Telangana",
+          "cities": [
+            "Hyderabad"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "ID",
+      "name": "Indonesia",
+      "regions": [
+        {
+          "name": "Jakarta",
+          "cities": [
+            "Jakarta"
+          ]
+        },
+        {
+          "name": "Bali",
+          "cities": [
+            "Denpasar"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "IE",
+      "name": "Ireland",
+      "regions": [
+        {
+          "name": "Leinster",
+          "cities": [
+            "Dublin"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "IL",
+      "name": "Israel",
+      "regions": [
+        {
+          "name": "Tel Aviv",
+          "cities": [
+            "Tel Aviv"
+          ]
+        },
+        {
+          "name": "Jerusalem",
+          "cities": [
+            "Jerusalem"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "IT",
+      "name": "Italy",
+      "regions": [
+        {
+          "name": "Lazio",
+          "cities": [
+            "Rome"
+          ]
+        },
+        {
+          "name": "Lombardy",
+          "cities": [
+            "Milan"
+          ]
+        },
+        {
+          "name": "Campania",
+          "cities": [
+            "Naples"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "JP",
+      "name": "Japan",
+      "regions": [
+        {
+          "name": "Tokyo",
+          "cities": [
+            "Tokyo"
+          ]
+        },
+        {
+          "name": "Osaka",
+          "cities": [
+            "Osaka"
+          ]
+        },
+        {
+          "name": "Kanagawa",
+          "cities": [
+            "Yokohama"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "KE",
+      "name": "Kenya",
+      "regions": [
+        {
+          "name": "Nairobi",
+          "cities": [
+            "Nairobi"
+          ]
+        },
+        {
+          "name": "Mombasa",
+          "cities": [
+            "Mombasa"
+          ]
+        },
+        {
+          "name": "Kisumu",
+          "cities": [
+            "Kisumu"
+          ]
+        },
+        {
+          "name": "Nakuru",
+          "cities": [
+            "Nakuru"
+          ]
+        },
+        {
+          "name": "Kiambu",
+          "cities": [
+            "Thika"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "MY",
+      "name": "Malaysia",
+      "regions": [
+        {
+          "name": "Kuala Lumpur",
+          "cities": [
+            "Kuala Lumpur"
+          ]
+        },
+        {
+          "name": "Selangor",
+          "cities": [
+            "Shah Alam"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "MX",
+      "name": "Mexico",
+      "regions": [
+        {
+          "name": "Ciudad de México",
+          "cities": [
+            "Mexico City"
+          ]
+        },
+        {
+          "name": "Jalisco",
+          "cities": [
+            "Guadalajara"
+          ]
+        },
+        {
+          "name": "Nuevo León",
+          "cities": [
+            "Monterrey"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "MA",
+      "name": "Morocco",
+      "regions": [
+        {
+          "name": "Casablanca-Settat",
+          "cities": [
+            "Casablanca"
+          ]
+        },
+        {
+          "name": "Rabat-Salé-Kénitra",
+          "cities": [
+            "Rabat"
+          ]
+        },
+        {
+          "name": "Marrakesh-Safi",
+          "cities": [
+            "Marrakech"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "NL",
+      "name": "Netherlands",
+      "regions": [
+        {
+          "name": "North Holland",
+          "cities": [
+            "Amsterdam"
+          ]
+        },
+        {
+          "name": "South Holland",
+          "cities": [
+            "Rotterdam",
+            "The Hague"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "NZ",
+      "name": "New Zealand",
+      "regions": [
+        {
+          "name": "Auckland",
+          "cities": [
+            "Auckland"
+          ]
+        },
+        {
+          "name": "Wellington",
+          "cities": [
+            "Wellington"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "NG",
+      "name": "Nigeria",
+      "regions": [
+        {
+          "name": "Lagos",
+          "cities": [
+            "Lagos",
+            "Ikeja",
+            "Lekki",
+            "Victoria Island"
+          ]
+        },
+        {
+          "name": "Abuja Federal Capital Territory",
+          "cities": [
+            "Abuja"
+          ]
+        },
+        {
+          "name": "Kano",
+          "cities": [
+            "Kano"
+          ]
+        },
+        {
+          "name": "Rivers",
+          "cities": [
+            "Port Harcourt"
+          ]
+        },
+        {
+          "name": "Oyo",
+          "cities": [
+            "Ibadan"
+          ]
+        },
+        {
+          "name": "Ogun",
+          "cities": [
+            "Abeokuta"
+          ]
+        },
+        {
+          "name": "Kaduna",
+          "cities": [
+            "Kaduna"
+          ]
+        },
+        {
+          "name": "Anambra",
+          "cities": [
+            "Awka",
+            "Onitsha"
+          ]
+        },
+        {
+          "name": "Enugu",
+          "cities": [
+            "Enugu"
+          ]
+        },
+        {
+          "name": "Delta",
+          "cities": [
+            "Asaba",
+            "Warri"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "NO",
+      "name": "Norway",
+      "regions": [
+        {
+          "name": "Oslo",
+          "cities": [
+            "Oslo"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "PK",
+      "name": "Pakistan",
+      "regions": [
+        {
+          "name": "Sindh",
+          "cities": [
+            "Karachi"
+          ]
+        },
+        {
+          "name": "Punjab",
+          "cities": [
+            "Lahore",
+            "Islamabad"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "PH",
+      "name": "Philippines",
+      "regions": [
+        {
+          "name": "Metro Manila",
+          "cities": [
+            "Manila",
+            "Quezon City"
+          ]
+        },
+        {
+          "name": "Cebu",
+          "cities": [
+            "Cebu"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "PL",
+      "name": "Poland",
+      "regions": [
+        {
+          "name": "Masovian",
+          "cities": [
+            "Warsaw"
+          ]
+        },
+        {
+          "name": "Lesser Poland",
+          "cities": [
+            "Kraków"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "PT",
+      "name": "Portugal",
+      "regions": [
+        {
+          "name": "Lisbon",
+          "cities": [
+            "Lisbon"
+          ]
+        },
+        {
+          "name": "Porto",
+          "cities": [
+            "Porto"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "RW",
+      "name": "Rwanda",
+      "regions": [
+        {
+          "name": "Kigali",
+          "cities": [
+            "Kigali"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "SA",
+      "name": "Saudi Arabia",
+      "regions": [
+        {
+          "name": "Riyadh",
+          "cities": [
+            "Riyadh"
+          ]
+        },
+        {
+          "name": "Makkah",
+          "cities": [
+            "Jeddah",
+            "Mecca"
+          ]
+        },
+        {
+          "name": "Eastern",
+          "cities": [
+            "Dammam"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "SN",
+      "name": "Senegal",
+      "regions": [
+        {
+          "name": "Dakar",
+          "cities": [
+            "Dakar"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "SG",
+      "name": "Singapore",
+      "regions": [
+        {
+          "name": "Singapore",
+          "cities": [
+            "Singapore"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "ZA",
+      "name": "South Africa",
+      "regions": [
+        {
+          "name": "Gauteng",
+          "cities": [
+            "Johannesburg",
+            "Pretoria",
+            "Sandton"
+          ]
+        },
+        {
+          "name": "Western Cape",
+          "cities": [
+            "Cape Town"
+          ]
+        },
+        {
+          "name": "KwaZulu-Natal",
+          "cities": [
+            "Durban"
+          ]
+        },
+        {
+          "name": "Eastern Cape",
+          "cities": [
+            "Port Elizabeth",
+            "Gqeberha"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "KR",
+      "name": "South Korea",
+      "regions": [
+        {
+          "name": "Seoul",
+          "cities": [
+            "Seoul"
+          ]
+        },
+        {
+          "name": "Busan",
+          "cities": [
+            "Busan"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "ES",
+      "name": "Spain",
+      "regions": [
+        {
+          "name": "Madrid",
+          "cities": [
+            "Madrid"
+          ]
+        },
+        {
+          "name": "Catalonia",
+          "cities": [
+            "Barcelona"
+          ]
+        },
+        {
+          "name": "Andalusia",
+          "cities": [
+            "Seville",
+            "Málaga"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "SE",
+      "name": "Sweden",
+      "regions": [
+        {
+          "name": "Stockholm",
+          "cities": [
+            "Stockholm"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "CH",
+      "name": "Switzerland",
+      "regions": [
+        {
+          "name": "Zurich",
+          "cities": [
+            "Zurich"
+          ]
+        },
+        {
+          "name": "Geneva",
+          "cities": [
+            "Geneva"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "TW",
+      "name": "Taiwan",
+      "regions": [
+        {
+          "name": "Taipei",
+          "cities": [
+            "Taipei"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "TZ",
+      "name": "Tanzania",
+      "regions": [
+        {
+          "name": "Dar es Salaam",
+          "cities": [
+            "Dar es Salaam"
+          ]
+        },
+        {
+          "name": "Arusha",
+          "cities": [
+            "Arusha"
+          ]
+        },
+        {
+          "name": "Dodoma",
+          "cities": [
+            "Dodoma"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "TH",
+      "name": "Thailand",
+      "regions": [
+        {
+          "name": "Bangkok",
+          "cities": [
+            "Bangkok"
+          ]
+        },
+        {
+          "name": "Chiang Mai",
+          "cities": [
+            "Chiang Mai"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "TR",
+      "name": "Turkey",
+      "regions": [
+        {
+          "name": "Istanbul",
+          "cities": [
+            "Istanbul"
+          ]
+        },
+        {
+          "name": "Ankara",
+          "cities": [
+            "Ankara"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "UG",
+      "name": "Uganda",
+      "regions": [
+        {
+          "name": "Central",
+          "cities": [
+            "Kampala"
+          ]
+        },
+        {
+          "name": "Eastern",
+          "cities": [
+            "Jinja"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "AE",
+      "name": "United Arab Emirates",
+      "regions": [
+        {
+          "name": "Dubai",
+          "cities": [
+            "Dubai"
+          ]
+        },
+        {
+          "name": "Abu Dhabi",
+          "cities": [
+            "Abu Dhabi"
+          ]
+        },
+        {
+          "name": "Sharjah",
+          "cities": [
+            "Sharjah"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "GB",
+      "name": "United Kingdom",
+      "regions": [
+        {
+          "name": "England",
+          "cities": [
+            "London",
+            "Manchester",
+            "Birmingham",
+            "Liverpool"
+          ]
+        },
+        {
+          "name": "Scotland",
+          "cities": [
+            "Edinburgh",
+            "Glasgow"
+          ]
+        },
+        {
+          "name": "Wales",
+          "cities": [
+            "Cardiff"
+          ]
+        },
+        {
+          "name": "Northern Ireland",
+          "cities": [
+            "Belfast"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "US",
+      "name": "United States",
+      "regions": [
+        {
+          "name": "California",
+          "cities": [
+            "Los Angeles",
+            "San Francisco",
+            "San Diego",
+            "San Jose"
+          ]
+        },
+        {
+          "name": "New York",
+          "cities": [
+            "New York City",
+            "Buffalo"
+          ]
+        },
+        {
+          "name": "Texas",
+          "cities": [
+            "Houston",
+            "Dallas",
+            "Austin"
+          ]
+        },
+        {
+          "name": "Florida",
+          "cities": [
+            "Miami",
+            "Orlando",
+            "Tampa"
+          ]
+        },
+        {
+          "name": "Illinois",
+          "cities": [
+            "Chicago"
+          ]
+        },
+        {
+          "name": "Georgia",
+          "cities": [
+            "Atlanta"
+          ]
+        },
+        {
+          "name": "Washington",
+          "cities": [
+            "Seattle"
+          ]
+        },
+        {
+          "name": "Massachusetts",
+          "cities": [
+            "Boston"
+          ]
+        }
+      ]
+    },
+    {
+      "code": "VN",
+      "name": "Vietnam",
+      "regions": [
+        {
+          "name": "Ho Chi Minh",
+          "cities": [
+            "Ho Chi Minh City"
+          ]
+        },
+        {
+          "name": "Hanoi",
+          "cities": [
+            "Hanoi"
+          ]
+        }
+      ]
+    }
+  ]
+}

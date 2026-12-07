@@ -115,5 +115,41 @@
   <script src="/api.js"></script>
   <script src="/main.js"></script>
   <script src="/auth-gate.js"></script>
+
+  <script>
+  (async function () {
+    const mount = document.querySelector("main .container-fluid-custom") || document.querySelector("main");
+    if (!mount) return;
+    try {
+      const base = (window.ShopiLotsAPI && ShopiLotsAPI.API_BASE) || "/api";
+      const res = await fetch(base + "/products/meta/categories", { credentials: "include" });
+      if (!res.ok) return;
+      const data = await res.json();
+      const cats = data.categories || [];
+      const box = document.createElement("div");
+      box.className = "mt-4";
+      box.innerHTML = "<h2 class=\"h5 mb-3\">Browse by category</h2>";
+      const grid = document.createElement("div");
+      grid.className = "row g-3";
+      cats.forEach((c) => {
+        const col = document.createElement("div");
+        col.className = "col-md-6 col-lg-4";
+        const subs = (c.subcategories || []).map((s) =>
+          "<li class=\"mb-1\"><a href=\"shop.html?cat=" + encodeURIComponent(c.id) +
+          "&subcat=" + encodeURIComponent(s) + "\">" + s + "</a></li>"
+        ).join("");
+        col.innerHTML =
+          "<div class=\"card p-3 h-100\"><h3 class=\"h6\"><a href=\"shop.html?cat=" +
+          encodeURIComponent(c.id) + "\">" + (c.name || c.id) +
+          "</a></h3>" + (subs ? "<ul class=\"list-unstyled small mb-0 mt-2\">" + subs + "</ul>" : "") +
+          "</div>";
+        grid.appendChild(col);
+      });
+      box.appendChild(grid);
+      mount.appendChild(box);
+    } catch (e) { console.warn(e); }
+  })();
+  </script>
+
 </body>
 </html>

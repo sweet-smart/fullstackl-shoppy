@@ -198,6 +198,37 @@ router.patch("/products/:id", async (req, res) => {
   if (!existing) return res.status(404).json({ error: "Not found" });
 
   const update = { ...req.body };
+  if (update.shipping && typeof update.shipping === "object") {
+    const mode = ["free", "manual", "supplier", "conditional"].includes(update.shipping.mode)
+      ? update.shipping.mode
+      : "manual";
+    let feeKobo = Number(update.shipping.feeKobo);
+    if (!Number.isSafeInteger(feeKobo) || feeKobo < 0) feeKobo = 0;
+    if (mode === "free") feeKobo = 0;
+    const freeMin = Number(update.shipping.freeShippingMinOrderKobo);
+    update.shipping = {
+      mode,
+      feeKobo,
+      freeShippingMinOrderKobo:
+        mode === "conditional" && Number.isSafeInteger(freeMin) && freeMin > 0 ? freeMin : null,
+      method: String(update.shipping.method || "").slice(0, 120),
+      warehouse: String(update.shipping.warehouse || "").slice(0, 120),
+      destination: String(update.shipping.destination || "").slice(0, 120),
+      estimatedDelivery: String(update.shipping.estimatedDelivery || "").slice(0, 120),
+      processingDaysMin: Number.isFinite(Number(update.shipping.processingDaysMin))
+        ? Number(update.shipping.processingDaysMin) : null,
+      processingDaysMax: Number.isFinite(Number(update.shipping.processingDaysMax))
+        ? Number(update.shipping.processingDaysMax) : null,
+      transitDaysMin: Number.isFinite(Number(update.shipping.transitDaysMin))
+        ? Number(update.shipping.transitDaysMin) : null,
+      transitDaysMax: Number.isFinite(Number(update.shipping.transitDaysMax))
+        ? Number(update.shipping.transitDaysMax) : null,
+    };
+  }
+  if (Object.prototype.hasOwnProperty.call(update, "unitsSold")) {
+    const u = Number(update.unitsSold);
+    update.unitsSold = Number.isFinite(u) && u >= 0 ? Math.floor(u) : 0;
+  }
   if (update.supplier) {
     const existingSupplier = existing.supplier?.toObject?.() || existing.supplier || {};
     update.supplier = { ...existingSupplier, ...update.supplier };
@@ -503,25 +534,38 @@ router.post("/import", async (req, res) => {
         return { headers, rows };
       })(),
       shipping: (() => {
-        const mode = ["free", "manual", "supplier"].includes(shippingInput?.mode)
+        const mode = ["free", "manual", "supplier", "conditional"].includes(shippingInput?.mode)
           ? shippingInput.mode
           : "manual";
         let feeKobo = 0;
-        if (mode === "manual") {
+        if (mode === "manual" || mode === "conditional") {
           feeKobo = Number(shippingInput?.feeKobo);
           if (!Number.isSafeInteger(feeKobo) || feeKobo < 0) feeKobo = 0;
         } else if (mode === "supplier") {
           feeKobo = Number(shippingInput?.feeKobo ?? data.shipping?.feeKobo) || 0;
         }
+        const freeMin = Number(shippingInput?.freeShippingMinOrderKobo);
         return {
           mode,
           feeKobo: mode === "free" ? 0 : feeKobo,
+          freeShippingMinOrderKobo:
+            mode === "conditional" && Number.isSafeInteger(freeMin) && freeMin > 0
+              ? freeMin
+              : null,
           method: String(shippingInput?.method || data.shipping?.method || "").slice(0, 120),
           warehouse: String(shippingInput?.warehouse || data.shipping?.warehouse || "").slice(0, 120),
           destination: String(shippingInput?.destination || data.shipping?.destination || "").slice(0, 120),
           estimatedDelivery: String(
             shippingInput?.estimatedDelivery || data.shipping?.estimatedDelivery || ""
           ).slice(0, 120),
+          processingDaysMin: Number.isFinite(Number(shippingInput?.processingDaysMin))
+            ? Number(shippingInput.processingDaysMin) : null,
+          processingDaysMax: Number.isFinite(Number(shippingInput?.processingDaysMax))
+            ? Number(shippingInput.processingDaysMax) : null,
+          transitDaysMin: Number.isFinite(Number(shippingInput?.transitDaysMin))
+            ? Number(shippingInput.transitDaysMin) : null,
+          transitDaysMax: Number.isFinite(Number(shippingInput?.transitDaysMax))
+            ? Number(shippingInput.transitDaysMax) : null,
         };
       })(),
       status: productStatus,

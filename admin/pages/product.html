@@ -43,25 +43,44 @@
   <main class="page-content">
     <div class="container-fluid-custom py-4">
       <p class="small text-muted" id="productStatus" role="status">Loading product…</p>
-      <div class="row g-4" id="productContent" hidden>
-        <div class="col-lg-6">
-          <div class="product-gallery">
-            <div class="thumb-list d-none d-md-flex" id="productThumbs"></div>
-            <div class="main-image" id="productMainImage"></div>
-            <div class="product-dots d-md-none" id="productDots"></div>
-          </div>
+      <div id="productContent" hidden>
+        <!-- Large swipeable main gallery -->
+        <div class="pdp-hero-gallery">
+          <div class="pdp-gallery-track" id="productMainImage"></div>
+          <button type="button" class="pdp-gallery-wishlist" id="productGalleryWishlist" data-wishlist aria-label="Add to wishlist">
+            <i class="bi bi-heart"></i>
+          </button>
+          <button type="button" class="pdp-gallery-nav pdp-gallery-prev d-none d-md-flex" id="galleryPrev" aria-label="Previous image"><i class="bi bi-chevron-left"></i></button>
+          <button type="button" class="pdp-gallery-nav pdp-gallery-next d-none d-md-flex" id="galleryNext" aria-label="Next image"><i class="bi bi-chevron-right"></i></button>
+          <div class="product-dots" id="productDots"></div>
+          <div class="pdp-gallery-counter" id="galleryCounter" hidden></div>
         </div>
-        <div class="col-lg-6">
-          <h1 class="h3" id="productTitle"></h1>
-          <div class="d-flex align-items-center gap-2 mb-3">
-            <span class="product-price fs-4" id="productPrice"></span>
-            <span class="product-old-price" id="productOldPrice"></span>
+        <div class="thumb-list d-none d-md-flex mt-2 mb-3" id="productThumbs"></div>
+
+        <div class="pdp-info">
+          <h1 class="h4 mb-2" id="productTitle"></h1>
+
+          <!-- Promotional price banner -->
+          <div class="pdp-price-banner" id="productPriceBanner">
+            <div class="pdp-price-left">
+              <span class="product-price" id="productPrice"></span>
+              <span class="pdp-discount-pct" id="productDiscountPct" hidden></span>
+              <span class="product-old-price" id="productOldPrice"></span>
+            </div>
+            <div class="pdp-price-right" id="productUnitsSold" hidden></div>
           </div>
-          <p class="text-muted small mb-3" id="productSupplier" hidden></p>
-          <div class="mb-2" id="productShipping"></div>
+
+          <p class="text-muted small mb-2" id="productSupplier" hidden></p>
+
+          <!-- Shipping destination -->
+          <button type="button" class="pdp-ship-to" id="productShipToBtn">
+            <i class="bi bi-geo-alt-fill"></i>
+            <span>Shipping To: <strong id="shipToLabel">Select destination</strong></span>
+            <i class="bi bi-chevron-right ms-auto"></i>
+          </button>
 
           <!-- Colour thumbnails -->
-          <div class="mb-3" id="productColorControl" hidden>
+          <div class="mb-3 mt-3" id="productColorControl" hidden>
             <div class="d-flex justify-content-between align-items-center mb-2">
               <span class="form-label mb-0">Color</span>
               <span class="small text-muted" id="productColorLabel"></span>
@@ -69,9 +88,12 @@
             <div class="pdp-swatch-row" id="productColorSwatches"></div>
           </div>
 
-          <!-- Size buttons -->
+          <!-- Size buttons + size guide -->
           <div class="mb-3" id="productSizeControl" hidden>
-            <span class="form-label d-block mb-2">Size</span>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="form-label mb-0">Size</span>
+              <button type="button" class="btn btn-link btn-sm p-0" id="openSizeGuide">Size guide</button>
+            </div>
             <div class="pdp-size-row" id="productSizeOptions"></div>
           </div>
 
@@ -81,7 +103,7 @@
             <select class="form-select" id="productVariant"></select>
           </div>
 
-          <div class="mb-4">
+          <div class="mb-3">
             <label class="form-label">Quantity</label>
             <div class="qty-control">
               <button type="button" data-qty="minus">−</button>
@@ -89,12 +111,19 @@
               <button type="button" data-qty="plus">+</button>
             </div>
           </div>
+
           <div class="d-flex flex-wrap gap-2 mb-3">
-            <button class="btn btn-primary btn-lg" id="productAddButton" data-add-to-cart disabled>Add to Cart</button>
+            <button class="btn btn-primary btn-lg flex-grow-1" id="productAddButton" data-add-to-cart disabled>Add to Cart</button>
             <button type="button" class="btn btn-outline btn-lg" id="productOpenSheet">Select options</button>
             <button class="btn btn-outline btn-lg" id="productWishlistButton" data-wishlist>
               <i class="bi bi-heart"></i> Wishlist
             </button>
+          </div>
+
+          <!-- Shipping info tag -->
+          <div class="pdp-shipping-tag" id="productShippingTag" role="button" tabindex="0">
+            <div class="pdp-shipping-main" id="productShipping">Calculating shipping…</div>
+            <div class="pdp-shipping-eta small" id="productShippingEta"></div>
           </div>
         </div>
       </div>
@@ -151,6 +180,13 @@
     <div class="variant-sheet-handle"></div>
     <button type="button" class="variant-sheet-close" id="variantSheetClose" aria-label="Close">&times;</button>
     <div class="variant-sheet-body">
+      <div class="variant-sheet-header d-flex gap-3 align-items-start mb-3">
+        <img id="sheetProductThumb" class="variant-sheet-thumb" alt="" width="72" height="72" hidden />
+        <div class="flex-grow-1">
+          <div class="fw-semibold" id="sheetProductTitle"></div>
+          <div class="small text-muted" id="sheetVariantLabel"></div>
+        </div>
+      </div>
       <div class="variant-sheet-colors" id="sheetColorRow"></div>
       <div class="mb-3" id="sheetSizeBlock" hidden>
         <div class="small fw-semibold mb-2">Size</div>
@@ -165,7 +201,14 @@
         </div>
       </div>
       <div class="variant-sheet-summary small" id="sheetSummary"></div>
-      <button type="button" class="btn btn-primary w-100 mt-3" id="sheetAddToCart">Add to Cart</button>
+      <div class="variant-sheet-actions d-flex align-items-center gap-2 mt-3">
+        <button type="button" class="btn btn-outline btn-lg variant-sheet-wish" id="sheetWishlist" data-wishlist aria-label="Wishlist">
+          <i class="bi bi-heart"></i>
+        </button>
+        <button type="button" class="btn btn-primary btn-lg flex-grow-1" id="sheetAddToCart">Add to Cart</button>
+        <button type="button" class="btn btn-outline btn-lg" id="sheetCheckout">Checkout</button>
+      </div>
+      <p class="small text-danger mt-2 mb-0" id="sheetValidationMsg" hidden></p>
     </div>
   </div>
 

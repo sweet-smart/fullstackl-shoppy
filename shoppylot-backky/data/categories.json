@@ -1,0 +1,197 @@
+{
+  "categories": [
+    {
+      "id": "Women",
+      "name": "Women's Fashion",
+      "subcategories": [
+        "Dresses",
+        "Tops",
+        "Bottoms",
+        "Sets",
+        "Activewear",
+        "Swimwear",
+        "Plus Size"
+      ]
+    },
+    {
+      "id": "Men",
+      "name": "Men's Fashion",
+      "subcategories": [
+        "Tops",
+        "Bottoms",
+        "Sets",
+        "Activewear"
+      ]
+    },
+    {
+      "id": "Kids",
+      "name": "Children",
+      "subcategories": [
+        "Girls",
+        "Boys",
+        "Baby",
+        "Twin Girls",
+        "Twin Boys"
+      ]
+    },
+    {
+      "id": "Plus Size",
+      "name": "Plus Size / Curvy",
+      "subcategories": [
+        "Tops",
+        "Dresses",
+        "Bottoms",
+        "Sets"
+      ]
+    },
+    {
+      "id": "Twin Girls",
+      "name": "Twin Girls",
+      "subcategories": [
+        "Sets",
+        "Dresses",
+        "Tops"
+      ]
+    },
+    {
+      "id": "Twin Boys",
+      "name": "Twin Boys",
+      "subcategories": [
+        "Sets",
+        "Tops",
+        "Bottoms"
+      ]
+    },
+    {
+      "id": "Underwear",
+      "name": "Underwear",
+      "subcategories": [
+        "Women's Underwear",
+        "Men's Underwear",
+        "Lingerie"
+      ]
+    },
+    {
+      "id": "Bottoms",
+      "name": "Bottoms",
+      "subcategories": [
+        "Trousers",
+        "Shorts",
+        "Leggings",
+        "Skirts"
+      ]
+    },
+    {
+      "id": "Denim",
+      "name": "Denim",
+      "subcategories": [
+        "Denim Jeans",
+        "Denim Shorts",
+        "Denim Skirts",
+        "Denim Jackets"
+      ]
+    },
+    {
+      "id": "Shoes",
+      "name": "Shoes",
+      "subcategories": [
+        "Sneakers",
+        "Heels",
+        "Boots",
+        "Sandals"
+      ]
+    },
+    {
+      "id": "Bags",
+      "name": "Bags & Luggage",
+      "subcategories": [
+        "Handbags",
+        "Backpacks",
+        "Travel"
+      ]
+    },
+    {
+      "id": "Beauty",
+      "name": "Beauty & Health",
+      "subcategories": [
+        "Skincare",
+        "Hair",
+        "Fragrance"
+      ]
+    },
+    {
+      "id": "Makeup",
+      "name": "Makeup",
+      "subcategories": [
+        "Lip Products",
+        "Face Makeup",
+        "Eye Makeup",
+        "Makeup Accessories"
+      ]
+    },
+    {
+      "id": "Tech",
+      "name": "Electronics",
+      "subcategories": [
+        "Smart Glasses",
+        "Phones",
+        "Phone Accessories",
+        "Audio Devices",
+        "Electronic Gadgets"
+      ]
+    },
+    {
+      "id": "Home",
+      "name": "Home & Living",
+      "subcategories": [
+        "Decor",
+        "Bedding",
+        "Storage"
+      ]
+    },
+    {
+      "id": "Home Appliances",
+      "name": "Home Appliances",
+      "subcategories": [
+        "Kitchen Appliances",
+        "Cleaning Appliances",
+        "Household Electronics"
+      ]
+    },
+    {
+      "id": "Kitchen",
+      "name": "Kitchen",
+      "subcategories": [
+        "Cookware",
+        "Utensils"
+      ]
+    },
+    {
+      "id": "Sports",
+      "name": "Sports",
+      "subcategories": [
+        "Activewear",
+        "Equipment"
+      ]
+    },
+    {
+      "id": "Automotive",
+      "name": "Automotive",
+      "subcategories": [
+        "Interior",
+        "Exterior",
+        "Accessories"
+      ]
+    },
+    {
+      "id": "Adult Toys",
+      "name": "Adult Toys",
+      "subcategories": []
+    },
+    {
+      "id": "Other",
+      "name": "Other",
+      "subcategories": []
+    }
+  ]
+}
