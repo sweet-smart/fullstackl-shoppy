@@ -634,36 +634,22 @@ p { margin-bottom: 0.75rem; }
   display: flex;
   flex-direction: column;
   flex-grow: 1;
-  gap: 8px;
 }
 
 .product-card .product-title {
   font-size: 0.9rem;
   font-weight: 500;
-  margin-bottom: 0;
+  margin-bottom: 4px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.product-card .product-price-row {
-  display: flex;
-  flex-direction: row;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
 }
 
 .product-card .product-price {
   font-weight: 700;
   color: var(--p);
   font-size: 0.95rem;
-  white-space: nowrap;
-  margin-left: auto;
 }
 
 .product-card .product-old-price {
@@ -3299,20 +3285,7 @@ html[data-theme="white"] .size-guide-modal-card {
   display: block;
 }
 
-/* PDP: title left, price beside on wider screens */
-@media (min-width: 768px) {
-  #productContent > .col-lg-6:last-child {
-    display: flex;
-    flex-direction: column;
-  }
-  #productContent #productTitle {
-    margin-bottom: 0.5rem;
-  }
-  #productContent .d-flex.align-items-center.gap-2.mb-3 {
-    flex-wrap: nowrap;
-  }
-}
-
+/* Product name + price on one row */
 .product-card .product-meta-row {
   display: flex;
   flex-direction: row;
@@ -3335,4 +3308,233 @@ html[data-theme="white"] .size-guide-modal-card {
 .product-card .product-meta-row .product-old-price {
   display: block;
   margin-left: 0;
+}
+
+.search-bar .search-camera-btn {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  color: #0f172a;
+  font-size: 1.05rem;
+  line-height: 1;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 3;
+  border-radius: 50%;
+}
+.search-bar .search-camera-btn i {
+  font-size: 1.05rem;
+  color: inherit;
+  pointer-events: none;
+}
+.search-bar .search-camera-btn:hover,
+.search-bar .search-camera-btn:focus-visible {
+  color: var(--p, #e6007e);
+  outline: none;
+}
+.search-bar .search-icon {
+  z-index: 1;
+}
+
+/* ---- Visual search modal (TikTok-style scan) ---- */
+body.visual-search-open {
+  overflow: hidden;
+}
+.visual-search-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 30000;
+  background: #0b0b0f;
+  display: flex;
+  flex-direction: column;
+  color: #fff;
+}
+.visual-search-modal[hidden] {
+  display: none !important;
+}
+.visual-search-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  width: 100%;
+}
+.visual-search-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  gap: 8px;
+}
+.visual-search-close {
+  border: none;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.visual-search-title {
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+.visual-search-spacer {
+  width: 36px;
+}
+.visual-search-stage {
+  position: relative;
+  flex: 1;
+  min-height: 280px;
+  background: #111;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.visual-search-stage video,
+.visual-search-still {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.visual-scan-frame {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(72vw, 280px);
+  height: min(72vw, 280px);
+  transform: translate(-50%, -50%);
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 18px;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  overflow: hidden;
+}
+.visual-scan-frame.is-scanning {
+  border-color: #e6007e;
+}
+.visual-scan-line {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #e6007e, #fff, #e6007e, transparent);
+  box-shadow: 0 0 12px rgba(230, 0, 126, 0.8);
+  animation: visualScanMove 1.6s linear infinite;
+}
+@keyframes visualScanMove {
+  0% { top: 8%; opacity: 0.4; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { top: 90%; opacity: 0.4; }
+}
+.visual-search-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 12px;
+  text-align: center;
+  font-size: 0.85rem;
+  color: rgba(255, 255, 255, 0.9);
+  margin: 0;
+  padding: 0 16px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+.visual-search-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  padding: 18px 16px 12px;
+}
+.visual-gallery-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.12);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 1.2rem;
+  color: #fff;
+}
+.visual-capture-btn {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 4px solid #fff;
+  background: #e6007e;
+  box-shadow: 0 0 0 4px rgba(230, 0, 126, 0.25);
+  cursor: pointer;
+}
+.visual-capture-btn:active {
+  transform: scale(0.96);
+}
+.visual-retake-btn {
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: transparent;
+  color: #fff;
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.visual-search-status {
+  text-align: center;
+  font-size: 0.85rem;
+  color: rgba(255, 255, 255, 0.8);
+  padding: 0 16px 8px;
+  min-height: 1.2em;
+}
+.visual-search-results {
+  max-height: 42vh;
+  overflow: auto;
+  padding: 8px 12px 20px;
+  background: #111;
+}
+.visual-search-results .product-card {
+  background: #1a1a1f;
+  color: #fff;
+  border-color: #2a2a32;
+}
+.visual-search-results .product-title a {
+  color: #fff;
+}
+.visual-search-results .product-price {
+  color: #f9a8d4;
+}
+
+@media (min-width: 768px) {
+  .visual-search-modal {
+    background: rgba(0, 0, 0, 0.72);
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .visual-search-shell {
+    background: #0b0b0f;
+    border-radius: 20px;
+    overflow: hidden;
+    max-height: 90vh;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+  }
+  .visual-search-stage {
+    min-height: 360px;
+    max-height: 420px;
+  }
 }

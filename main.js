@@ -330,7 +330,7 @@
 
   function isProductImage(url) {
     return typeof url === "string" &&
-      (url.startsWith("https://") || url.startsWith("/uploads/"));
+      (url.startsWith("https://") || url.startsWith("http://") || url.startsWith("/uploads/") || url.startsWith("/assets/"));
   }
 
   function updateLoadMoreButtons() {
@@ -357,7 +357,10 @@
     // Full-page preloader only on initial/reset catalog loads (not infinite-scroll pages)
     if (reset) ShopiLotsAPI.showPreloader?.("Loading products…");
     try {
-      await ShopiLotsAPI.currencyReady;
+      await Promise.race([
+        ShopiLotsAPI.currencyReady || Promise.resolve(),
+        new Promise((resolve) => setTimeout(resolve, 2500)),
+      ]);
       const result = await ShopiLotsAPI.getProducts(getCatalogParams(grid));
       if (!result || !Array.isArray(result.items)) {
         throw new Error("The product API returned an invalid catalogue.");
@@ -366,15 +369,15 @@
       // names. Do NOT filter by "CJ Dropshipping"/"AliExpress" here — that hid every product.
       const items = result.items
         .filter((product) => {
-          if (!product || product.status && product.status !== "active") return false;
-          const images = Array.isArray(product.imageUrls) ? product.imageUrls : [];
-          return images.some(isProductImage);
+          if (!product) return false;
+          if (product.status && product.status !== "active") return false;
+          return true;
         })
         .map((product) => ({
-          id: String(product._id),
-          name: product.title,
-          price: Math.round(Number(product.priceKobo) / 100),
-          image: (product.imageUrls || []).find(isProductImage),
+          id: String(product._id || product.id),
+          name: product.title || product.name || "Product",
+          price: Math.round(Number(product.priceKobo != null ? product.priceKobo : (Number(product.price)||0)*100) / 100),
+          image: (product.imageUrls || []).find(isProductImage) || product.image || "",
           supplier: "",
           supplierSku: product.supplier?.sku || "",
           variantId: product.supplier?.variantId || "",
@@ -1232,11 +1235,14 @@
       badge +
       "</div>" +
       '<div class="card-body">' +
-      '<div class=\"product-meta-row\">' + '<h3 class="product-title"><a class="text-decoration-none text-reset" href="' +
+      '<div class="product-meta-row">' +
+      '<h3 class="product-title"><a class="text-decoration-none text-reset" href="' +
       escapeHTML(getProductPath(p.id)) + '">' + escapeHTML(p.name || "Product") + "</a></h3>" +
-      '<div class=\"product-price-wrap\">' + '<span class="product-price">' + ShopiLotsAPI.formatNaira(price) + "</span>" +
+      '<div class="product-price-wrap">' +
+      '<span class="product-price">' + ShopiLotsAPI.formatNaira(price) + "</span>" +
       oldHtml +
-      \"</div></div>\" + action +
+      "</div></div>" +
+      action +
       "</div></article>"
     );
   }
@@ -1899,9 +1905,9 @@
         href +
         '">' +
         String(title).replace(/</g, "&lt;") +
-        '</a></h3><div class="product-meta-row"><div class="product-price-wrap"><span class="product-price">' +
+        '</a></h3><span class="product-price">' +
         price +
-        "</span></div></div></div>";
+        "</span></div>";
       grid.appendChild(card);
     });
   }
