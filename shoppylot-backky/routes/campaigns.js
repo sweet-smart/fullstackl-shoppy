@@ -105,23 +105,30 @@ router.get("/", async (req, res) => {
     const status = req.query.status;
     const filter = {};
     if (status && status !== "all") filter.status = status;
-    const items = await Campaign.find(filter).sort({ displayOrder: 1, createdAt: -1 });
+    const items = await Campaign.find(filter).sort({ displayOrder: 1, createdAt: -1 }).lean();
+    let productsInCampaigns = 0;
+    try {
+      const agg = await Campaign.aggregate([
+        { $project: { n: { $size: { $ifNull: ["$productIds", []] } } } },
+        { $group: { _id: null, total: { $sum: "$n" } } },
+      ]);
+      productsInCampaigns = (agg[0] && agg[0].total) || 0;
+    } catch (_) {
+      productsInCampaigns = items.reduce((n, c) => n + (Array.isArray(c.productIds) ? c.productIds.length : 0), 0);
+    }
     res.json({
       items: items.map(publicCampaign),
+      campaigns: items.map(publicCampaign), // alias for older frontends
       stats: {
         total: await Campaign.countDocuments(),
         published: await Campaign.countDocuments({ status: "published" }),
         draft: await Campaign.countDocuments({ status: "draft" }),
-        productsInCampaigns: (
-          await Campaign.aggregate([
-            { $project: { n: { $size: { $ifNull: ["$productIds", []] } } } },
-            { $group: { _id: null, total: { $sum: "$n" } } },
-          ])
-        )[0]?.total || 0,
+        productsInCampaigns,
       },
     });
   } catch (err) {
-    res.status(500).json({ error: err.message || "Failed to list campaigns" });
+    console.error("[campaigns] list error:", err);
+    res.status(500).json({ error: err.message || "Failed to list campaigns", items: [], campaigns: [], stats: { total: 0, published: 0, draft: 0, productsInCampaigns: 0 } });
   }
 });
 

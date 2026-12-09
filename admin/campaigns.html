@@ -9,19 +9,14 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/style.css" />
   <style>
-    .camp-hero-icon {
-      width: 48px; height: 48px; border-radius: 50%;
-      background: #e6007e; color: #fff;
-      display: inline-flex; align-items: center; justify-content: center;
-      font-size: 1.25rem;
-    }
-    .stat-pill { border-radius: 16px; padding: 16px; }
-    .camp-card { border: 0; border-radius: 16px; overflow: hidden; box-shadow: 0 8px 24px rgba(15,23,42,.06); }
-    .camp-card .cover { width: 100%; height: 160px; object-fit: cover; background: linear-gradient(135deg,#fce7f3,#fbcfe8); }
-    .camp-card .cover-ph { height: 160px; background: linear-gradient(135deg,#fce7f3,#fbcfe8); }
-    .badge-pub { background: #d1fae5; color: #065f46; }
-    .badge-draft { background: #fef3c7; color: #92400e; }
-    .badge-arch { background: #e2e8f0; color: #475569; }
+    .camp-hero-icon { width:48px;height:48px;border-radius:50%;background:#e6007e;color:#fff;display:inline-flex;align-items:center;justify-content:center; }
+    .stat-pill { border-radius:16px;padding:16px; }
+    .camp-card { border:0;border-radius:16px;overflow:hidden;box-shadow:0 8px 24px rgba(15,23,42,.06); }
+    .camp-card .cover { width:100%;height:160px;object-fit:cover;background:linear-gradient(135deg,#fce7f3,#fbcfe8); }
+    .camp-card .cover-ph { height:160px;background:linear-gradient(135deg,#fce7f3,#fbcfe8); }
+    .badge-pub { background:#d1fae5;color:#065f46; }
+    .badge-draft { background:#fef3c7;color:#92400e; }
+    .badge-arch { background:#e2e8f0;color:#475569; }
   </style>
 </head>
 <body>
@@ -31,12 +26,10 @@
       <nav class="admin-nav">
         <a href="dashboard.html"><i class="bi bi-grid"></i> Dashboard</a>
         <a href="products.html"><i class="bi bi-box"></i> Products</a>
-        <a href="bulk-classify.html"><i class="bi bi-tags"></i> Bulk Classification</a>
-        <a href="import.html"><i class="bi bi-cloud-download"></i> Import</a>
-        <a href="orders.html"><i class="bi bi-bag-check"></i> Orders</a>
         <a href="campaigns.html" class="active"><i class="bi bi-megaphone-fill"></i> Campaign Manager</a>
         <a href="campaign-edit.html"><i class="bi bi-plus-circle"></i> Create Campaign</a>
         <a href="homepage-banner.html"><i class="bi bi-image"></i> Homepage Banner</a>
+        <a href="orders.html"><i class="bi bi-bag-check"></i> Orders</a>
         <a href="settings.html"><i class="bi bi-gear"></i> Settings</a>
         <a href="logout.html"><i class="bi bi-box-arrow-right"></i> Logout</a>
       </nav>
@@ -62,36 +55,42 @@
 
       <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
         <h2 class="h5 mb-0">Your Campaigns</h2>
-        <div class="d-flex gap-2">
+        <div class="d-flex gap-2 flex-wrap">
           <select id="statusFilter" class="form-select form-select-sm" style="width:auto">
             <option value="all">All statuses</option>
             <option value="published">Published</option>
             <option value="draft">Draft</option>
             <option value="archived">Archived</option>
           </select>
-          <input type="search" id="campSearch" class="form-control form-control-sm" placeholder="Search campaigns…" style="max-width:200px" />
+          <button type="button" class="btn btn-outline btn-sm" id="btnRefresh">Refresh</button>
         </div>
       </div>
 
+      <div id="campAlert" class="alert alert-warning" hidden></div>
       <p id="campStatus" class="small text-muted" role="status">Loading campaigns…</p>
       <div class="row g-3" id="campaignGrid"></div>
 
-      <div class="card p-4 mt-4 text-center" id="emptyState" hidden>
+      <div class="card p-4 mt-3 text-center" id="emptyState" hidden>
         <h3 class="h5">No campaigns yet</h3>
-        <p class="text-muted">Create your first campaign to showcase themed collections on the storefront.</p>
+        <p class="text-muted mb-3">Create a campaign to show themed collections on the storefront.</p>
         <a href="campaign-edit.html" class="btn btn-primary">Create Campaign</a>
       </div>
     </main>
   </div>
-
   <script src="/api.js"></script>
   <script src="/admin-gate.js"></script>
   <script>
   (function () {
-    const statusEl = document.getElementById("campStatus");
-    const grid = document.getElementById("campaignGrid");
-    const empty = document.getElementById("emptyState");
-    let allItems = [];
+    var statusEl = document.getElementById("campStatus");
+    var grid = document.getElementById("campaignGrid");
+    var empty = document.getElementById("emptyState");
+    var alertBox = document.getElementById("campAlert");
+    var allItems = [];
+
+    function showAlert(msg) {
+      alertBox.hidden = !msg;
+      alertBox.textContent = msg || "";
+    }
 
     function badgeClass(s) {
       if (s === "published") return "badge-pub";
@@ -100,23 +99,16 @@
     }
 
     function render(items) {
-      const q = (document.getElementById("campSearch").value || "").trim().toLowerCase();
-      const filtered = !q ? items : items.filter((c) =>
-        String(c.name || "").toLowerCase().includes(q) ||
-        String(c.hashtag || "").toLowerCase().includes(q) ||
-        String(c.description || "").toLowerCase().includes(q)
-      );
-
       grid.innerHTML = "";
-      empty.hidden = filtered.length > 0;
-      if (!filtered.length) {
-        statusEl.textContent = items.length ? "No campaigns match this filter." : "No campaigns yet.";
+      empty.hidden = items.length > 0;
+      if (!items.length) {
+        statusEl.textContent = "No campaigns yet.";
         return;
       }
-      statusEl.textContent = filtered.length + " campaign" + (filtered.length === 1 ? "" : "s");
-      filtered.forEach((c) => {
-        const cover = (c.slides && c.slides[0] && c.slides[0].imageUrl) || "";
-        const col = document.createElement("div");
+      statusEl.textContent = items.length + " campaign" + (items.length === 1 ? "" : "s");
+      items.forEach(function (c) {
+        var cover = (c.slides && c.slides[0] && c.slides[0].imageUrl) || "";
+        var col = document.createElement("div");
         col.className = "col-md-6 col-lg-4";
         col.innerHTML =
           '<div class="card camp-card h-100">' +
@@ -129,10 +121,8 @@
           '<span class="badge rounded-pill ' + badgeClass(c.status) + '">' + String(c.status || "") + "</span></div>" +
           '<div class="small text-muted mb-2">' + String(c.description || "").replace(/</g, "&lt;").slice(0, 100) + "</div>" +
           '<div class="small mb-3 text-muted">' +
-          '<i class="bi bi-box-seam"></i> ' + (c.productCount || 0) + " products · " +
-          '<i class="bi bi-images"></i> ' + (c.slideCount || 0) + " slides</div>" +
+          (c.productCount || 0) + " products · " + (c.slideCount || 0) + " slides</div>" +
           '<div class="d-flex flex-wrap gap-1">' +
-          '<a class="btn btn-outline btn-sm" href="/collections/' + encodeURIComponent(c.slug || "") + '" target="_blank" rel="noopener">Preview</a>' +
           '<a class="btn btn-outline btn-sm" href="campaign-edit.html?id=' + encodeURIComponent(c._id) + '">Edit</a>' +
           '<button type="button" class="btn btn-outline btn-sm" data-act="toggle" data-id="' + c._id + '" data-status="' + c.status + '">' +
           (c.status === "published" ? "Unpublish" : "Publish") + "</button>" +
@@ -142,57 +132,97 @@
       });
     }
 
+    async function apiGet(path) {
+      if (window.ShopiLotsAPI && typeof ShopiLotsAPI.request === "function") {
+        return ShopiLotsAPI.request(path);
+      }
+      var base = "";
+      try {
+        var token = localStorage.getItem("shopilots_token") || "";
+        var res = await fetch(path, {
+          headers: { Accept: "application/json", Authorization: token ? "Bearer " + token : "" },
+          credentials: "include",
+        });
+        var data = await res.json().catch(function () { return {}; });
+        if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+        return data;
+      } catch (e) {
+        throw e;
+      }
+    }
+
+    async function apiSend(path, method, body) {
+      if (window.ShopiLotsAPI && typeof ShopiLotsAPI.request === "function") {
+        return ShopiLotsAPI.request(path, { method: method, body: body });
+      }
+      var token = localStorage.getItem("shopilots_token") || "";
+      var res = await fetch(path, {
+        method: method,
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          Authorization: token ? "Bearer " + token : "",
+        },
+        credentials: "include",
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      var data = await res.json().catch(function () { return {}; });
+      if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+      return data;
+    }
+
     async function load() {
+      showAlert("");
       statusEl.className = "small text-muted";
       statusEl.textContent = "Loading campaigns…";
       empty.hidden = true;
       grid.innerHTML = "";
       try {
-        if (!window.ShopiLotsAPI || !ShopiLotsAPI.request) {
-          throw new Error("API client missing. Ensure /api.js is loaded.");
-        }
-        if (ShopiLotsAPI.isLoggedIn && !ShopiLotsAPI.isLoggedIn()) {
-          statusEl.className = "small text-danger";
-          statusEl.textContent = "Not logged in as admin. Redirecting to login…";
-          location.href = "login.html?next=" + encodeURIComponent("campaigns.html");
+        var token = "";
+        try { token = localStorage.getItem("shopilots_token") || ""; } catch (_) {}
+        if (!token && !(window.ShopiLotsAPI && ShopiLotsAPI.isLoggedIn && ShopiLotsAPI.isLoggedIn())) {
+          showAlert("You must be logged in as admin. Go to login, then open Campaign Manager again.");
+          statusEl.textContent = "Not authenticated.";
+          empty.hidden = false;
           return;
         }
-        const status = document.getElementById("statusFilter").value;
-        const qs = status && status !== "all" ? ("?status=" + encodeURIComponent(status)) : "";
-        const data = await ShopiLotsAPI.request("/api/campaigns" + qs);
-        allItems = data.items || [];
-        const s = data.stats || {};
+
+        var status = document.getElementById("statusFilter").value;
+        var qs = status && status !== "all" ? ("?status=" + encodeURIComponent(status)) : "";
+        var data = await apiGet("/api/campaigns" + qs);
+        allItems = data.items || data.campaigns || [];
+        if (!Array.isArray(allItems)) allItems = [];
+
+        var s = data.stats || {};
         document.getElementById("stTotal").textContent = s.total != null ? s.total : allItems.length;
-        document.getElementById("stPub").textContent = s.published != null ? s.published : allItems.filter((c) => c.status === "published").length;
-        document.getElementById("stDraft").textContent = s.draft != null ? s.draft : allItems.filter((c) => c.status === "draft").length;
+        document.getElementById("stPub").textContent = s.published != null ? s.published : allItems.filter(function (c) { return c.status === "published"; }).length;
+        document.getElementById("stDraft").textContent = s.draft != null ? s.draft : allItems.filter(function (c) { return c.status === "draft"; }).length;
         document.getElementById("stProducts").textContent = s.productsInCampaigns != null ? s.productsInCampaigns :
-          allItems.reduce((n, c) => n + (c.productCount || 0), 0);
+          allItems.reduce(function (n, c) { return n + (c.productCount || 0); }, 0);
+
         render(allItems);
       } catch (e) {
-        const msg = e && e.message ? e.message : "Failed to load campaigns";
+        var msg = (e && e.message) ? e.message : "Failed to load campaigns";
         statusEl.className = "small text-danger";
-        statusEl.innerHTML =
-          msg +
-          '<br><span class="text-muted">Check: (1) you are logged in as admin (2) server has <code>/api/campaigns</code> mounted (3) Campaign model is registered.</span>' +
-          ' <button type="button" class="btn btn-sm btn-outline mt-2" id="retryCamp">Retry</button>';
-        document.getElementById("retryCamp")?.addEventListener("click", load);
+        statusEl.textContent = msg;
+        showAlert("Could not load campaigns: " + msg + " — Confirm app.use(\"/api/campaigns\", campaignRoutes) is in app.js and the server was restarted.");
         empty.hidden = false;
       }
     }
 
     document.getElementById("statusFilter").addEventListener("change", load);
-    document.getElementById("campSearch").addEventListener("input", () => render(allItems));
-    grid.addEventListener("click", async (e) => {
-      const btn = e.target.closest("[data-act]");
+    document.getElementById("btnRefresh").addEventListener("click", load);
+    grid.addEventListener("click", async function (e) {
+      var btn = e.target.closest("[data-act]");
       if (!btn) return;
-      const id = btn.getAttribute("data-id");
+      var id = btn.getAttribute("data-id");
       try {
         if (btn.getAttribute("data-act") === "del") {
-          if (!confirm("Delete this campaign? Products stay in the store.")) return;
-          await ShopiLotsAPI.request("/api/campaigns/" + id, { method: "DELETE" });
+          if (!confirm("Delete this campaign?")) return;
+          await apiSend("/api/campaigns/" + id, "DELETE");
         } else if (btn.getAttribute("data-act") === "toggle") {
-          const next = btn.getAttribute("data-status") === "published" ? "draft" : "published";
-          await ShopiLotsAPI.request("/api/campaigns/" + id, { method: "PATCH", body: { status: next } });
+          var next = btn.getAttribute("data-status") === "published" ? "draft" : "published";
+          await apiSend("/api/campaigns/" + id, "PATCH", { status: next });
         }
         await load();
       } catch (err) {
