@@ -297,8 +297,6 @@ function getApiBase() {
     base: API_BASE,
     request,
     getToken,
-    base: API_BASE,
-    request,
     getUser,
     setAuth,
     clearAuth,

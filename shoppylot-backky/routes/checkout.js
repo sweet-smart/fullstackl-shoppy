@@ -97,10 +97,15 @@ router.post(
       while (await Order.findOne({ orderNumber })) {
         orderNumber = Order.generateOrderNumber();
       }
+      let shopilotsTrackingRef = await Order.generateTrackingRef();
+      while (await Order.findOne({ shopilotsTrackingRef })) {
+        shopilotsTrackingRef = await Order.generateTrackingRef();
+      }
 
       const order = await Order.create({
         userId: req.user._id,
         orderNumber,
+        shopilotsTrackingRef,
         items: orderItems,
         totalKobo,
         shippingKobo: SHIPPING_KOBO,
@@ -129,6 +134,7 @@ router.post(
         userId: req.user._id,
         orderId: order._id,
         orderNumber: order.orderNumber,
+        shopilotsTrackingRef,
         type: "system",
         title: "Order created",
         body: `Order ${order.orderNumber} created. Complete payment to confirm.`,
@@ -139,6 +145,7 @@ router.post(
         order: {
           id: order._id,
           orderNumber: order.orderNumber,
+        shopilotsTrackingRef,
           totalKobo: order.totalKobo,
           status: order.status,
         },

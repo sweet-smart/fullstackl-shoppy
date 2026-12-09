@@ -59,6 +59,52 @@ const orderSchema = new mongoose.Schema(
       lastEvent: String,
       lastEventAt: Date,
     },
+    /** Customer-facing ShopiLots reference (not a courier number) */
+    shopilotsTrackingRef: { type: String, unique: true, sparse: true, index: true },
+    shipments: [
+      {
+        supplierName: String,
+        supplierOrderId: String,
+        carrier: String,
+        trackingNumber: String,
+        trackingUrl: String,
+        method: String,
+        status: {
+          type: String,
+          enum: [
+            "pending",
+            "processing",
+            "warehouse",
+            "dispatched",
+            "in_transit",
+            "destination_country",
+            "customs",
+            "local_delivery",
+            "out_for_delivery",
+            "delivered",
+            "exception",
+            "returned",
+            "cancelled",
+          ],
+          default: "pending",
+        },
+        estimatedDeliveryStart: Date,
+        estimatedDeliveryEnd: Date,
+        actualDispatchAt: Date,
+        actualDeliveryAt: Date,
+        lastSyncAt: Date,
+        events: [
+          {
+            status: String,
+            description: String,
+            location: String,
+            occurredAt: Date,
+            source: { type: String, default: "supplier" },
+            raw: String,
+          },
+        ],
+      },
+    ],
     supplierOrderRef: String,
     cjFulfillment: {
       status: {
@@ -87,6 +133,22 @@ const orderSchema = new mongoose.Schema(
 orderSchema.statics.generateOrderNumber = function () {
   const n = Math.floor(10000 + Math.random() * 90000);
   return "SL" + n;
+};
+
+orderSchema.statics.generateTrackingRef = async function () {
+  const year = new Date().getFullYear();
+  const prefix = `SHOP-${year}-`;
+  const latest = await this.findOne({ shopilotsTrackingRef: new RegExp("^" + prefix) })
+    .sort({ shopilotsTrackingRef: -1 })
+    .select("shopilotsTrackingRef")
+    .lean();
+  let n = 1;
+  if (latest && latest.shopilotsTrackingRef) {
+    const part = latest.shopilotsTrackingRef.split("-").pop();
+    const parsed = parseInt(part, 10);
+    if (Number.isFinite(parsed)) n = parsed + 1;
+  }
+  return prefix + String(n).padStart(6, "0");
 };
 
 module.exports = mongoose.model("Order", orderSchema);

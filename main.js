@@ -552,6 +552,18 @@
             d.classList.toggle("active", i === index);
           });
         }
+        let counter = document.getElementById("pdpImageCounter");
+        if (!counter && mainImage) {
+          counter = document.createElement("span");
+          counter.id = "pdpImageCounter";
+          counter.className = "pdp-image-counter";
+          mainImage.style.position = mainImage.style.position || "relative";
+          mainImage.appendChild(counter);
+        }
+        if (counter && images.length) {
+          counter.textContent = (index + 1) + "/" + images.length;
+          counter.hidden = images.length < 2;
+        }
       };
 
       const thumbs = document.getElementById("productThumbs");
@@ -1533,10 +1545,375 @@
     observer.observe(sentinel);
   }
 
+  // ---------- Camera / visual product search ----------
+  function initCameraSearch() {
+    document.querySelectorAll(".search-bar").forEach((bar) => {
+      if (bar.querySelector(".search-camera-btn")) return;
+      // Never on destination/location search fields
+      if (bar.closest("#destPanel") || bar.id === "destSearch") return;
+      const input = bar.querySelector("input[type='search'], input[type='text']");
+      if (!input) return;
+      bar.classList.add("has-camera");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "search-camera-btn";
+      btn.title = "Search by image";
+      btn.setAttribute("aria-label", "Search by image");
+      btn.innerHTML = '<i class="bi bi-camera" aria-hidden="true"></i>';
+      bar.appendChild(btn);
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openVisualSearch();
+      });
+    });
+  }
+
+  let visualStream = null;
+
+  function stopVisualCamera() {
+    if (visualStream) {
+      visualStream.getTracks().forEach((tr) => tr.stop());
+      visualStream = null;
+    }
+    const video = document.getElementById("visualSearchVideo");
+    if (video) video.srcObject = null;
+  }
+
+  function openVisualSearch() {
+    let modal = document.getElementById("visualSearchModal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "visualSearchModal";
+      modal.className = "visual-search-modal";
+      modal.setAttribute("role", "dialog");
+      modal.setAttribute("aria-modal", "true");
+      modal.setAttribute("aria-label", "Visual product search");
+      modal.innerHTML =
+        '<div class="visual-search-shell">' +
+        '  <div class="visual-search-top">' +
+        '    <button type="button" class="visual-search-close" id="visualSearchClose" aria-label="Close">&times;</button>' +
+        '    <span class="visual-search-title">Visual search</span>' +
+        '    <span class="visual-search-spacer"></span>' +
+        "  </div>" +
+        '  <div class="visual-search-stage" id="visualSearchStage">' +
+        '    <video id="visualSearchVideo" playsinline autoplay muted></video>' +
+        '    <canvas id="visualSearchCanvas" hidden></canvas>' +
+        '    <img id="visualSearchStill" class="visual-search-still" hidden alt="Captured" />' +
+        '    <div class="visual-scan-frame" id="visualScanFrame">' +
+        '      <div class="visual-scan-line" id="visualScanLine" hidden></div>' +
+        "    </div>" +
+        '    <p class="visual-search-hint" id="visualSearchHint">Position the item inside the frame to search</p>' +
+        "  </div>" +
+        '  <div class="visual-search-controls" id="visualSearchControls">' +
+        '    <label class="visual-gallery-btn" title="Upload from gallery">' +
+        '      <i class="bi bi-image"></i>' +
+        '      <input type="file" id="visualSearchFile" accept="image/*" hidden />' +
+        "    </label>" +
+        '    <button type="button" class="visual-capture-btn" id="visualCaptureBtn" aria-label="Capture photo"></button>' +
+        '    <button type="button" class="visual-retake-btn" id="visualRetakeBtn" hidden>Retake</button>' +
+        "  </div>" +
+        '  <div class="visual-search-status" id="visualSearchStatus" role="status"></div>' +
+        '  <div class="visual-search-results product-grid" id="visualSearchResults"></div>' +
+        "</div>";
+      document.body.appendChild(modal);
+
+      modal.querySelector("#visualSearchClose").addEventListener("click", closeVisualSearch);
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal) closeVisualSearch();
+      });
+
+      modal.querySelector("#visualCaptureBtn").addEventListener("click", captureFromCamera);
+      modal.querySelector("#visualRetakeBtn").addEventListener("click", () => {
+        resetVisualStage();
+        startCameraPreview();
+      });
+      modal.querySelector("#visualSearchFile").addEventListener("change", async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        stopVisualCamera();
+        const still = document.getElementById("visualSearchStill");
+        const video = document.getElementById("visualSearchVideo");
+        if (video) video.hidden = true;
+        still.src = URL.createObjectURL(file);
+        still.hidden = false;
+        document.getElementById("visualCaptureBtn").hidden = true;
+        document.getElementById("visualRetakeBtn").hidden = false;
+        document.getElementById("visualSearchHint").textContent = "Image selected — searching…";
+        await runVisualSearch(file);
+      });
+    }
+
+    modal.hidden = false;
+    document.body.classList.add("visual-search-open");
+    document.getElementById("visualSearchResults").innerHTML = "";
+    document.getElementById("visualSearchStatus").textContent = "";
+    resetVisualStage();
+    startCameraPreview();
+  }
+
+  function closeVisualSearch() {
+    stopVisualCamera();
+    const modal = document.getElementById("visualSearchModal");
+    if (modal) modal.hidden = true;
+    document.body.classList.remove("visual-search-open");
+    setScanAnimating(false);
+  }
+
+  function resetVisualStage() {
+    const still = document.getElementById("visualSearchStill");
+    const video = document.getElementById("visualSearchVideo");
+    if (still) {
+      still.hidden = true;
+      still.removeAttribute("src");
+    }
+    if (video) video.hidden = false;
+    const cap = document.getElementById("visualCaptureBtn");
+    const ret = document.getElementById("visualRetakeBtn");
+    if (cap) cap.hidden = false;
+    if (ret) ret.hidden = true;
+    const hint = document.getElementById("visualSearchHint");
+    if (hint) hint.textContent = "Position the item inside the frame to search";
+    setScanAnimating(false);
+  }
+
+  async function startCameraPreview() {
+    const status = document.getElementById("visualSearchStatus");
+    const video = document.getElementById("visualSearchVideo");
+    stopVisualCamera();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (status) {
+        status.textContent =
+          "Live camera is not available in this browser. Use the gallery button to upload a photo.";
+      }
+      return;
+    }
+    try {
+      visualStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      });
+      if (video) {
+        video.srcObject = visualStream;
+        video.hidden = false;
+        await video.play().catch(() => {});
+      }
+      if (status) status.textContent = "";
+    } catch (err) {
+      if (status) {
+        status.textContent =
+          "Camera access denied or unavailable. Use the gallery button to upload a photo instead.";
+      }
+    }
+  }
+
+  function setScanAnimating(on) {
+    const line = document.getElementById("visualScanLine");
+    const frame = document.getElementById("visualScanFrame");
+    if (line) line.hidden = !on;
+    if (frame) frame.classList.toggle("is-scanning", !!on);
+  }
+
+  async function captureFromCamera() {
+    const video = document.getElementById("visualSearchVideo");
+    const canvas = document.getElementById("visualSearchCanvas");
+    const still = document.getElementById("visualSearchStill");
+    if (!video || !canvas || video.hidden || !visualStream) {
+      document.getElementById("visualSearchStatus").textContent =
+        "Camera not ready. Try uploading a photo instead.";
+      return;
+    }
+    const w = video.videoWidth || 640;
+    const h = video.videoHeight || 480;
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(video, 0, 0, w, h);
+
+    // Prefer center crop (scan frame region) for object focus
+    const cropSize = Math.min(w, h) * 0.72;
+    const sx = (w - cropSize) / 2;
+    const sy = (h - cropSize) / 2;
+    const crop = document.createElement("canvas");
+    crop.width = 512;
+    crop.height = 512;
+    crop.getContext("2d").drawImage(canvas, sx, sy, cropSize, cropSize, 0, 0, 512, 512);
+
+    stopVisualCamera();
+    video.hidden = true;
+    still.src = crop.toDataURL("image/jpeg", 0.88);
+    still.hidden = false;
+    document.getElementById("visualCaptureBtn").hidden = true;
+    document.getElementById("visualRetakeBtn").hidden = false;
+    document.getElementById("visualSearchHint").textContent = "Scanning…";
+
+    const blob = await new Promise((resolve) => crop.toBlob(resolve, "image/jpeg", 0.88));
+    await runVisualSearch(blob || canvasToBlobFallback(crop));
+  }
+
+  function canvasToBlobFallback(canvas) {
+    const data = canvas.toDataURL("image/jpeg", 0.88);
+    const bin = atob(data.split(",")[1] || "");
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: "image/jpeg" });
+  }
+
+  function averageColorFromSource(source) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        try {
+          const canvas = document.createElement("canvas");
+          const size = 48;
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext("2d", { willReadFrequently: true });
+          ctx.drawImage(img, 0, 0, size, size);
+          const data = ctx.getImageData(0, 0, size, size).data;
+          let r = 0, g = 0, b = 0, n = 0;
+          // Also compute simple edge/variance proxy for shape-ish discrimination
+          let varAcc = 0;
+          let prev = null;
+          for (let i = 0; i < data.length; i += 4) {
+            if (data[i + 3] < 20) continue;
+            const pr = data[i], pg = data[i + 1], pb = data[i + 2];
+            r += pr; g += pg; b += pb; n++;
+            const lum = 0.299 * pr + 0.587 * pg + 0.114 * pb;
+            if (prev != null) varAcc += Math.abs(lum - prev);
+            prev = lum;
+          }
+          if (!n) return resolve(null);
+          resolve({ r: r / n, g: g / n, b: b / n, texture: varAcc / n });
+        } catch (_) {
+          resolve(null);
+        }
+      };
+      img.onerror = () => resolve(null);
+      if (typeof source === "string") img.src = source;
+      else img.src = URL.createObjectURL(source);
+    });
+  }
+
+  function colorDistance(a, b) {
+    if (!a || !b) return 1e9;
+    const dr = a.r - b.r, dg = a.g - b.g, db = a.b - b.b;
+    const dt = (a.texture || 0) - (b.texture || 0);
+    return Math.sqrt(dr * dr + dg * dg + db * db) + Math.abs(dt) * 0.15;
+  }
+
+  async function runVisualSearch(fileOrBlob) {
+    const status = document.getElementById("visualSearchStatus");
+    const results = document.getElementById("visualSearchResults");
+    results.innerHTML = "";
+    status.textContent = "Analysing image…";
+    setScanAnimating(true);
+    const base = (window.ShopiLotsAPI && ShopiLotsAPI.API_BASE) || (window.ShopiLotsAPI && ShopiLotsAPI.base) || "";
+
+    try {
+      // Try external vision service first
+      let external = null;
+      try {
+        const form = new FormData();
+        form.append("image", fileOrBlob, "capture.jpg");
+        const res = await fetch(base + "/api/products/visual-search", {
+          method: "POST",
+          body: form,
+          credentials: "include",
+        });
+        if (res.ok) {
+          const data = await res.json();
+          external = data.products || data.items || [];
+        }
+      } catch (_) {}
+
+      if (external && external.length) {
+        setScanAnimating(false);
+        renderVisualResults(external);
+        status.textContent = "Found " + external.length + " similar products";
+        return;
+      }
+
+      // Local visual ranking against catalogue
+      status.textContent = "Matching against ShopiLots catalogue…";
+      const queryFeat = await averageColorFromSource(fileOrBlob);
+      const localRes = await fetch(base + "/api/products/visual-search/local", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ limit: 48 }),
+      });
+      if (!localRes.ok) {
+        const err = await localRes.json().catch(() => ({}));
+        throw new Error(err.error || "Visual search unavailable");
+      }
+      const localData = await localRes.json();
+      const candidates = localData.products || [];
+      if (!queryFeat) {
+        setScanAnimating(false);
+        renderVisualResults(candidates.slice(0, 12));
+        status.textContent = "Showing recent products (could not read image features).";
+        return;
+      }
+      const scored = [];
+      for (const prod of candidates) {
+        const url = (prod.imageUrls && prod.imageUrls[0]) || prod.image || "";
+        if (!url) continue;
+        const feat = await averageColorFromSource(url);
+        scored.push({ prod, dist: colorDistance(queryFeat, feat) });
+      }
+      scored.sort((a, b) => a.dist - b.dist);
+      const tight = scored.filter((s) => s.dist < 110).slice(0, 12).map((s) => s.prod);
+      const top = tight.length ? tight : scored.slice(0, 8).map((s) => s.prod);
+      setScanAnimating(false);
+      renderVisualResults(top);
+      status.textContent = top.length
+        ? "Found " + top.length + " visually similar products"
+        : "No similar products found. Try another photo.";
+    } catch (err) {
+      setScanAnimating(false);
+      status.textContent = err.message || "Visual search failed.";
+    }
+  }
+
+  function renderVisualResults(products) {
+    const grid = document.getElementById("visualSearchResults");
+    if (!grid) return;
+    grid.innerHTML = "";
+    if (!products.length) {
+      grid.innerHTML = '<p class="small text-muted">No matches. Try a clearer photo of the product.</p>';
+      return;
+    }
+    products.forEach((p) => {
+      const id = p._id || p.id;
+      const title = p.title || p.name || "Product";
+      const img = (p.imageUrls && p.imageUrls[0]) || p.image || "";
+      const priceKobo = p.priceKobo != null ? p.priceKobo : Math.round(Number(p.price || 0) * 100);
+      const price = window.ShopiLotsAPI ? ShopiLotsAPI.formatNaira(priceKobo / 100) : "₦" + (priceKobo / 100).toLocaleString();
+      const href = typeof getProductPath === "function" ? getProductPath(id) : ("/pages/product.html?id=" + id);
+      const card = document.createElement("article");
+      card.className = "card product-card";
+      card.innerHTML =
+        '<div class="product-img-wrap"><a href="' + href + '"><img class="product-img" src="' +
+        String(img).replace(/"/g, "&quot;") +
+        '" alt="" loading="lazy" /></a></div><div class="card-body"><h3 class="product-title"><a href="' +
+        href +
+        '">' +
+        String(title).replace(/</g, "&lt;") +
+        '</a></h3><span class="product-price">' +
+        price +
+        "</span></div>";
+      grid.appendChild(card);
+    });
+  }
+
+
   function start() {
     init();
     initSearchAndFilter();
     initInfiniteScroll();
+    initCameraSearch();
   }
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", start, { once: true });

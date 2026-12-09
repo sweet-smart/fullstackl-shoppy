@@ -48,15 +48,16 @@
   <main class="page-content">
     <div class="container-fluid-custom py-4">
       <h1 class="mb-2">Track your order</h1>
-      <p class="text-muted mb-4">Enter your ShopiLots order number (e.g. SL10248). You must be logged in with the account that placed the order.</p>
+      <p class="text-muted mb-4">Enter your order number (e.g. SL10248) or ShopiLots tracking reference (SHOP-2026-000001). Guests must also enter the email on the order.</p>
 
-      <div class="card p-4 mb-4">
-        <div class="input-group" style="max-width:520px;">
-          <input type="text" class="form-control" id="orderInput" placeholder="Order number (SL…)" autocomplete="off" />
-          <button type="button" class="btn btn-primary" id="btnTrack">Track</button>
-        </div>
+      <div class="card p-4 mb-4" style="max-width:520px;">
+        <label class="form-label small" for="orderInput">Order number or tracking reference</label>
+        <input type="text" class="form-control mb-2" id="orderInput" placeholder="SL… or SHOP-2026-…" autocomplete="off" />
+        <label class="form-label small" for="emailInput">Email on the order</label>
+        <input type="email" class="form-control mb-3" id="emailInput" placeholder="you@example.com" autocomplete="email" />
+        <button type="button" class="btn btn-primary" id="btnTrack">Track</button>
         <p id="trackError" class="text-danger small mt-2 mb-0" style="display:none;"></p>
-        <p id="trackHint" class="small text-muted mt-2 mb-0">Linked to your account · status updates from payment &amp; supplier fulfilment</p>
+        <p id="trackHint" class="small text-muted mt-2 mb-0">Shows order status, carrier tracking number when available, and shipment timeline.</p>
       </div>
 
       <div id="trackResult" class="track-result">
@@ -234,22 +235,35 @@
       async function track() {
         hideError();
         var num = (document.getElementById("orderInput").value || "").trim().toUpperCase();
+        var emailEl = document.getElementById("emailInput");
+        var email = emailEl ? (emailEl.value || "").trim().toLowerCase() : "";
         if (!num) {
-          showError("Enter your order number.");
-          return;
-        }
-        if (!window.ShopiLotsAPI || !ShopiLotsAPI.isLoggedIn()) {
-          showError("Please log in first to track your order.");
-          setTimeout(function () {
-            location.href = "login.html?next=" + encodeURIComponent("track-order.html?order=" + num);
-          }, 1200);
+          showError("Enter your order number or ShopiLots tracking reference (SHOP-YYYY-######).");
           return;
         }
         var btn = document.getElementById("btnTrack");
         btn.disabled = true;
         btn.textContent = "Loading…";
         try {
-          var data = await ShopiLotsAPI.trackOrder(num);
+          var data;
+          if (window.ShopiLotsAPI && ShopiLotsAPI.isLoggedIn && ShopiLotsAPI.isLoggedIn()) {
+            data = await ShopiLotsAPI.trackOrder(num);
+          } else {
+            if (!email) {
+              showError("Enter the email used for the order, or log in.");
+              btn.disabled = false;
+              btn.textContent = "Track";
+              return;
+            }
+            var base = (ShopiLotsAPI && (ShopiLotsAPI.base || ShopiLotsAPI.API_BASE)) || "";
+            var res = await fetch(base + "/api/orders/track-public", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Accept: "application/json" },
+              body: JSON.stringify({ orderNumber: num, email: email }),
+            });
+            data = await res.json().catch(function () { return {}; });
+            if (!res.ok) throw new Error(data.error || "Could not find that order");
+          }
           renderResult(data);
         } catch (err) {
           document.getElementById("trackResult").classList.remove("show");

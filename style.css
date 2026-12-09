@@ -3204,52 +3204,83 @@ html[data-theme="white"] .size-guide-modal-card {
 }
 
 
-/* PDP dual pricing boxes */
-.pdp-price-row {
+/* Two-row category grid — horizontal scroll only inside this container */
+.category-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  grid-template-rows: repeat(2, auto);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(88px, 100px);
+  gap: 10px 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+  padding: 4px 2px 10px;
+  max-width: 100%;
+  overscroll-behavior-x: contain;
 }
-@media (max-width: 420px) {
-  .pdp-price-row { grid-template-columns: 1fr; }
+.category-row::-webkit-scrollbar { height: 4px; }
+.category-row::-webkit-scrollbar-thumb { background: rgba(230,0,126,0.35); border-radius: 4px; }
+.category-tile {
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-decoration: none;
+  color: inherit;
+  width: 88px;
 }
-.pdp-price-box {
+.category-photo-wrap {
+  width: 72px;
+  height: 72px;
   border-radius: 14px;
-  padding: 12px 14px;
-  border: 1px solid rgba(230, 0, 126, 0.18);
-  background: rgba(230, 0, 126, 0.06);
+  overflow: hidden;
+  background: #f8fafc;
+  border: 1px solid var(--bd, #e2e8f0);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
-.pdp-price-box--bulk {
-  background: rgba(15, 23, 42, 0.04);
-  border-color: var(--bd, #e2e8f0);
+.category-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain; /* full photo visible, no aggressive crop */
+  object-position: center;
 }
-html[data-theme="white"] .pdp-price-box {
-  background: rgba(15, 23, 42, 0.04);
-}
-.pdp-price-label {
+.category-label {
+  margin-top: 6px;
   font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--p, #e6007e);
-  margin-bottom: 4px;
+  font-weight: 600;
+  text-align: center;
+  line-height: 1.2;
+  max-width: 88px;
 }
-.pdp-price-box--bulk .pdp-price-label { color: var(--ink, #0f172a); opacity: 0.7; }
-.pdp-discount-badge {
-  display: inline-block;
-  background: var(--p, #e6007e);
+/* Gallery counter */
+.pdp-image-counter {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  background: rgba(0,0,0,0.55);
   color: #fff;
   font-size: 0.75rem;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 999px;
-}
-.pdp-bulk-lines {
-  font-size: 0.92rem;
   font-weight: 600;
-  line-height: 1.45;
+  padding: 3px 8px;
+  border-radius: 999px;
+  z-index: 2;
+  pointer-events: none;
 }
-.pdp-sold-count, .pdp-sold-count-inline {
-  font-size: 0.8rem;
-  margin-bottom: 4px;
+.product-gallery .main-image,
+.product-gallery #productMainImage {
+  position: relative;
+  overflow: hidden;
+}
+.product-gallery {
+  display: block;
+}
+.product-gallery .main-image img,
+#productMainImage img {
+  width: 100%;
+  max-height: 480px;
+  object-fit: contain;
+  display: block;
 }

@@ -16,6 +16,9 @@ const { getCountryFromRequest, getCurrencyForCountry, getRateFromNgn } = require
 
 const authRoutes = require("./routes/auth");
 const productRoutes = require("./routes/products");
+const supportRoutes = require("./routes/support");
+const campaignRoutes = require("./routes/campaigns");
+const categoryRoutes = require("./routes/categories");
 const cartRoutes = require("./routes/cart");
 const checkoutRoutes = require("./routes/checkout");
 const orderRoutes = require("./routes/orders");
@@ -24,7 +27,6 @@ const adminRoutes = require("./routes/admin");
 const uploadRoutes = require("./routes/upload");
 const paymentRoutes = require("./routes/payments");
 const aliexpressRoutes = require("./routes/aliexpress");
-const supportRoutes = require("./routes/support");
 
 const { router: paystackWebhook } = require("./webhooks/paystack");
 
@@ -192,6 +194,9 @@ app.get("/api/locale/currency/:code", async (req, res, next) => {
 
 app.use("/api/auth", authRoutes);
 app.use("/api/products", productRoutes);
+app.use("/api/support", supportRoutes);
+app.use("/api/campaigns", campaignRoutes);
+app.use("/api/categories", categoryRoutes);
 app.use("/api/cart", cartRoutes);
 app.use("/api/checkout", checkoutRoutes);
 app.use("/api/orders", orderRoutes);
@@ -200,7 +205,6 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/upload", uploadRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/aliexpress", aliexpressRoutes);
-app.use("/api/support", supportRoutes);
 
 // ==========================================
 // ADMIN LOGIN PAGE

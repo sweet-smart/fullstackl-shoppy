@@ -306,8 +306,6 @@ router.post("/import", async (req, res) => {
       url,
       supplierName: expectedSupplierName,
       priceKobo,
-      oldPriceKobo,
-      unitsSold,
       title,
       description,
       category,
@@ -471,18 +469,11 @@ router.post("/import", async (req, res) => {
         Number.MAX_SAFE_INTEGER
       )
       : basePrice;
-    const resolvedOldPrice = oldPriceKobo != null && oldPriceKobo !== ""
-      ? Number(oldPriceKobo)
-      : null;
     const product = await Product.create({
       title: productTitle,
       description: cleanProductDescription(description ?? data.description ?? ""),
       brand: String(brand ?? data.brand ?? "").slice(0, 120),
       priceKobo: productPrice,
-      oldPriceKobo: Number.isSafeInteger(resolvedOldPrice) && resolvedOldPrice > productPrice
-        ? resolvedOldPrice
-        : (Number.isSafeInteger(resolvedOldPrice) && resolvedOldPrice > 0 ? resolvedOldPrice : null),
-      unitsSold: Math.max(0, Number(unitsSold) || 0),
       category: String(category || data.category || "Other").slice(0, 100),
       subcategory: String(subcategory || data.subcategory || "").slice(0, 100),
       productType: String(productType || data.productType || "").slice(0, 100),

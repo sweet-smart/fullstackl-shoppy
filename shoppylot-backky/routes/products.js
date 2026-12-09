@@ -1,4 +1,6 @@
 const express = require("express");
+const multer = require("multer");
+const axios = require("axios");
 const Product = require("../models/Product");
 const Review = require("../models/Review");
 const Order = require("../models/Order");
@@ -53,8 +55,6 @@ function toPublicProduct(product) {
     brand: product.brand,
     priceKobo: product.priceKobo,
     oldPriceKobo: product.oldPriceKobo,
-    unitsSold: product.unitsSold || 0,
-    bulkPricing: product.bulkPricing || { enabled: false, tiers: [] },
     category: product.category,
     subcategory: product.subcategory,
     productType: product.productType,
@@ -224,5 +224,83 @@ router.post("/:id/reviews", protect, async (req, res) => {
     res.status(400).json({ error: err.message || "Could not save review" });
   }
 });
+
+
+// ---------- Visual product search ----------
+const visualUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter(_req, file, cb) {
+    const ok = /^image\/(jpeg|png|webp|gif)$/i.test(file.mimetype);
+    cb(ok ? null : new Error("Only JPEG, PNG, WebP, and GIF images are allowed"), ok);
+  },
+});
+
+// POST /api/products/visual-search/local — catalogue images for client ranking
+router.post("/visual-search/local", async (req, res) => {
+  try {
+    const limit = Math.min(80, Math.max(8, Number(req.body?.limit) || 48));
+    const items = await Product.find({
+      status: "active",
+      imageUrls: { $elemMatch: { $regex: /^(https:\/\/|\/uploads\/)/ } },
+    })
+      .sort({ updatedAt: -1 })
+      .limit(limit);
+    res.json({ products: items.filter(isListable).map(toPublicProduct) });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Could not load products for visual search" });
+  }
+});
+
+// POST /api/products/visual-search — optional external service
+router.post("/visual-search", (req, res) => {
+  visualUpload.single("image")(req, res, async (err) => {
+    if (err) return res.status(400).json({ error: err.message || "Invalid image" });
+    if (!req.file) return res.status(400).json({ error: "Image file required" });
+
+    const serviceUrl = process.env.VISUAL_SEARCH_URL;
+    if (!serviceUrl) {
+      return res.status(501).json({
+        error: "External visual search is not configured",
+        code: "VISUAL_SEARCH_NOT_CONFIGURED",
+        hint: "Set VISUAL_SEARCH_URL (and optional VISUAL_SEARCH_API_KEY), or use client-side local ranking.",
+      });
+    }
+
+    try {
+      const FormData = require("form-data");
+      const form = new FormData();
+      form.append("image", req.file.buffer, {
+        filename: req.file.originalname || "capture.jpg",
+        contentType: req.file.mimetype,
+      });
+      const headers = { ...form.getHeaders() };
+      if (process.env.VISUAL_SEARCH_API_KEY) {
+        headers.Authorization = "Bearer " + process.env.VISUAL_SEARCH_API_KEY;
+      }
+      const response = await axios.post(serviceUrl, form, {
+        headers,
+        timeout: 30000,
+        maxContentLength: 10 * 1024 * 1024,
+      });
+      const payload = response.data || {};
+      // Expect { productIds: [] } or { products: [] } or { ids: [] }
+      let products = payload.products || [];
+      const ids = payload.productIds || payload.ids || [];
+      if (!products.length && ids.length) {
+        const found = await Product.find({ _id: { $in: ids }, status: "active" });
+        products = found.filter(isListable).map(toPublicProduct);
+      } else if (products.length) {
+        products = products.filter(isListable).map((p) => (p._id ? toPublicProduct(p) : p));
+      }
+      res.json({ products, source: "external" });
+    } catch (e) {
+      console.error("visual-search external error:", e.message);
+      res.status(502).json({ error: "Visual search service failed: " + (e.message || "unknown") });
+    }
+  });
+});
+
 
 module.exports = router;
