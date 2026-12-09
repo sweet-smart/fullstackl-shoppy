@@ -45,6 +45,18 @@ const productSchema = new mongoose.Schema(
     brand: { type: String, default: "" },
     priceKobo: { type: Number, required: true, min: 0 },
     oldPriceKobo: { type: Number, default: null },
+    /** Admin-managed display of units sold (not invented at runtime). */
+    unitsSold: { type: Number, min: 0, default: 0 },
+    bulkPricing: {
+      enabled: { type: Boolean, default: false },
+      tiers: [
+        {
+          minQty: { type: Number, min: 2, required: true },
+          priceKobo: { type: Number, min: 1, required: true },
+        },
+      ],
+    },
+
     category: { type: String, index: true },
     subcategory: { type: String, default: "" },
     productType: { type: String, default: "" },
@@ -105,15 +117,6 @@ const productSchema = new mongoose.Schema(
     },
     importStatus: { type: String, default: "imported" },
     importedAt: { type: Date, default: Date.now },
-    classification: {
-      colours: { type: [String], default: [] },
-      sizes: { type: [String], default: [] },
-      patterns: { type: [String], default: [] },
-      materials: { type: [String], default: [] },
-      aesthetics: { type: [String], default: [] },
-      seasons: { type: [String], default: [] },
-      custom: { type: [String], default: [] },
-    },
     badge: { type: String, enum: ["", "sale", "new"], default: "" },
     salePct: { type: Number, default: null },
     // Optional size chart: { headers: string[], rows: object[] }

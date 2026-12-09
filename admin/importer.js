@@ -529,6 +529,10 @@
         url: state.url,
         supplierName: state.product.supplier.name,
         priceKobo: Math.round(basePrice * 100),
+        oldPriceKobo: byId("oldPriceNaira") && byId("oldPriceNaira").value
+          ? Math.round(Number(byId("oldPriceNaira").value) * 100)
+          : null,
+        unitsSold: byId("importUnitsSold") ? (Number(byId("importUnitsSold").value) || 0) : 0,
         title,
         description: byId("description").value,
         brand: byId("brand").value.trim(),

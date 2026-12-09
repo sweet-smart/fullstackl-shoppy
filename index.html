@@ -94,24 +94,14 @@
 
   <main class="page-content">
     <div class="container-fluid-custom py-4">
-      <section class="hero" id="homeHero">
+      <section class="hero">
         <div class="row align-items-center">
-          <div class="col-lg-8" id="homeHeroText">
-            <h1 id="homeHeroHeadline">Your One-Stop Shop for Everything You Need!</h1>
-            <p class="trust-line" id="homeHeroSubtitle">Fast shipping &nbsp;|&nbsp; Secure payment &nbsp;|&nbsp; 24/7 support</p>
-            <a href="pages/shop.html" class="btn btn-primary btn-lg" id="homeHeroCta">Shop Now</a>
+          <div class="col-lg-8">
+            <h1>Your One-Stop Shop for Everything You Need!</h1>
+            <p class="trust-line">Fast shipping &nbsp;|&nbsp; Secure payment &nbsp;|&nbsp; 24/7 support</p>
+            <a href="pages/shop.html" class="btn btn-primary btn-lg">Shop Now</a>
           </div>
         </div>
-      </section>
-      <section class="campaign-carousel-wrap mb-4" id="campaignCarouselWrap" hidden>
-        <div class="d-flex justify-content-between align-items-center mb-2">
-          <h2 class="h5 mb-0">Featured campaigns</h2>
-          <div class="d-none d-md-flex gap-1">
-            <button type="button" class="btn btn-outline btn-sm" id="campPrev" aria-label="Previous">‹</button>
-            <button type="button" class="btn btn-outline btn-sm" id="campNext" aria-label="Next">›</button>
-          </div>
-        </div>
-        <div class="campaign-carousel" id="campaignCarousel"></div>
       </section>
 
       <section class="category-row" aria-label="Shop by category">
@@ -283,104 +273,5 @@
       });
     })();
   </script>
-
-  <script>
-  (async function loadHomepageCampaignsAndHero() {
-    var base = (window.ShopiLotsAPI && ShopiLotsAPI.base) || "";
-
-    // 1) Editable hero / homepage banner
-    try {
-      var res = await fetch(base + "/api/campaigns/public-site/homepage", { credentials: "include" });
-      if (res.ok) {
-        var data = await res.json();
-        var h = (data.content && data.content.hero) || {};
-        var hero = document.getElementById("homeHero");
-        if (h.imageUrl && hero) {
-          hero.style.backgroundImage = 'url("' + String(h.imageUrl).replace(/"/g, "") + '")';
-          hero.style.backgroundSize = "cover";
-          hero.style.backgroundPosition = "center";
-        }
-        var hl = document.getElementById("homeHeroHeadline");
-        if (hl) {
-          if (h.showHeadline === false) hl.hidden = true;
-          else if (h.headline) hl.textContent = h.headline;
-        }
-        var st = document.getElementById("homeHeroSubtitle");
-        if (st) {
-          if (h.showSubtitle === false) st.hidden = true;
-          else if (h.subtitle) st.textContent = h.subtitle;
-        }
-        var cta = document.getElementById("homeHeroCta");
-        if (cta) {
-          if (h.showCta === false) cta.hidden = true;
-          else {
-            if (h.ctaText) cta.textContent = h.ctaText;
-            if (h.ctaUrl) cta.setAttribute("href", h.ctaUrl);
-          }
-        }
-        var text = document.getElementById("homeHeroText");
-        if (text && h.textAlign) text.style.textAlign = h.textAlign;
-        var trust = document.querySelector(".trust-strip");
-        if (trust && data.content && Array.isArray(data.content.trustMessages) && data.content.trustMessages.length) {
-          trust.innerHTML = data.content.trustMessages
-            .filter(function (m) { return m.visible !== false; })
-            .map(function (m) {
-              return '<div class="trust-item"><i class="bi ' + (m.icon || "bi-check") + '"></i> ' + (m.text || "") + "</div>";
-            })
-            .join("");
-        }
-      }
-    } catch (e) { /* keep defaults */ }
-
-    // 2) Published campaign banners carousel
-    try {
-      var cres = await fetch(base + "/api/campaigns/public", { credentials: "include" });
-      if (!cres.ok) return;
-      var cdata = await cres.json();
-      var campaigns = cdata.campaigns || [];
-      if (!campaigns.length) return;
-      var wrap = document.getElementById("campaignCarouselWrap");
-      var track = document.getElementById("campaignCarousel");
-      if (!wrap || !track) return;
-      wrap.hidden = false;
-      campaigns.forEach(function (c) {
-        var slide = (c.slides && c.slides[0]) || {};
-        var a = document.createElement("a");
-        a.className = "campaign-slide";
-        a.href = "/collections/" + encodeURIComponent(c.slug || "");
-        var imgHtml = slide.imageUrl
-          ? '<img src="' + String(slide.imageUrl).replace(/"/g, "&quot;") + '" alt="" loading="lazy" />'
-          : '<div class="campaign-slide-ph"></div>';
-        a.innerHTML = imgHtml +
-          '<div class="campaign-slide-meta"><strong>' + (c.hashtag || c.name || "Campaign") + "</strong>" +
-          (slide.headline ? '<div class="small">' + slide.headline + "</div>" : "") + "</div>";
-        if (slide.hotspots && slide.hotspots.length && slide.imageUrl) {
-          a.style.position = "relative";
-          slide.hotspots.forEach(function (hspot) {
-            var dot = document.createElement("span");
-            dot.className = "campaign-hotspot";
-            dot.style.left = (hspot.xPct || 50) + "%";
-            dot.style.top = (hspot.yPct || 50) + "%";
-            dot.title = "View product";
-            dot.addEventListener("click", function (ev) {
-              ev.preventDefault();
-              ev.stopPropagation();
-              if (hspot.productId) {
-                window.location.href = "pages/product.html?id=" + encodeURIComponent(hspot.productId);
-              }
-            });
-            a.appendChild(dot);
-          });
-        }
-        track.appendChild(a);
-      });
-      var prev = document.getElementById("campPrev");
-      var next = document.getElementById("campNext");
-      if (prev) prev.addEventListener("click", function () { track.scrollBy({ left: -280, behavior: "smooth" }); });
-      if (next) next.addEventListener("click", function () { track.scrollBy({ left: 280, behavior: "smooth" }); });
-    } catch (e) { /* silent */ }
-  })();
-  </script>
-
 </body>
 </html>

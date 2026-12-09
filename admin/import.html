@@ -109,18 +109,9 @@
               <option value="Massage">Massage & Relaxation</option>
               <option value="Packaging">Packaging & Business Supplies</option>
               <option value="Adult">Adult Products</option>
-              <option value="Adult Toys">Adult Toys</option>
               <option value="Travel">Travel Accessories</option>
               <option value="Accessories">Fashion Accessories</option>
               <option value="Jewelry">Watches & Jewelry</option>
-              <option value="Plus Size">Plus Size / Curvy</option>
-              <option value="Twin Girls">Twin Girls</option>
-              <option value="Twin Boys">Twin Boys</option>
-              <option value="Underwear">Underwear</option>
-              <option value="Bottoms">Bottoms</option>
-              <option value="Denim">Denim</option>
-              <option value="Makeup">Makeup</option>
-              <option value="Home Appliances">Home Appliances</option>
               <option value="Other">Other</option>
 
             </select>
@@ -129,8 +120,13 @@
           <div class="col-sm-6 col-lg-3"><label class="form-label" for="productType">Product type</label><input class="form-control" id="productType" maxlength="100" /></div>
           <div class="col-sm-6 col-lg-3"><label class="form-label" for="tags">Tags</label><input class="form-control" id="tags" placeholder="Comma separated" /></div>
           <div class="col-md-4">
-            <label class="form-label" for="priceNaira">Default selling price (NGN)</label>
+            <label class="form-label" for="priceNaira">Discounted selling price (NGN)</label>
             <input type="number" class="form-control" id="priceNaira" min="100" step="1" placeholder="9800" />
+            <label class="form-label mt-2" for="oldPriceNaira">Original price (NGN, optional)</label>
+            <input type="number" class="form-control" id="oldPriceNaira" min="0" step="1" placeholder="e.g. 20000" />
+            <div class="form-text" id="importDiscountPreview">Discount preview: —</div>
+            <label class="form-label mt-2" for="importUnitsSold">Units sold display (optional)</label>
+            <input type="number" class="form-control" id="importUnitsSold" min="0" step="1" value="0" />
 
             <div class="mb-3">
               <label class="form-label" for="shippingMode">Customer shipping</label>
@@ -194,7 +190,21 @@
       </section>
     </main>
   </div>
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js">
+      function updateImportDiscountPreview() {
+        var sell = Number(document.getElementById("priceNaira").value);
+        var orig = Number(document.getElementById("oldPriceNaira").value);
+        var el = document.getElementById("importDiscountPreview");
+        if (!el) return;
+        if (!orig || !sell || orig <= 0) { el.textContent = "Discount preview: —"; return; }
+        if (sell > orig) { el.textContent = "Discount preview: invalid (selling > original)"; return; }
+        if (sell === orig) { el.textContent = "Discount preview: no discount"; return; }
+        el.textContent = "Discount preview: -" + Math.round(((orig - sell) / orig) * 100) + "%";
+      }
+      document.getElementById("priceNaira")?.addEventListener("input", updateImportDiscountPreview);
+      document.getElementById("oldPriceNaira")?.addEventListener("input", updateImportDiscountPreview);
+
+    </script>
   <script src="/api.js"></script>
   <script src="/admin/importer.js"></script>
   <script src="/admin-gate.js"></script>

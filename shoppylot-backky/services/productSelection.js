@@ -1,3 +1,31 @@
+
+/**
+ * Resolve unit price in kobo for a quantity, applying bulk tiers when configured.
+ * Tiers: sorted by minQty ascending; highest qualifying tier wins.
+ */
+function applyBulkUnitPrice(product, basePriceKobo, quantity) {
+  const qty = Math.max(1, Number(quantity) || 1);
+  let unit = Number(basePriceKobo);
+  const bulk = product.bulkPricing;
+  if (!bulk || !bulk.enabled || !Array.isArray(bulk.tiers) || !bulk.tiers.length) {
+    return unit;
+  }
+  const tiers = bulk.tiers
+    .map((t) => ({
+      minQty: Number(t.minQty),
+      priceKobo: Number(t.priceKobo),
+    }))
+    .filter((t) => Number.isFinite(t.minQty) && t.minQty >= 2 && Number.isFinite(t.priceKobo) && t.priceKobo > 0)
+    .sort((a, b) => a.minQty - b.minQty);
+
+  let applied = null;
+  for (const tier of tiers) {
+    if (qty >= tier.minQty) applied = tier;
+  }
+  if (applied) unit = applied.priceKobo;
+  return unit;
+}
+
 function selectionError(message) {
   const error = new Error(message);
   error.status = 409;
@@ -24,9 +52,10 @@ function selectProductOption(product, requestedVariantId, quantity) {
         "This product has no identifiable supplier variant. It cannot be purchased until it is re-imported or corrected."
       );
     }
+    const legacyBase = Number(product.priceKobo);
     return {
       variant: null,
-      priceKobo: Number(product.priceKobo),
+      priceKobo: applyBulkUnitPrice(product, legacyBase, quantity),
       stock: Number(product.stock || 0),
       supplierSku: product.supplier?.sku || "",
       supplierVariantId,
@@ -79,7 +108,13 @@ function selectProductOption(product, requestedVariantId, quantity) {
     throw selectionError("There is not enough stock for this product option.");
   }
 
-  const priceKobo = Number(variant.priceKobo ?? product.priceKobo);
+  const basePriceKobo = Number(variant.priceKobo ?? product.priceKobo);
+  if (!Number.isSafeInteger(basePriceKobo) || basePriceKobo < 1) {
+    throw selectionError(
+      "This product option does not have a valid selling price."
+    );
+  }
+  const priceKobo = applyBulkUnitPrice(product, basePriceKobo, quantity);
   if (!Number.isSafeInteger(priceKobo) || priceKobo < 1) {
     throw selectionError(
       "This product option does not have a valid selling price."
@@ -114,4 +149,4 @@ function selectProductOption(product, requestedVariantId, quantity) {
   };
 }
 
-module.exports = { selectProductOption };
+module.exports = { selectProductOption, applyBulkUnitPrice };

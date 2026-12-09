@@ -8,6 +8,31 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/style.css" />
+  <style>
+    .wishlist-toolbar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; margin-bottom:16px; }
+    .wishlist-actions { display:flex; flex-wrap:wrap; gap:8px; }
+    .wishlist-row {
+      display:grid;
+      grid-template-columns: 28px 72px 1fr auto;
+      gap:12px;
+      align-items:center;
+      padding:12px 0;
+      border-bottom:1px solid var(--bd, #e2e8f0);
+    }
+    .wishlist-row img {
+      width:72px; height:72px; object-fit:cover; border-radius:10px; background:#f1f5f9;
+    }
+    .wishlist-row .title { font-weight:600; color:inherit; text-decoration:none; display:block; }
+    .wishlist-row .title:hover { color: var(--p, #e6007e); }
+    .wishlist-row .price { font-weight:700; margin-top:4px; }
+    .wishlist-row .row-actions { display:flex; flex-direction:column; gap:6px; min-width:110px; }
+    @media (max-width: 576px) {
+      .wishlist-row { grid-template-columns: 24px 56px 1fr; }
+      .wishlist-row img { width:56px; height:56px; }
+      .wishlist-row .row-actions { grid-column: 2 / -1; flex-direction:row; flex-wrap:wrap; min-width:0; }
+    }
+    .wishlist-empty { text-align:center; padding:48px 16px; }
+  </style>
 </head>
 <body>
   <header class="site-header">
@@ -15,8 +40,8 @@
       <div class="header-top">
         <a href="../index.html" class="logo">Shopi<span>Lots</span></a>
         <div class="header-actions">
-          <a href="account.html" class="header-action"><i class="bi bi-person fs-5"></i></a>
-          <a href="cart.html" class="header-action"><i class="bi bi-bag fs-5"></i><span class="cart-badge" style="display:none;">0</span></a>
+          <a href="account.html" class="header-action" title="Account"><i class="bi bi-person fs-5"></i></a>
+          <a href="cart.html" class="header-action" title="Cart"><i class="bi bi-bag fs-5"></i><span class="cart-badge" style="display:none;">0</span></a>
         </div>
       </div>
     </div>
@@ -25,6 +50,7 @@
         <ul class="navbar-nav flex-row flex-wrap">
           <li class="nav-item"><a class="nav-link" href="../index.html">Home</a></li>
           <li class="nav-item"><a class="nav-link" href="shop.html">Shop</a></li>
+          <li class="nav-item"><a class="nav-link active" href="wishlist.html">Wishlist</a></li>
           <li class="nav-item"><a class="nav-link" href="help.html">Help</a></li>
         </ul>
       </div>
@@ -33,18 +59,24 @@
 
   <main class="page-content">
     <div class="container-fluid-custom py-4">
-      <div class="section-header">
-        <h1>Wishlist</h1>
+      <div class="section-header mb-3">
+        <h1 class="h3 mb-0">Wishlist</h1>
       </div>
 
-      <p class="small text-muted" data-catalog-status role="status">Loading products…</p>
-      <div class="product-grid" data-products-grid data-wishlist-only data-limit="12"></div>
-      <div class="load-more-wrap"><button class="btn btn-outline" type="button" data-load-more hidden>Load more</button></div>
-
-      <div class="card p-3 mt-4 bg-pink-tint border-0">
-        <strong>Your saved products</strong>
-        <p class="small mb-0 text-muted">Saved products are drawn from the active CJ Dropshipping catalogue.</p>
+      <div class="wishlist-toolbar">
+        <div class="d-flex align-items-center gap-3 flex-wrap">
+          <label class="mb-0 small"><input type="checkbox" id="wishSelectAll" /> Select all</label>
+          <span class="small text-muted" id="wishSelectedCount">0 selected</span>
+        </div>
+        <div class="wishlist-actions">
+          <button type="button" class="btn btn-outline btn-sm" id="wishAddSelected">Add selected to cart</button>
+          <button type="button" class="btn btn-outline btn-sm" id="wishRemoveSelected">Remove selected</button>
+          <button type="button" class="btn btn-primary btn-sm" id="wishCheckout">Checkout selected</button>
+        </div>
       </div>
+
+      <p class="small text-muted" id="wishStatus" role="status">Loading wishlist…</p>
+      <div id="wishlistList"></div>
     </div>
   </main>
 
@@ -53,8 +85,245 @@
       <div class="footer-bottom"><span>&copy; 2026 ShopiLots</span></div>
     </div>
   </footer>
+
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="/api.js"></script>
   <script src="/main.js"></script>
+  <script>
+  (function () {
+    const WISHLIST_KEY = "shopilots_wishlist";
+    const CART_KEY = "shopilots_cart";
+
+    function getWishlistIds() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(WISHLIST_KEY) || "[]");
+        return Array.isArray(raw) ? [...new Set(raw.map(String).filter(Boolean))] : [];
+      } catch { return []; }
+    }
+    function saveWishlistIds(ids) {
+      localStorage.setItem(WISHLIST_KEY, JSON.stringify([...new Set(ids.map(String))]));
+      if (window.ShopiLots && typeof ShopiLots.syncWishlistHearts === "function") {
+        try { ShopiLots.syncWishlistHearts(); } catch (_) {}
+      }
+    }
+    function getCart() {
+      try { return JSON.parse(localStorage.getItem(CART_KEY) || "[]"); } catch { return []; }
+    }
+    function saveCart(items) {
+      localStorage.setItem(CART_KEY, JSON.stringify(items));
+      document.querySelectorAll(".cart-badge").forEach((el) => {
+        const n = items.reduce((s, i) => s + (Number(i.qty) || 1), 0);
+        el.textContent = String(n);
+        el.style.display = n ? "" : "none";
+      });
+    }
+    function productHref(id) {
+      return "product.html?id=" + encodeURIComponent(id);
+    }
+    function formatPrice(p) {
+      const naira = p.priceKobo != null ? Number(p.priceKobo) / 100 : Number(p.price || 0);
+      return window.ShopiLotsAPI ? ShopiLotsAPI.formatNaira(naira) : "₦" + naira.toLocaleString();
+    }
+
+    let products = [];
+
+    function updateSelectedCount() {
+      const n = document.querySelectorAll("#wishlistList input[data-wish-check]:checked").length;
+      document.getElementById("wishSelectedCount").textContent = n + " selected";
+      const all = document.querySelectorAll("#wishlistList input[data-wish-check]");
+      const selAll = document.getElementById("wishSelectAll");
+      selAll.checked = all.length > 0 && n === all.length;
+      selAll.indeterminate = n > 0 && n < all.length;
+    }
+
+    function render(list) {
+      const box = document.getElementById("wishlistList");
+      const status = document.getElementById("wishStatus");
+      products = list;
+      if (!list.length) {
+        box.innerHTML =
+          '<div class="wishlist-empty card p-4">' +
+          "<p class=\"mb-3\">Your wishlist is empty.</p>" +
+          '<a class="btn btn-primary" href="shop.html">Continue shopping</a></div>';
+        status.textContent = "0 products saved";
+        updateSelectedCount();
+        return;
+      }
+      status.textContent = list.length + " product" + (list.length === 1 ? "" : "s");
+      box.innerHTML = list.map((p) => {
+        const id = String(p._id || p.id);
+        const img = (p.imageUrls && p.imageUrls[0]) || p.image || "";
+        const title = p.title || p.name || "Product";
+        return (
+          '<div class="wishlist-row" data-wish-id="' + id + '">' +
+          '<div><input type="checkbox" data-wish-check value="' + id + '" aria-label="Select ' + title.replace(/"/g, "") + '" /></div>' +
+          '<a href="' + productHref(id) + '"><img src="' + String(img).replace(/"/g, "&quot;") + '" alt="" loading="lazy" onerror="this.style.opacity=0.3" /></a>' +
+          '<div>' +
+          '<a class="title" href="' + productHref(id) + '">' + title.replace(/</g, "&lt;") + "</a>" +
+          '<div class="price">' + formatPrice(p) + "</div>" +
+          (p.category ? '<div class="small text-muted">' + String(p.category).replace(/</g, "&lt;") + "</div>" : "") +
+          "</div>" +
+          '<div class="row-actions">' +
+          '<button type="button" class="btn btn-sm btn-primary" data-wish-cart="' + id + '">Add to cart</button>' +
+          '<button type="button" class="btn btn-sm btn-outline text-danger" data-wish-remove="' + id + '">Remove</button>' +
+          "</div></div>"
+        );
+      }).join("");
+      updateSelectedCount();
+    }
+
+    async function fetchWishlistProducts(ids) {
+      if (!ids.length) return [];
+      const base = (window.ShopiLotsAPI && (ShopiLotsAPI.base || ShopiLotsAPI.API_BASE)) || "";
+      // Fetch each product by id in parallel (bounded)
+      const results = await Promise.all(
+        ids.map(async (id) => {
+          try {
+            if (window.ShopiLotsAPI && ShopiLotsAPI.getProduct) {
+              return await ShopiLotsAPI.getProduct(id);
+            }
+            const res = await fetch(base + "/api/products/" + encodeURIComponent(id), { credentials: "include" });
+            if (!res.ok) return null;
+            return await res.json();
+          } catch {
+            return null;
+          }
+        })
+      );
+      // getProduct may return { product } or product object
+      return results
+        .map((r) => (r && r.product ? r.product : r))
+        .filter((p) => p && (p._id || p.id));
+    }
+
+    async function load() {
+      const status = document.getElementById("wishStatus");
+      const ids = getWishlistIds();
+      if (!ids.length) {
+        render([]);
+        return;
+      }
+      status.textContent = "Loading " + ids.length + " saved product" + (ids.length === 1 ? "" : "s") + "…";
+      try {
+        const list = await fetchWishlistProducts(ids);
+        // Drop missing IDs from storage so list stays clean
+        const found = new Set(list.map((p) => String(p._id || p.id)));
+        const missing = ids.filter((id) => !found.has(String(id)));
+        if (missing.length) {
+          saveWishlistIds(ids.filter((id) => found.has(String(id))));
+        }
+        // Preserve wishlist order
+        const byId = Object.fromEntries(list.map((p) => [String(p._id || p.id), p]));
+        const ordered = ids.map((id) => byId[String(id)]).filter(Boolean);
+        render(ordered);
+      } catch (err) {
+        status.innerHTML =
+          'Could not load wishlist. <button type="button" class="btn btn-sm btn-outline" id="wishRetry">Retry</button>';
+        document.getElementById("wishRetry")?.addEventListener("click", load);
+      }
+    }
+
+    function addToCart(product) {
+      const id = String(product._id || product.id);
+      const variants = Array.isArray(product.variants) ? product.variants : [];
+      const needsVariant = variants.length > 1;
+      if (needsVariant) {
+        window.location.href = productHref(id) + "&from=wishlist";
+        return { ok: false, reason: "options" };
+      }
+      const v = variants[0] || null;
+      const cart = getCart();
+      const shopilotsVariantId = v ? (v.shopilotsVariantId || "") : "";
+      const existing = cart.find(
+        (item) => String(item.productId) === id && String(item.shopilotsVariantId || "") === String(shopilotsVariantId)
+      );
+      if (existing) {
+        existing.qty = (Number(existing.qty) || 1) + 1;
+      } else {
+        cart.push({
+          productId: id,
+          shopilotsVariantId,
+          qty: 1,
+          title: product.title || product.name,
+          price: product.priceKobo != null ? Number(product.priceKobo) / 100 : Number(product.price || 0),
+          image: (product.imageUrls && product.imageUrls[0]) || "",
+        });
+      }
+      saveCart(cart);
+      return { ok: true };
+    }
+
+    document.getElementById("wishSelectAll").addEventListener("change", function () {
+      document.querySelectorAll("#wishlistList input[data-wish-check]").forEach((cb) => {
+        cb.checked = this.checked;
+      });
+      updateSelectedCount();
+    });
+    document.getElementById("wishlistList").addEventListener("change", function (e) {
+      if (e.target.matches("[data-wish-check]")) updateSelectedCount();
+    });
+    document.getElementById("wishlistList").addEventListener("click", function (e) {
+      const rem = e.target.closest("[data-wish-remove]");
+      if (rem) {
+        const id = rem.getAttribute("data-wish-remove");
+        saveWishlistIds(getWishlistIds().filter((x) => x !== id));
+        load();
+        return;
+      }
+      const cartBtn = e.target.closest("[data-wish-cart]");
+      if (cartBtn) {
+        const id = cartBtn.getAttribute("data-wish-cart");
+        const product = products.find((p) => String(p._id || p.id) === id);
+        if (!product) return;
+        const res = addToCart(product);
+        if (res.ok) {
+          cartBtn.textContent = "Added";
+          cartBtn.disabled = true;
+          setTimeout(() => { cartBtn.textContent = "Add to cart"; cartBtn.disabled = false; }, 1200);
+        }
+      }
+    });
+
+    document.getElementById("wishRemoveSelected").addEventListener("click", function () {
+      const selected = [...document.querySelectorAll("#wishlistList input[data-wish-check]:checked")].map((c) => c.value);
+      if (!selected.length) { alert("Select products to remove."); return; }
+      const drop = new Set(selected);
+      saveWishlistIds(getWishlistIds().filter((id) => !drop.has(id)));
+      load();
+    });
+
+    document.getElementById("wishAddSelected").addEventListener("click", function () {
+      const selected = [...document.querySelectorAll("#wishlistList input[data-wish-check]:checked")].map((c) => c.value);
+      if (!selected.length) { alert("Select products first."); return; }
+      let added = 0, needOptions = 0;
+      selected.forEach((id) => {
+        const product = products.find((p) => String(p._id || p.id) === id);
+        if (!product) return;
+        const res = addToCart(product);
+        if (res.ok) added++;
+        else if (res.reason === "options") needOptions++;
+      });
+      alert(
+        (added ? added + " added to cart. " : "") +
+        (needOptions ? needOptions + " need size/colour — open the product page to choose options." : "")
+      );
+    });
+
+    document.getElementById("wishCheckout").addEventListener("click", function () {
+      const selected = [...document.querySelectorAll("#wishlistList input[data-wish-check]:checked")].map((c) => c.value);
+      if (!selected.length) {
+        alert("Select products to checkout.");
+        return;
+      }
+      selected.forEach((id) => {
+        const product = products.find((p) => String(p._id || p.id) === id);
+        if (product) addToCart(product);
+      });
+      window.location.href = "checkout.html";
+    });
+
+    load();
+  })();
+  </script>
 </body>
 </html>

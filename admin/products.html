@@ -17,9 +17,6 @@
       <nav class="admin-nav">
         <a href="dashboard.html"><i class="bi bi-grid"></i> Dashboard</a>
         <a href="products.html" class="active"><i class="bi bi-box"></i> Products</a>
-        <a href="bulk-classify.html"><i class="bi bi-tags"></i> Bulk Classification</a>
-        <a href="campaigns.html"><i class="bi bi-megaphone-fill"></i> Campaign Manager</a>
-        <a href="homepage-banner.html"><i class="bi bi-image"></i> Homepage Banner</a>
         <a href="import.html"><i class="bi bi-cloud-download"></i> Import</a>
         <a href="orders.html"><i class="bi bi-bag-check"></i> Orders</a>
         <a href="customers.html"><i class="bi bi-people"></i> Customers</a>
@@ -45,12 +42,33 @@
               <input type="text" class="form-control" id="productName" required />
             </div>
             <div class="col-md-3">
-              <label class="form-label">Price (NGN) *</label>
-              <input type="number" class="form-control" id="productPrice" required min="0" step="100" />
+              <label class="form-label">Discounted selling price (NGN) *</label>
+              <input type="number" class="form-control" id="productPrice" required min="0" step="1" />
+              <div class="form-text">Customer pays this for 1 unit.</div>
             </div>
             <div class="col-md-3">
-              <label class="form-label">Old price</label>
-              <input type="number" class="form-control" id="productOldPrice" min="0" step="100" />
+              <label class="form-label">Original price (NGN)</label>
+              <input type="number" class="form-control" id="productOldPrice" min="0" step="1" />
+              <div class="form-text">Optional crossed-out price.</div>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">Discount preview</label>
+              <div class="form-control bg-light" id="productDiscountPreview">—</div>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">Units sold (display)</label>
+              <input type="number" class="form-control" id="productUnitsSold" min="0" step="1" value="0" />
+            </div>
+            <div class="col-12">
+              <div class="border rounded p-3" style="background:#f8fafc">
+                <div class="form-check mb-2">
+                  <input class="form-check-input" type="checkbox" id="bulkEnabled" />
+                  <label class="form-check-label" for="bulkEnabled">Enable bulk purchase offer</label>
+                </div>
+                <p class="small text-muted mb-2">Price is <strong>per unit</strong> once quantity reaches the minimum (not the total for that many items).</p>
+                <div id="bulkTiersBox"></div>
+                <button type="button" class="btn btn-outline btn-sm mt-2" id="addBulkTier">+ Add tier</button>
+              </div>
             </div>
             <div class="col-md-4">
               <label class="form-label">Supplier</label>
@@ -111,7 +129,7 @@
         <div class="table-responsive">
           <table class="table mb-0 align-middle">
             <thead>
-              <tr><th></th><th>Image</th><th>Product</th><th>Supplier</th><th>Category</th><th>Stock</th><th>Price</th><th>Status</th><th></th></tr>
+              <tr><th></th><th>Product</th><th>Supplier</th><th>Category</th><th>Stock</th><th>Price</th><th>Status</th><th></th></tr>
             </thead>
             <tbody id="productsTableBody"></tbody>
           </table>
@@ -179,6 +197,56 @@
           status.className = "small text-danger mb-3";
         }
       }
+
+      function updateDiscountPreview() {
+        var prev = document.getElementById("productDiscountPreview");
+        if (!prev) return;
+        var sell = Number(document.getElementById("productPrice").value);
+        var orig = Number(document.getElementById("productOldPrice").value);
+        if (!orig || !sell || orig <= 0) { prev.textContent = "—"; prev.classList.remove("text-danger"); return; }
+        if (sell > orig) { prev.textContent = "Invalid: selling > original"; prev.classList.add("text-danger"); return; }
+        prev.classList.remove("text-danger");
+        if (sell === orig) { prev.textContent = "No discount"; return; }
+        prev.textContent = "-" + Math.round(((orig - sell) / orig) * 100) + "%";
+      }
+      function collectBulkPricing() {
+        var enabled = document.getElementById("bulkEnabled") && document.getElementById("bulkEnabled").checked;
+        var tiers = [];
+        document.querySelectorAll("#bulkTiersBox .bulk-tier-row").forEach(function (row) {
+          var minQty = Number(row.querySelector("[data-min]").value);
+          var price = Number(row.querySelector("[data-price]").value);
+          if (minQty >= 2 && price > 0) tiers.push({ minQty: minQty, priceKobo: Math.round(price * 100) });
+        });
+        tiers.sort(function (a, b) { return a.minQty - b.minQty; });
+        return { enabled: !!enabled && tiers.length > 0, tiers: tiers };
+      }
+      function addBulkTierRow(minQty, priceNaira) {
+        var box = document.getElementById("bulkTiersBox");
+        if (!box) return;
+        var row = document.createElement("div");
+        row.className = "row g-2 align-items-end bulk-tier-row mb-2";
+        row.innerHTML =
+          '<div class="col-4"><label class="form-label small mb-0">Min qty</label>' +
+          '<input type="number" class="form-control form-control-sm" data-min min="2" step="1" value="' + (minQty || 3) + '" /></div>' +
+          '<div class="col-5"><label class="form-label small mb-0">Price/unit (NGN)</label>' +
+          '<input type="number" class="form-control form-control-sm" data-price min="0" step="1" value="' + (priceNaira !== "" && priceNaira != null ? priceNaira : "") + '" /></div>' +
+          '<div class="col-3"><button type="button" class="btn btn-outline btn-sm w-100 bulk-tier-remove">Remove</button></div>';
+        box.appendChild(row);
+      }
+      function loadBulkPricing(bulk) {
+        var box = document.getElementById("bulkTiersBox");
+        var en = document.getElementById("bulkEnabled");
+        if (!box) return;
+        box.innerHTML = "";
+        bulk = bulk || {};
+        if (en) en.checked = !!bulk.enabled;
+        var tiers = Array.isArray(bulk.tiers) ? bulk.tiers : [];
+        if (!tiers.length) addBulkTierRow(3, "");
+        else tiers.forEach(function (tr) {
+          addBulkTierRow(tr.minQty, tr.priceKobo != null ? (Number(tr.priceKobo) / 100) : "");
+        });
+      }
+
       document.getElementById("btnAddProduct").onclick = function () {
         editingId = null;
         editingSupplierSourceUrl = "";
@@ -189,6 +257,9 @@
         document.getElementById("supplierSkuLabel").textContent = "CJ variant SKU *";
         document.getElementById("supplierVariantLabel").textContent = "CJ variant ID *";
         document.getElementById("formTitle").textContent = "Add product";
+        if (document.getElementById("productUnitsSold")) document.getElementById("productUnitsSold").value = 0;
+        loadBulkPricing(null);
+        updateDiscountPreview();
         document.getElementById("productFormCard").style.display = "block";
         showPreview("");
       };
@@ -222,6 +293,8 @@
           title: document.getElementById("productName").value.trim(),
           priceKobo: nairaToKobo(document.getElementById("productPrice").value),
           oldPriceKobo: document.getElementById("productOldPrice").value ? nairaToKobo(document.getElementById("productOldPrice").value) : null,
+          unitsSold: Number(document.getElementById("productUnitsSold").value) || 0,
+          bulkPricing: collectBulkPricing(),
           category: document.getElementById("productCategory").value,
           stock: Number(document.getElementById("productStock").value) || 0,
           imageUrls: editingId
@@ -267,6 +340,9 @@
             document.getElementById("productName").value = p.title || "";
             document.getElementById("productPrice").value = koboToNaira(p.priceKobo);
             document.getElementById("productOldPrice").value = p.oldPriceKobo ? koboToNaira(p.oldPriceKobo) : "";
+            document.getElementById("productUnitsSold").value = p.unitsSold != null ? p.unitsSold : 0;
+            loadBulkPricing(p.bulkPricing);
+            updateDiscountPreview();
             var supplierName = (p.supplier && p.supplier.name) || "CJ Dropshipping";
             var isCj = supplierName === "CJ Dropshipping";
             document.getElementById("productSupplier").value = supplierName;
@@ -292,6 +368,17 @@
           } catch (err) { alert(err.message); }
         }
       };
+      document.getElementById("productPrice").addEventListener("input", updateDiscountPreview);
+      document.getElementById("productOldPrice").addEventListener("input", updateDiscountPreview);
+      document.getElementById("addBulkTier").addEventListener("click", function () { addBulkTierRow(3, ""); });
+      document.getElementById("bulkTiersBox").addEventListener("click", function (e) {
+        if (e.target.classList.contains("bulk-tier-remove")) {
+          var row = e.target.closest(".bulk-tier-row");
+          if (row && document.querySelectorAll("#bulkTiersBox .bulk-tier-row").length > 1) row.remove();
+        }
+      });
+      loadBulkPricing(null);
+      updateDiscountPreview();
       loadTable();
     })();
   </script>
