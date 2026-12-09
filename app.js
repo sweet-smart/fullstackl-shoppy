@@ -321,7 +321,8 @@ app.use(
     extensions: ["html"],
   })
 );
-
+const campaignRoutes = require("./routes/campaigns");
+app.use("/api/campaigns", campaignRoutes);
 // ==========================================
 // LOGIN PAGE
 // ==========================================
