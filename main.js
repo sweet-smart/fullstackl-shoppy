@@ -1232,13 +1232,11 @@
       badge +
       "</div>" +
       '<div class="card-body">' +
-      '<h3 class="product-title"><a class="text-decoration-none text-reset" href="' +
+      '<div class=\"product-meta-row\">' + '<h3 class="product-title"><a class="text-decoration-none text-reset" href="' +
       escapeHTML(getProductPath(p.id)) + '">' + escapeHTML(p.name || "Product") + "</a></h3>" +
-      '<div class="d-flex align-items-center gap-1 mb-2">' +
-      '<span class="product-price">' + ShopiLotsAPI.formatNaira(price) + "</span>" +
+      '<div class=\"product-price-wrap\">' + '<span class="product-price">' + ShopiLotsAPI.formatNaira(price) + "</span>" +
       oldHtml +
-      "</div>" +
-      action +
+      \"</div></div>\" + action +
       "</div></article>"
     );
   }
@@ -1901,9 +1899,9 @@
         href +
         '">' +
         String(title).replace(/</g, "&lt;") +
-        '</a></h3><span class="product-price">' +
+        '</a></h3><div class="product-meta-row"><div class="product-price-wrap"><span class="product-price">' +
         price +
-        "</span></div>";
+        "</span></div></div></div>";
       grid.appendChild(card);
     });
   }
