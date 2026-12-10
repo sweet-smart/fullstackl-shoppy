@@ -78,9 +78,8 @@ router.get("/", async (req, res) => {
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 20));
     const filter = {
-      "supplier.name": { $in: ["CJ Dropshipping", "AliExpress"] },
       status: "active",
-      // Show active products even when stock is 0 so the home page reflects the catalogue.
+      // Include supplier-imported AND manually uploaded products in the public catalogue.
       // Cart/checkout still blocks purchases when stock is unavailable.
       $or: [
         { imageUrls: { $elemMatch: { $regex: /^https:\/\// } } },
@@ -129,7 +128,7 @@ router.get("/:id", async (req, res) => {
   try {
     const product = await Product.findOne({
       _id: req.params.id,
-      "supplier.name": { $in: ["CJ Dropshipping", "AliExpress"] },
+
       status: "active",
     }).lean();
     if (!product || !isListable(product)) {
@@ -239,7 +238,7 @@ const visualUpload = multer({
 // POST /api/products/visual-search/local — catalogue images for client ranking
 router.post("/visual-search/local", async (req, res) => {
   try {
-    const limit = Math.min(80, Math.max(8, Number(req.body?.limit) || 48));
+    const limit = Math.min(200, Math.max(8, Number(req.body?.limit) || 120));
     const items = await Product.find({
       status: "active",
       imageUrls: { $elemMatch: { $regex: /^(https:\/\/|\/uploads\/)/ } },

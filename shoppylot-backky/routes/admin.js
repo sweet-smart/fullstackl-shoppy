@@ -14,13 +14,18 @@ const router = express.Router();
 router.use(protect, requireAdmin);
 
 function validateSupplier(supplier) {
+  if (!supplier || !supplier.name) return false;
+  // Manual / admin-uploaded products: no supplier identifiers required
+  if (supplier.name === "Manual" || supplier.name === "Other" || supplier.name === "ShopiLots") {
+    return true;
+  }
   if (
-    supplier?.name === "CJ Dropshipping" &&
+    supplier.name === "CJ Dropshipping" &&
     ((supplier.sku && supplier.variantId) ||
       (supplier.productId && supplier.sourceUrl))
   ) return true;
   if (
-    supplier?.name === "AliExpress" &&
+    supplier.name === "AliExpress" &&
     (supplier.sku || supplier.productId) &&
     supplier.sourceUrl
   ) return true;
@@ -147,9 +152,9 @@ router.get("/dashboard", async (req, res) => {
 
 // Products CRUD
 router.get("/products", async (req, res) => {
-  const items = await Product.find({ "supplier.name": { $in: ["CJ Dropshipping", "AliExpress"] } })
+  const items = await Product.find({})
     .sort({ createdAt: -1 })
-    .limit(200)
+    .limit(500)
     .lean();
   res.json({
     items: items.map((item) => ({
@@ -160,10 +165,7 @@ router.get("/products", async (req, res) => {
 });
 
 router.get("/products/:id", async (req, res) => {
-  const product = await Product.findOne({
-    _id: req.params.id,
-    "supplier.name": { $in: ["CJ Dropshipping", "AliExpress"] },
-  }).lean();
+  const product = await Product.findById(req.params.id).lean();
   if (!product) return res.status(404).json({ error: "Product not found" });
   res.json({
     product: {
@@ -175,13 +177,27 @@ router.get("/products/:id", async (req, res) => {
 
 router.post("/products", async (req, res) => {
   try {
+    const supplierName = req.body.supplier?.name || "Manual";
+    if (!req.body.supplier) req.body.supplier = { name: "Manual" };
     if (!validateSupplier(req.body.supplier)) {
       return res.status(400).json({
         error: "CJ products need a variant SKU and ID; AliExpress products need a SKU and source URL.",
       });
     }
-    if (req.body.status === "active" && !hasAvailableSupplierVariant(req.body)) {
+    // Manual products may be activated without supplier variant IDs
+    const isManual = ["Manual", "Other", "ShopiLots"].includes(supplierName);
+    if (!isManual && req.body.status === "active" && !hasAvailableSupplierVariant(req.body)) {
       return res.status(400).json({ error: activeVariantError(req.body) });
+    }
+    // Ensure generated colour/size variants are marked inventoryKnown
+    if (Array.isArray(req.body.variants)) {
+      req.body.variants = req.body.variants.map((v) => ({
+        ...v,
+        inventoryKnown: v.inventoryKnown != null ? v.inventoryKnown : true,
+        isAvailable: v.isAvailable !== false,
+        stock: Number(v.stock) || Number(req.body.stock) || 0,
+        priceKobo: Number(v.priceKobo) || Number(req.body.priceKobo) || 0,
+      }));
     }
     const p = await Product.create({
       ...req.body,
@@ -206,6 +222,17 @@ router.patch("/products/:id", async (req, res) => {
     return res.status(400).json({
       error: "CJ products need a variant SKU and ID; AliExpress products need a SKU and source URL.",
     });
+  }
+  const updateSupplierName = update.supplier?.name || existing.supplier?.name || "";
+  const isManualUpdate = ["Manual", "Other", "ShopiLots"].includes(updateSupplierName);
+  if (Array.isArray(update.variants)) {
+    update.variants = update.variants.map((v) => ({
+      ...v,
+      inventoryKnown: v.inventoryKnown != null ? v.inventoryKnown : true,
+      isAvailable: v.isAvailable !== false,
+      stock: Number(v.stock) || Number(update.stock ?? existing.stock) || 0,
+      priceKobo: Number(v.priceKobo) || Number(update.priceKobo ?? existing.priceKobo) || 0,
+    }));
   }
   if (Array.isArray(update.imageUrls)) {
     update.imageUrls = mergeProductImages(existing.imageUrls, update.imageUrls);
@@ -256,7 +283,7 @@ router.patch("/products/:id", async (req, res) => {
   }
 
   const nextProduct = { ...existing.toObject(), ...update };
-  if (update.status === "active" && !hasAvailableSupplierVariant(nextProduct)) {
+  if (!isManualUpdate && update.status === "active" && !hasAvailableSupplierVariant(nextProduct)) {
     return res.status(400).json({
       error:
         activeVariantError(nextProduct) +

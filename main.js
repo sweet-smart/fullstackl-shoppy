@@ -149,7 +149,7 @@
         variantId: addBtn.dataset.supplierVariantId || addBtn.dataset.variantId || "",
         shopilotsVariantId: addBtn.dataset.shopilotsVariantId || "",
         variantName: addBtn.dataset.variantName || "",
-        qty: 1,
+        qty: Math.max(1, parseInt(addBtn.dataset.qty || "1", 10) || 1),
       };
       addToCart(product);
       return;
@@ -817,6 +817,24 @@
           });
           sizeOptions.appendChild(btn);
         });
+        // Keep Select Options sheet sizes in sync
+        const sheetSizeRow = document.getElementById("sheetSizeRow");
+        if (sheetSizeRow) {
+          sheetSizeRow.replaceChildren();
+          sizes.forEach((size) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "pdp-size-btn" + (size === selectedSize ? " active" : "");
+            btn.textContent = size;
+            btn.addEventListener("click", () => {
+              selectedSize = size;
+              renderSizes();
+              applyVariant(findVariant(selectedColor, selectedSize));
+              if (typeof updateSheetSummary === "function") updateSheetSummary();
+            });
+            sheetSizeRow.appendChild(btn);
+          });
+        }
       };
 
       if (colors.length >= 1 && colorSwatches) {
@@ -913,6 +931,71 @@
           closeVariantSheet();
         });
 
+      } else if (!colors.length) {
+        // Size-only (or other single-attribute) products — still show clickable size boxes
+        const sizes = [];
+        const seen = new Set();
+        (sellable.length ? sellable : allVariants).forEach((v) => {
+          const a = attrMap(v);
+          const s = String(v.size || a.Size || a.size || v.variantName || v.variantKey || "").trim();
+          if (s && !seen.has(s.toLowerCase())) {
+            seen.add(s.toLowerCase());
+            sizes.push(s);
+          }
+        });
+        if (sizes.length && sizeOptions) {
+          if (sizeControl) sizeControl.hidden = false;
+          selectedSize = sizes[0];
+          const renderSizeOnly = () => {
+            sizeOptions.replaceChildren();
+            sizes.forEach((size) => {
+              const btn = document.createElement("button");
+              btn.type = "button";
+              btn.className = "pdp-size-btn" + (size === selectedSize ? " active" : "");
+              btn.textContent = size;
+              btn.addEventListener("click", () => {
+                selectedSize = size;
+                renderSizeOnly();
+                const v = (sellable.length ? sellable : allVariants).find((vv) => {
+                  const a = attrMap(vv);
+                  const s = String(vv.size || a.Size || a.size || vv.variantName || vv.variantKey || "").trim();
+                  return s.toLowerCase() === size.toLowerCase();
+                }) || sellable[0] || allVariants[0];
+                applyVariant(v);
+              });
+              sizeOptions.appendChild(btn);
+            });
+          };
+          renderSizeOnly();
+          applyVariant(findVariant("", selectedSize) || sellable[0] || allVariants[0]);
+          // Mirror into sheet
+          const sheetSizeRow = document.getElementById("sheetSizeRow");
+          if (sheetSizeRow) {
+            sheetSizeRow.replaceChildren();
+            sizes.forEach((size) => {
+              const btn = document.createElement("button");
+              btn.type = "button";
+              btn.className = "pdp-size-btn" + (size === selectedSize ? " active" : "");
+              btn.textContent = size;
+              btn.addEventListener("click", () => {
+                selectedSize = size;
+                renderSizeOnly();
+                sheetSizeRow.querySelectorAll(".pdp-size-btn").forEach((b) => b.classList.remove("active"));
+                btn.classList.add("active");
+                const v = (sellable.length ? sellable : allVariants).find((vv) => {
+                  const a = attrMap(vv);
+                  const s = String(vv.size || a.Size || a.size || vv.variantName || vv.variantKey || "").trim();
+                  return s.toLowerCase() === size.toLowerCase();
+                }) || sellable[0] || allVariants[0];
+                applyVariant(v);
+              });
+              sheetSizeRow.appendChild(btn);
+            });
+          }
+          if (fallbackControl) fallbackControl.hidden = true;
+        } else if (sellable.length) {
+          applyVariant(sellable[0]);
+        }
       } else if (sellable.length > 1 && fallbackSelect) {
         // Fallback dropdown when attributes are not colour/size structured
         fallbackSelect.replaceChildren();
@@ -1001,7 +1084,26 @@
       content.hidden = false;
       status.textContent = "";
       status.hidden = true;
-      if (sellable.length) addButton.disabled = false;
+      // Enable Add to Cart for products with stocked variants OR simple products with stock
+      const productStock = Number(product.stock) || 0;
+      if (sellable.length) {
+        addButton.disabled = false;
+      } else if (!allVariants.length && productStock > 0) {
+        addButton.disabled = false;
+      } else if (!allVariants.length) {
+        // Allow add for simple catalogue items even when stock field is unset
+        addButton.disabled = false;
+      } else {
+        addButton.disabled = true;
+      }
+
+      // Wire quantity into the main Add to Cart button
+      addButton.addEventListener("click", function onPdpAdd(e) {
+        // Let the global data-add-to-cart handler run; inject qty into dataset first
+        const qtyEl = document.querySelector("#productContent [data-qty-value]");
+        const qty = Math.max(1, parseInt(qtyEl && qtyEl.textContent, 10) || 1);
+        addButton.dataset.qty = String(qty);
+      }, true);
     } catch (error) {
       status.textContent = error.status === 404
         ? "This product is not available. It may be inactive, out of stock, or no longer imported."
@@ -1846,7 +1948,7 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ limit: 48 }),
+        body: JSON.stringify({ limit: 120 }),
       });
       if (!localRes.ok) {
         const err = await localRes.json().catch(() => ({}));
@@ -1868,8 +1970,9 @@
         scored.push({ prod, dist: colorDistance(queryFeat, feat) });
       }
       scored.sort((a, b) => a.dist - b.dist);
-      const tight = scored.filter((s) => s.dist < 110).slice(0, 12).map((s) => s.prod);
-      const top = tight.length ? tight : scored.slice(0, 8).map((s) => s.prod);
+      const tight = scored.filter((s) => s.dist < 95).slice(0, 16).map((s) => s.prod);
+      const near = scored.filter((s) => s.dist < 140).slice(0, 12).map((s) => s.prod);
+      const top = tight.length ? tight : (near.length ? near : scored.slice(0, 8).map((s) => s.prod));
       setScanAnimating(false);
       renderVisualResults(top);
       status.textContent = top.length
@@ -1881,6 +1984,35 @@
     }
   }
 
+  function mapApiProductToCard(p) {
+    const id = String(p._id || p.id || "");
+    const priceKobo = p.priceKobo != null ? Number(p.priceKobo) : Math.round(Number(p.price || 0) * 100);
+    const oldKobo = p.oldPriceKobo != null ? Number(p.oldPriceKobo) : null;
+    const img = (Array.isArray(p.imageUrls) ? p.imageUrls.find(isProductImage) : null) || p.image || "";
+    const variants = (Array.isArray(p.variants) ? p.variants : [])
+      .filter((variant) => variant.isAvailable !== false)
+      .map((variant) => ({
+        shopilotsVariantId: variant.shopilotsVariantId || "",
+        supplierVariantId: variant.supplierVariantId || variant.vid || "",
+        supplierSku: variant.variantSku || "",
+        variantName: variant.variantName || variant.variantKey || "",
+        price: Math.round(Number(variant.priceKobo ?? priceKobo) / 100),
+        image: isProductImage(variant.imageUrl) ? variant.imageUrl : "",
+        stock: Number(variant.stock) || 0,
+      }));
+    return {
+      id,
+      name: p.title || p.name || "Product",
+      price: Math.round(priceKobo / 100),
+      oldPrice: oldKobo && oldKobo > priceKobo ? Math.round(oldKobo / 100) : null,
+      image: img,
+      variants,
+      badge: p.badge || "",
+      salePct: p.salePct || null,
+      category: p.category || "",
+    };
+  }
+
   function renderVisualResults(products) {
     const grid = document.getElementById("visualSearchResults");
     if (!grid) return;
@@ -1889,26 +2021,13 @@
       grid.innerHTML = '<p class="small text-muted">No matches. Try a clearer photo of the product.</p>';
       return;
     }
-    products.forEach((p) => {
-      const id = p._id || p.id;
-      const title = p.title || p.name || "Product";
-      const img = (p.imageUrls && p.imageUrls[0]) || p.image || "";
-      const priceKobo = p.priceKobo != null ? p.priceKobo : Math.round(Number(p.price || 0) * 100);
-      const price = window.ShopiLotsAPI ? ShopiLotsAPI.formatNaira(priceKobo / 100) : "₦" + (priceKobo / 100).toLocaleString();
-      const href = typeof getProductPath === "function" ? getProductPath(id) : ("/pages/product.html?id=" + id);
-      const card = document.createElement("article");
-      card.className = "card product-card";
-      card.innerHTML =
-        '<div class="product-img-wrap"><a href="' + href + '"><img class="product-img" src="' +
-        String(img).replace(/"/g, "&quot;") +
-        '" alt="" loading="lazy" /></a></div><div class="card-body"><h3 class="product-title"><a href="' +
-        href +
-        '">' +
-        String(title).replace(/</g, "&lt;") +
-        '</a></h3><span class="product-price">' +
-        price +
-        "</span></div>";
-      grid.appendChild(card);
+    // Reuse the same full storefront product-card markup
+    const cards = products.map(mapApiProductToCard);
+    grid.innerHTML = cards.map(productCardHTML).join("");
+    // Refresh wishlist hearts for newly rendered cards
+    const wl = getWishlist();
+    grid.querySelectorAll("[data-wishlist]").forEach((btn) => {
+      if (wl.includes(btn.dataset.id)) btn.classList.add("active");
     });
   }
 

@@ -111,6 +111,13 @@
           '<input type="file" accept="image/*" data-slide-file="' + i + '" class="form-control form-control-sm" />' +
           '<button type="button" class="btn btn-outline btn-sm" data-up="' + i + '">First</button>' +
           '<button type="button" class="btn btn-outline btn-sm text-danger" data-rm="' + i + '">Remove</button></div>' +
+          '<div class="mb-2">' +
+          '<label class="form-label small mb-1">Or paste image URL</label>' +
+          '<div class="d-flex gap-2">' +
+          '<input type="url" class="form-control form-control-sm" data-slide-url="' + i + '" placeholder="Paste Cloudinary Image URL here" value="' + (s.imageUrl || "").replace(/"/g,"&quot;") + '" />' +
+          '<button type="button" class="btn btn-outline btn-sm" data-apply-url="' + i + '">Use URL</button>' +
+          (s.imageUrl ? '<button type="button" class="btn btn-outline btn-sm text-danger" data-clear-url="' + i + '">Clear</button>' : '') +
+          '</div></div>' +
           '<input class="form-control form-control-sm mb-1" placeholder="Slide headline" data-hl="' + i + '" value="' + (s.headline || "").replace(/"/g,"&quot;") + '" />' +
           '<input class="form-control form-control-sm" placeholder="Slide subtitle" data-st="' + i + '" value="' + (s.subtitle || "").replace(/"/g,"&quot;") + '" />' +
           '<div class="small mt-2">Hotspots (optional): click image after selecting a product below, or use JSON advanced later.</div>' +
@@ -141,8 +148,18 @@
     async function uploadMarketing(file) {
       const fd = new FormData();
       fd.append("image", file);
-      const base = ShopiLotsAPI.base || "";
-      const res = await fetch(base + "/api/upload/marketing-image", { method: "POST", body: fd, credentials: "include" });
+      const base = (window.ShopiLotsAPI && (ShopiLotsAPI.base || ShopiLotsAPI.API_BASE)) || "";
+      const headers = {};
+      try {
+        const token = localStorage.getItem("shopilots_token");
+        if (token) headers.Authorization = "Bearer " + token;
+      } catch (_) {}
+      const res = await fetch(base + "/api/upload/marketing-image", {
+        method: "POST",
+        body: fd,
+        credentials: "include",
+        headers,
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Upload failed");
       return data.url;
@@ -161,6 +178,25 @@
         slides[i].imageUrl = await uploadMarketing(input.files[0]);
         renderSlides();
       } catch (err) { alert(err.message); }
+    });
+    document.getElementById("slidesBox").addEventListener("click", (e) => {
+      const apply = e.target.closest("[data-apply-url]");
+      if (apply) {
+        const i = Number(apply.getAttribute("data-apply-url"));
+        const input = document.querySelector('[data-slide-url="' + i + '"]');
+        const url = (input && input.value || "").trim();
+        if (!url) { alert("Paste a Cloudinary (or HTTPS) image URL first."); return; }
+        if (!/^https:\/\//i.test(url)) { alert("Image URL must start with https://"); return; }
+        slides[i].imageUrl = url;
+        renderSlides();
+        return;
+      }
+      const clear = e.target.closest("[data-clear-url]");
+      if (clear) {
+        const i = Number(clear.getAttribute("data-clear-url"));
+        slides[i].imageUrl = "";
+        renderSlides();
+      }
     });
     document.getElementById("slidesBox").addEventListener("click", (e) => {
       const rm = e.target.closest("[data-rm]");
