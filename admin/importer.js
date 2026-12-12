@@ -10,6 +10,7 @@
   }
 
   const byId = (id) => document.getElementById(id);
+  const SIZE_OPTIONS = ["XS","S","M","L","XL","XXL","XXXL","One Size"];
   const COLOR_OPTIONS = [
     "Blue","Light Blue","Baby Blue","Sky Blue","Navy Blue","Royal Blue","Turquoise","Teal",
     "Pink","Light Pink","Baby Pink","Hot Pink","Rose Pink","Dusty Pink","Deep Pink",
@@ -259,7 +260,44 @@
     });
     imgWrap.append(imgSelect, preview);
 
-    row.append(enableWrap, details, priceWrap, supplierStockWrap, stockWrap, colorWrap, imgWrap);
+    // Product size (customer-facing)
+    const sizeWrap = document.createElement("label");
+    sizeWrap.className = "variant-input";
+    sizeWrap.appendChild(document.createTextNode("Product size"));
+    const sizeSelect = document.createElement("select");
+    sizeSelect.className = "form-select variant-size";
+    const sizeEmpty = document.createElement("option");
+    sizeEmpty.value = "";
+    sizeEmpty.textContent = "Select size";
+    sizeSelect.appendChild(sizeEmpty);
+    const inferredSize = String(
+      variant.size ||
+      (variant.attributes && (variant.attributes.size || variant.attributes.Size)) ||
+      ""
+    ).trim();
+    (typeof SIZE_OPTIONS !== "undefined" ? SIZE_OPTIONS : ["XS","S","M","L","XL","XXL","XXXL","One Size"]).forEach((name) => {
+      const opt = document.createElement("option");
+      opt.value = name;
+      opt.textContent = name;
+      if (inferredSize && inferredSize.toLowerCase() === name.toLowerCase()) opt.selected = true;
+      sizeSelect.appendChild(opt);
+    });
+    if (inferredSize && !(typeof SIZE_OPTIONS !== "undefined" ? SIZE_OPTIONS : []).some((n) => n.toLowerCase() === inferredSize.toLowerCase())) {
+      const opt = document.createElement("option");
+      opt.value = inferredSize;
+      opt.textContent = inferredSize;
+      opt.selected = true;
+      sizeSelect.appendChild(opt);
+    }
+    // free text override
+    const sizeCustom = document.createElement("input");
+    sizeCustom.type = "text";
+    sizeCustom.className = "form-control form-control-sm mt-1 variant-size-custom";
+    sizeCustom.placeholder = "Or type size";
+    if (inferredSize && sizeSelect.value !== inferredSize) sizeCustom.value = inferredSize;
+    sizeWrap.append(sizeSelect, sizeCustom);
+
+    row.append(enableWrap, details, priceWrap, supplierStockWrap, stockWrap, colorWrap, sizeWrap, imgWrap);
     byId("variantRows").appendChild(row);
   }
 
@@ -440,7 +478,10 @@
       const price = Number(row.querySelector(".variant-price").value);
       const stockInput = row.querySelector(".variant-stock");
       const colorEl = row.querySelector(".variant-color");
+      const sizeEl = row.querySelector(".variant-size");
+      const sizeCustom = row.querySelector(".variant-size-custom");
       const imgEl = row.querySelector(".variant-color-image");
+      const sizeVal = (sizeCustom && sizeCustom.value.trim()) || (sizeEl && sizeEl.value) || "";
       return {
         sourceIndex: Number(row.dataset.sourceIndex),
         supplierVariantId: row.dataset.supplierVariantId,
@@ -448,6 +489,7 @@
         stock: stockInput.value === "" ? undefined : Number(stockInput.value),
         enabled: row.querySelector(".variant-enabled").checked,
         color: colorEl ? colorEl.value : "",
+        size: sizeVal,
         imageUrl: imgEl ? imgEl.value : "",
       };
     });

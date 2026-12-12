@@ -124,7 +124,7 @@
           '<div class="hotspot-canvas mt-1" data-hs="' + i + '">' +
           (s.imageUrl ? '<img src="' + s.imageUrl.replace(/"/g,"&quot;") + '" data-hs-img="' + i + '" />' : '') +
           (s.hotspots || []).map((h, hi) =>
-            '<span class="hotspot-dot" style="left:' + h.xPct + '%;top:' + h.yPct + '%" title="Hotspot" data-hs-del="' + i + '-' + hi + '"></span>'
+            '<span class="hotspot-dot" style="left:' + h.xPct + '%;top:' + h.yPct + '%" title="' + String(h.label || h.productId || 'Hotspot').replace(/"/g,'&quot;') + '" data-hs-del="' + i + '-' + hi + '"></span>'
           ).join("") +
           '</div>';
         box.appendChild(div);
@@ -225,12 +225,24 @@
       if (!img) return;
       const i = Number(img.getAttribute("data-hs-img"));
       const ids = Array.from(selectedIds);
-      if (!ids.length) { alert("Select a product first, then click the image to place a hotspot."); return; }
+      if (!ids.length) {
+        alert("Search and check a product in the product list below, click Add Checked Products, then click the banner image to place a hotspot linked to that product.");
+        const q = document.getElementById("prodQ");
+        if (q) q.focus();
+        return;
+      }
       const rect = img.getBoundingClientRect();
-      const xPct = ((e.clientX - rect.left) / rect.width) * 100;
-      const yPct = ((e.clientY - rect.top) / rect.height) * 100;
+      const xPct = Math.round(((e.clientX - rect.left) / rect.width) * 1000) / 10;
+      const yPct = Math.round(((e.clientY - rect.top) / rect.height) * 1000) / 10;
+      const productId = ids[ids.length - 1];
+      const meta = selectedMeta[productId] || {};
       slides[i].hotspots = slides[i].hotspots || [];
-      slides[i].hotspots.push({ productId: ids[ids.length - 1], xPct, yPct, label: "" });
+      slides[i].hotspots.push({
+        productId: productId,
+        xPct: Math.max(0, Math.min(100, xPct)),
+        yPct: Math.max(0, Math.min(100, yPct)),
+        label: meta.title || "",
+      });
       renderSlides();
     });
 

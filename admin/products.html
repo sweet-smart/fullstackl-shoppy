@@ -158,6 +158,10 @@
               </div>
               <input type="text" class="form-control form-control-sm mt-2" id="customSizes" placeholder="Extra sizes (comma-separated)" />
             </div>
+            <div class="col-12"><hr class="my-2" /><h3 class="h6">Colour Thumbnail &amp; Image Assignment</h3>
+              <p class="small text-muted">Assign product gallery images to each colour. Customers see the assigned image when they select that colour.</p>
+              <div id="colourAssignBox" class="d-grid gap-2"></div>
+            </div>
             <div class="col-12">
               <label class="form-label">Description</label>
               <textarea class="form-control" id="productDesc" rows="2"></textarea>
@@ -205,6 +209,34 @@
         return String(value == null ? "" : value).replace(/[&<>"']/g, function (character) {
           return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character];
         });
+      }
+      function renderExtraImagePreviews() {
+        var box = document.getElementById("extraImagePreviews");
+        if (!box) return;
+        box.innerHTML = "";
+        var main = (document.getElementById("productImage") && document.getElementById("productImage").value || "").trim();
+        var lines = String(document.getElementById("productExtraImages") && document.getElementById("productExtraImages").value || "")
+          .split(/\n+/).map(function (s) { return s.trim(); }).filter(Boolean);
+        var urls = [];
+        if (main) urls.push(main);
+        lines.forEach(function (u) { if (urls.indexOf(u) < 0) urls.push(u); });
+        (editingImageUrls || []).forEach(function (u) { if (u && urls.indexOf(u) < 0) urls.push(u); });
+        urls.forEach(function (u, i) {
+          var wrap = document.createElement("div");
+          wrap.className = "position-relative";
+          wrap.style.width = "64px";
+          var img = document.createElement("img");
+          img.src = u;
+          img.width = 64; img.height = 64;
+          img.className = "rounded border";
+          img.style.objectFit = "cover";
+          img.alt = "Image " + (i + 1);
+          img.onerror = function () { img.style.opacity = "0.3"; img.title = "Failed to load"; };
+          wrap.appendChild(img);
+          box.appendChild(wrap);
+        });
+        // Refresh colour assignment image selects
+        if (typeof refreshColourImageSelects === "function") refreshColourImageSelects(urls);
       }
       function showPreview(url) {
         var img = document.getElementById("imagePreview");
@@ -263,7 +295,9 @@
         editingImageUrls = [];
         document.getElementById("productFormCard").style.display = "none";
       };
-      document.getElementById("productImage").oninput = function () { showPreview(this.value); };
+      document.getElementById("productImage").oninput = function () { showPreview(this.value); renderExtraImagePreviews(); };
+      var extraTa = document.getElementById("productExtraImages");
+      if (extraTa) extraTa.addEventListener("input", function () { renderExtraImagePreviews(); });
       document.getElementById("productImageFile").onchange = async function () {
         var file = this.files && this.files[0];
         if (!file) return;
@@ -372,6 +406,69 @@
         status.className = "text-success";
       };
 
+      
+      var colourImageAssignments = {};
+      function allGalleryUrls() {
+        var main = (document.getElementById("productImage") && document.getElementById("productImage").value || "").trim();
+        var lines = String(document.getElementById("productExtraImages") && document.getElementById("productExtraImages").value || "")
+          .split(/\n+/).map(function (s) { return s.trim(); }).filter(Boolean);
+        var urls = [];
+        if (main) urls.push(main);
+        lines.forEach(function (u) { if (urls.indexOf(u) < 0) urls.push(u); });
+        (editingImageUrls || []).forEach(function (u) { if (u && urls.indexOf(u) < 0) urls.push(u); });
+        return urls;
+      }
+      function selectedColourNames() {
+        var names = Array.prototype.slice.call(document.querySelectorAll(".color-opt"))
+          .filter(function (el) { return el.checked; })
+          .map(function (el) { return el.value; });
+        var custom = String(document.getElementById("customColors") && document.getElementById("customColors").value || "")
+          .split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+        custom.forEach(function (c) { if (names.indexOf(c) < 0) names.push(c); });
+        return names;
+      }
+      function refreshColourImageSelects(urls) {
+        var box = document.getElementById("colourAssignBox");
+        if (!box) return;
+        urls = urls || allGalleryUrls();
+        var colours = selectedColourNames();
+        box.innerHTML = "";
+        if (!colours.length) {
+          box.innerHTML = '<p class="small text-muted mb-0">Select colours above to assign images.</p>';
+          return;
+        }
+        colours.forEach(function (colour) {
+          var row = document.createElement("div");
+          row.className = "border rounded p-2";
+          var current = colourImageAssignments[colour] || "";
+          if (Array.isArray(current)) current = current[0] || "";
+          var opts = '<option value="">— Select image —</option>';
+          urls.forEach(function (u, i) {
+            var sel = (current === u) ? " selected" : "";
+            opts += '<option value="' + String(u).replace(/"/g, "&quot;") + '"' + sel + ">Image " + (i + 1) + "</option>";
+          });
+          row.innerHTML =
+            '<div class="d-flex align-items-center gap-2 flex-wrap">' +
+            '<strong style="min-width:70px">' + colour + "</strong>" +
+            '<select class="form-select form-select-sm colour-img-select" data-colour="' + colour.replace(/"/g, "&quot;") + '" style="max-width:220px">' + opts + "</select>" +
+            (current ? '<img src="' + String(current).replace(/"/g, "&quot;") + '" width="40" height="40" class="rounded border" style="object-fit:cover" />' : "") +
+            "</div>";
+          box.appendChild(row);
+        });
+        box.querySelectorAll(".colour-img-select").forEach(function (sel) {
+          sel.addEventListener("change", function () {
+            var c = sel.getAttribute("data-colour");
+            colourImageAssignments[c] = sel.value || "";
+            refreshColourImageSelects();
+          });
+        });
+      }
+      document.querySelectorAll(".color-opt").forEach(function (el) {
+        el.addEventListener("change", function () { refreshColourImageSelects(); });
+      });
+      var customCol = document.getElementById("customColors");
+      if (customCol) customCol.addEventListener("input", function () { refreshColourImageSelects(); });
+
       document.getElementById("productForm").onsubmit = async function (e) {
         e.preventDefault();
         var imageUrl = document.getElementById("productImage").value.trim();
@@ -413,7 +510,8 @@
             warehouse: document.getElementById("shipNotes").value.trim(),
             feeKobo: shipFee
           },
-          variants: buildVariants(priceKobo, stock)
+          variants: buildVariants(priceKobo, stock),
+          colourImages: colourImageAssignments
         };
         var btn = document.getElementById("btnSave");
         btn.disabled = true;
@@ -487,6 +585,14 @@
             document.querySelectorAll(".color-opt").forEach(function (el) { if (colors[el.value]) el.checked = true; });
             document.querySelectorAll(".size-opt").forEach(function (el) { if (sizes[el.value]) el.checked = true; });
             document.getElementById("extraImagePreviews").innerHTML = "";
+            colourImageAssignments = {};
+            var ci = p.colourImages || p.colorImages || {};
+            if (ci && typeof ci === "object") {
+              if (ci instanceof Map) { ci.forEach(function (v, k) { colourImageAssignments[k] = v; }); }
+              else { Object.keys(ci).forEach(function (k) { colourImageAssignments[k] = ci[k]; }); }
+            }
+            renderExtraImagePreviews();
+            refreshColourImageSelects();
             showPreview(document.getElementById("productImage").value);
             document.getElementById("productFormCard").style.display = "block";
           } catch (err) { alert(err.message); }

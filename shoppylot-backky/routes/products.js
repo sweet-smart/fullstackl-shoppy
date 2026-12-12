@@ -67,6 +67,16 @@ function toPublicProduct(product) {
     status: product.status,
     shipping: product.shipping || { mode: "manual", feeKobo: 0 },
     sizeGuide: product.sizeGuide || { headers: [], rows: [] },
+    colourImages: (() => {
+      const src = product.colourImages;
+      if (!src) return {};
+      if (src instanceof Map) {
+        const o = {};
+        src.forEach((v, k) => { o[String(k)] = v; });
+        return o;
+      }
+      return typeof src === "object" ? src : {};
+    })(),
     supplier: { name: "ShopiLots" },
   };
 }

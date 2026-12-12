@@ -95,13 +95,48 @@
       const file = this.files && this.files[0];
       if (!file) return;
       const fd = new FormData(); fd.append("image", file);
-      const res = await fetch((ShopiLotsAPI.base || "") + "/api/upload/marketing-image", { method: "POST", body: fd, credentials: "include" });
-      const data = await res.json();
+      const headers = {};
+      try {
+        const token = localStorage.getItem("shopilots_token");
+        if (token) headers.Authorization = "Bearer " + token;
+      } catch (_) {}
+      const res = await fetch((ShopiLotsAPI.base || ShopiLotsAPI.API_BASE || "") + "/api/upload/marketing-image", {
+        method: "POST", body: fd, credentials: "include", headers
+      });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) return alert(data.error || "Upload failed");
       document.getElementById("imageUrl").value = data.url;
       const img = document.getElementById("preview");
       img.src = data.url; img.style.display = "block";
     };
+    // Paste image URL support
+    (function () {
+      const fileLabel = document.querySelector('label[for="imageFile"], label.form-label');
+      const wrap = document.getElementById("imageFile") && document.getElementById("imageFile").parentElement;
+      if (!wrap || document.getElementById("imageUrlPaste")) return;
+      const urlRow = document.createElement("div");
+      urlRow.className = "mt-2";
+      urlRow.innerHTML =
+        '<label class="form-label" for="imageUrlPaste">Or paste image URL (Cloudinary / HTTPS)</label>' +
+        '<div class="d-flex gap-2">' +
+        '<input type="url" class="form-control" id="imageUrlPaste" placeholder="https://res.cloudinary.com/..." />' +
+        '<button type="button" class="btn btn-outline" id="applyImageUrl">Use URL</button>' +
+        '</div>';
+      wrap.appendChild(urlRow);
+      document.getElementById("applyImageUrl").onclick = function () {
+        const url = (document.getElementById("imageUrlPaste").value || "").trim();
+        if (!url) return alert("Paste an image URL first");
+        if (!/^https:\/\//i.test(url)) return alert("URL must start with https://");
+        const test = new Image();
+        test.onload = function () {
+          document.getElementById("imageUrl").value = url;
+          const img = document.getElementById("preview");
+          img.src = url; img.style.display = "block";
+        };
+        test.onerror = function () { alert("Could not load image from that URL"); };
+        test.src = url;
+      };
+    })();
     document.getElementById("bannerForm").onsubmit = async (e) => {
       e.preventDefault();
       document.querySelectorAll("[data-text]").forEach((el) => {

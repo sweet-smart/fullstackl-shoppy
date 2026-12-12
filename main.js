@@ -723,9 +723,15 @@
         ).trim();
         if (c && !colorSeen.has(c.toLowerCase())) {
           colorSeen.add(c.toLowerCase());
+          const colourMap = product.colourImages || product.colorImages || {};
+          const mapped = colourMap[c] || colourMap[c.toLowerCase()] || null;
+          const mappedUrl = Array.isArray(mapped) ? mapped[0] : mapped;
           colors.push({
             name: c,
-            image: isProductImage(v.imageUrl) ? v.imageUrl : "",
+            image: (mappedUrl && isProductImage(mappedUrl))
+              ? mappedUrl
+              : (isProductImage(v.imageUrl) ? v.imageUrl : ""),
+            images: Array.isArray(mapped) ? mapped.filter(isProductImage) : (mappedUrl && isProductImage(mappedUrl) ? [mappedUrl] : []),
           });
         }
       });
@@ -736,7 +742,8 @@
       const sizesForColor = (color) => {
         const sizes = [];
         const seen = new Set();
-        sellable.forEach((v) => {
+        const pool = sellable.length ? sellable : allVariants;
+        pool.forEach((v) => {
           const a = attrMap(v);
           const c = String(v.color || a.Colour || a.Color || a.colour || a.color || "").trim();
           const s = String(v.size || a.Size || a.size || "").trim();
@@ -746,18 +753,39 @@
             sizes.push(s);
           }
         });
+        // Fallback: collect any size-like labels from variantName/variantKey
+        if (!sizes.length) {
+          pool.forEach((v) => {
+            const a = attrMap(v);
+            let s = String(v.size || a.Size || a.size || "").trim();
+            if (!s && v.variantName) {
+              const parts = String(v.variantName).split(/[\/|,]/);
+              s = (parts[parts.length - 1] || "").trim();
+            }
+            if (s && !seen.has(s.toLowerCase()) && s.length < 24) {
+              seen.add(s.toLowerCase());
+              sizes.push(s);
+            }
+          });
+        }
         return sizes;
       };
 
             const findVariant = (color, size) => {
-        return sellable.find((v) => {
+        const pool = sellable.length ? sellable : allVariants;
+        const match = pool.find((v) => {
           const a = attrMap(v);
           const c = String(v.color || a.Colour || a.Color || a.colour || a.color || "").trim();
-          const s = String(v.size || a.Size || a.size || "").trim();
+          let s = String(v.size || a.Size || a.size || "").trim();
+          if (!s && v.variantName) {
+            const parts = String(v.variantName).split(/[\/|,]/);
+            s = (parts[parts.length - 1] || "").trim();
+          }
           const colorOk = !color || !c || c.toLowerCase() === color.toLowerCase();
           const sizeOk = !size || !s || s.toLowerCase() === size.toLowerCase();
           return colorOk && sizeOk;
-        }) || sellable[0];
+        });
+        return match || sellable[0] || allVariants[0];
       };
 
       const stockHint = document.getElementById("productStockHint");
@@ -2032,11 +2060,251 @@
   }
 
 
+
+  // ---------- Homepage campaign banner (published campaigns → slideshow + hotspots) ----------
+  async function initCampaignBanner() {
+    const root = document.getElementById("campaignBannerRoot");
+    const defaultHero = document.getElementById("defaultHeroContent");
+    const heroSection = document.getElementById("homepageHero");
+    if (!root || !window.ShopiLotsAPI) return;
+
+    const base = ShopiLotsAPI.base || ShopiLotsAPI.API_BASE || "";
+    let slides = [];
+    try {
+      // Prefer published campaign slides
+      const res = await fetch(base + "/api/campaigns/public", { credentials: "include" });
+      if (res.ok) {
+        const data = await res.json();
+        const campaigns = data.campaigns || [];
+        campaigns.forEach((camp) => {
+          const campSlides = Array.isArray(camp.slides) ? camp.slides.slice() : [];
+          campSlides.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+          campSlides.forEach((s) => {
+            if (s && s.imageUrl) {
+              slides.push({
+                imageUrl: s.imageUrl,
+                headline: s.headline || camp.name || "",
+                subtitle: s.subtitle || camp.hashtag || "",
+                ctaUrl: s.ctaUrl || (camp.slug ? ("/pages/shop.html?campaign=" + encodeURIComponent(camp.slug)) : "/pages/shop.html"),
+                ctaText: s.ctaText || "Shop now",
+                hotspots: Array.isArray(s.hotspots) ? s.hotspots : [],
+                campaignId: camp._id,
+                slug: camp.slug,
+              });
+            }
+          });
+        });
+      }
+    } catch (_) { /* ignore */ }
+
+    // Fallback: SiteContent homepage hero image as single slide
+    if (!slides.length) {
+      try {
+        const res2 = await fetch(base + "/api/campaigns/public-site/homepage", { credentials: "include" });
+        if (res2.ok) {
+          const data2 = await res2.json();
+          const hero = (data2.content && data2.content.hero) || {};
+          if (hero.imageUrl) {
+            slides.push({
+              imageUrl: hero.imageUrl,
+              headline: hero.showHeadline === false ? "" : (hero.headline || ""),
+              subtitle: hero.showSubtitle === false ? "" : (hero.subtitle || ""),
+              ctaUrl: hero.ctaUrl || "/pages/shop.html",
+              ctaText: hero.ctaText || "Shop Now",
+              hotspots: [],
+            });
+          }
+          // Apply text-only overrides to default hero when no image campaigns
+          if (!hero.imageUrl && defaultHero) {
+            const h1 = document.getElementById("heroHeadline");
+            const sub = document.getElementById("heroSubtitle");
+            const cta = document.getElementById("heroCta");
+            if (h1 && hero.headline) h1.textContent = hero.headline;
+            if (sub && hero.subtitle) sub.textContent = hero.subtitle;
+            if (cta && hero.ctaText) cta.textContent = hero.ctaText;
+            if (cta && hero.ctaUrl) cta.setAttribute("href", hero.ctaUrl);
+            if (hero.showHeadline === false && h1) h1.hidden = true;
+            if (hero.showSubtitle === false && sub) sub.hidden = true;
+            if (hero.showCta === false && cta) cta.hidden = true;
+          }
+        }
+      } catch (_) { /* ignore */ }
+    }
+
+    if (!slides.length) {
+      // Keep static default hero
+      root.hidden = true;
+      if (defaultHero) defaultHero.hidden = false;
+      return;
+    }
+
+    // Build slider
+    root.hidden = false;
+    if (defaultHero) defaultHero.hidden = true;
+    if (heroSection) heroSection.classList.add("has-campaign-banner");
+
+    const track = document.createElement("div");
+    track.className = "campaign-banner-track";
+    const productCache = {};
+
+    slides.forEach((slide, idx) => {
+      const slideEl = document.createElement("div");
+      slideEl.className = "campaign-banner-slide";
+      slideEl.dataset.index = String(idx);
+      const img = document.createElement("img");
+      img.className = "campaign-slide-img";
+      img.src = slide.imageUrl;
+      img.alt = slide.headline || "Campaign";
+      img.loading = idx === 0 ? "eager" : "lazy";
+      slideEl.appendChild(img);
+      if (slide.headline || slide.subtitle) {
+        const cap = document.createElement("div");
+        cap.className = "campaign-slide-caption";
+        if (slide.headline) {
+          const h = document.createElement("h2");
+          h.textContent = slide.headline;
+          cap.appendChild(h);
+        }
+        if (slide.subtitle) {
+          const p = document.createElement("p");
+          p.textContent = slide.subtitle;
+          cap.appendChild(p);
+        }
+        slideEl.appendChild(cap);
+      }
+      // Hotspots
+      (slide.hotspots || []).forEach((hs) => {
+        if (!hs || hs.productId == null) return;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "campaign-hotspot";
+        btn.style.left = (Number(hs.xPct) || 50) + "%";
+        btn.style.top = (Number(hs.yPct) || 50) + "%";
+        btn.setAttribute("aria-label", "View product");
+        btn.dataset.productId = String(hs.productId);
+        btn.addEventListener("click", async (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          // close other pops
+          root.querySelectorAll(".campaign-hotspot-pop.is-open").forEach((el) => el.classList.remove("is-open"));
+          let pop = btn._pop;
+          if (!pop) {
+            pop = document.createElement("div");
+            pop.className = "campaign-hotspot-pop";
+            pop.innerHTML = "<div class='small text-muted'>Loading…</div>";
+            slideEl.appendChild(pop);
+            btn._pop = pop;
+            const pid = String(hs.productId);
+            try {
+              let prod = productCache[pid];
+              if (!prod) {
+                prod = await ShopiLotsAPI.getProduct(pid);
+                productCache[pid] = prod;
+              }
+              const pimg = (prod.imageUrls && prod.imageUrls[0]) || "";
+              const price = ShopiLotsAPI.formatNaira(Number(prod.priceKobo || 0) / 100);
+              const href = typeof getProductPath === "function" ? getProductPath(prod._id) : ("/pages/product.html?id=" + prod._id);
+              pop.innerHTML =
+                (pimg ? '<img src="' + String(pimg).replace(/"/g, "&quot;") + '" alt="" />' : "") +
+                '<div class="pop-title"></div><div class="pop-price"></div><a href="#" class="pop-link">View product</a>';
+              pop.querySelector(".pop-title").textContent = prod.title || "Product";
+              pop.querySelector(".pop-price").textContent = price;
+              const a = pop.querySelector(".pop-link");
+              a.href = href;
+            } catch (err) {
+              pop.innerHTML = "<div class='small text-danger'>Product unavailable</div>";
+            }
+          }
+          // position pop near hotspot
+          const x = Number(hs.xPct) || 50;
+          const y = Number(hs.yPct) || 50;
+          pop.style.left = Math.min(70, Math.max(5, x - 15)) + "%";
+          pop.style.top = Math.min(70, Math.max(5, y + 5)) + "%";
+          pop.classList.add("is-open");
+        });
+        slideEl.appendChild(btn);
+      });
+      // Click on slide (not hotspot) → campaign CTA
+      slideEl.addEventListener("click", (e) => {
+        if (e.target.closest(".campaign-hotspot") || e.target.closest(".campaign-hotspot-pop")) return;
+        if (slide.ctaUrl) location.href = slide.ctaUrl;
+      });
+      track.appendChild(slideEl);
+    });
+
+    root.replaceChildren();
+    root.appendChild(track);
+
+    let index = 0;
+    const n = slides.length;
+    const go = (i) => {
+      index = ((i % n) + n) % n;
+      track.style.transform = "translateX(" + (-index * 100) + "%)";
+      root.querySelectorAll(".campaign-banner-dots button").forEach((d, di) => {
+        d.classList.toggle("active", di === index);
+      });
+      root.querySelectorAll(".campaign-hotspot-pop.is-open").forEach((el) => el.classList.remove("is-open"));
+    };
+
+    if (n > 1) {
+      const prev = document.createElement("button");
+      prev.type = "button";
+      prev.className = "campaign-banner-nav prev";
+      prev.setAttribute("aria-label", "Previous slide");
+      prev.innerHTML = "‹";
+      prev.addEventListener("click", (e) => { e.stopPropagation(); go(index - 1); resetTimer(); });
+      const next = document.createElement("button");
+      next.type = "button";
+      next.className = "campaign-banner-nav next";
+      next.setAttribute("aria-label", "Next slide");
+      next.innerHTML = "›";
+      next.addEventListener("click", (e) => { e.stopPropagation(); go(index + 1); resetTimer(); });
+      const dots = document.createElement("div");
+      dots.className = "campaign-banner-dots";
+      for (let i = 0; i < n; i++) {
+        const d = document.createElement("button");
+        d.type = "button";
+        d.setAttribute("aria-label", "Go to slide " + (i + 1));
+        if (i === 0) d.classList.add("active");
+        d.addEventListener("click", (e) => { e.stopPropagation(); go(i); resetTimer(); });
+        dots.appendChild(d);
+      }
+      root.append(prev, next, dots);
+
+      let timer = null;
+      const resetTimer = () => {
+        if (timer) clearInterval(timer);
+        timer = setInterval(() => go(index + 1), 5000);
+      };
+      resetTimer();
+      root.addEventListener("mouseenter", () => { if (timer) clearInterval(timer); });
+      root.addEventListener("mouseleave", resetTimer);
+
+      // Touch swipe
+      let tx = 0;
+      root.addEventListener("touchstart", (e) => { tx = e.changedTouches[0].clientX; }, { passive: true });
+      root.addEventListener("touchend", (e) => {
+        const dx = e.changedTouches[0].clientX - tx;
+        if (Math.abs(dx) < 40) return;
+        if (dx < 0) go(index + 1); else go(index - 1);
+        resetTimer();
+      }, { passive: true });
+    }
+
+    // Close popovers on outside click
+    document.addEventListener("click", (e) => {
+      if (!root.contains(e.target)) {
+        root.querySelectorAll(".campaign-hotspot-pop.is-open").forEach((el) => el.classList.remove("is-open"));
+      }
+    });
+  }
+
   function start() {
     init();
     initSearchAndFilter();
     initInfiniteScroll();
     initCameraSearch();
+    initCampaignBanner();
   }
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", start, { once: true });

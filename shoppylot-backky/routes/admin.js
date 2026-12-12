@@ -428,7 +428,14 @@ router.post("/import", async (req, res) => {
         variantSku,
         variantName: String(variant.variantName || ""),
         variantKey: String(variant.variantKey || ""),
-        attributes: variant.attributes || {},
+        attributes: (() => {
+          const attrs = { ...(variant.attributes || {}) };
+          const color = String(requested.color || variant.color || "").trim();
+          const size = String(requested.size || variant.size || "").trim();
+          if (color) { attrs.Colour = color; attrs.Color = color; attrs.colour = color; }
+          if (size) { attrs.Size = size; attrs.size = size; }
+          return attrs;
+        })(),
         color: String(requested.color || variant.color || "").trim(),
         size: String(requested.size || variant.size || "").trim(),
         supplierCost: variant.supplierCost ?? null,

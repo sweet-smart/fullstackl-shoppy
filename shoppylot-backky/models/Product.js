@@ -75,6 +75,12 @@ const productSchema = new mongoose.Schema(
         message: "All imageUrls must be https links",
       },
     },
+    /** Map colour name -> image URL or array of URLs for storefront thumbnails */
+    colourImages: {
+      type: Map,
+      of: mongoose.Schema.Types.Mixed,
+      default: () => new Map(),
+    },
     supplier: {
       name: { type: String, default: "Other" },
       sku: { type: String, index: true },
