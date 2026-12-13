@@ -156,6 +156,18 @@
     }
 
     // Wishlist hearts
+    const swatchBtn = e.target.closest(".card-swatch");
+    if (swatchBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const wrap = swatchBtn.closest(".card-img-wrap");
+      const imgEl = wrap && wrap.querySelector(".product-img");
+      const nextImg = swatchBtn.getAttribute("data-img");
+      if (imgEl && nextImg) imgEl.src = nextImg;
+      if (wrap) wrap.querySelectorAll(".card-swatch").forEach((b) => b.classList.remove("active"));
+      swatchBtn.classList.add("active");
+      return;
+    }
     const wishBtn = e.target.closest("[data-wishlist]");
     if (wishBtn) {
       e.preventDefault();
@@ -256,8 +268,8 @@
   // ---------- Mobile nav toggle ----------
   document.addEventListener("click", function (e) {
     if (e.target.closest("[data-nav-toggle]")) {
-      const nav = document.querySelector(".nav-bar .navbar-collapse");
-      if (nav) nav.classList.toggle("show");
+      e.preventDefault();
+      window.ShopiLotsToggleDrawer && window.ShopiLotsToggleDrawer();
     }
   });
 
@@ -516,18 +528,40 @@
         oldPrice.hidden = true;
       }
 
-      // Shipping info
+      // Shipping info badge (product-specific from admin)
       const shipEl = document.getElementById("productShippingInfo");
       if (shipEl) {
         const ship = product.shipping || {};
-        if (ship.mode === "free" || Number(ship.feeKobo) === 0) {
-          shipEl.innerHTML = '<span class="badge text-bg-success">FREE SHIPPING</span>';
-        } else if (ship.mode === "supplier") {
-          shipEl.textContent = "Shipping calculated at checkout (depends on delivery location).";
-        } else if (Number(ship.feeKobo) > 0) {
-          shipEl.textContent = "Shipping: " + ShopiLotsAPI.formatNaira(Number(ship.feeKobo) / 100);
+        const mode = String(ship.mode || "").toLowerCase();
+        const eta = ship.estimatedDelivery || ship.eta || ship.deliveryEstimate || ship.method || "";
+        const fee = Number(ship.feeKobo || 0);
+        if (mode === "free" || (fee === 0 && mode && mode !== "supplier" && mode !== "manual")) {
+          shipEl.className = "pdp-shipping-badge free";
+          shipEl.innerHTML = "<strong><i class=\"bi bi-truck\"></i> FREE SHIPPING</strong>" +
+            (eta ? "<span>Estimated delivery: " + String(eta).replace(/</g,"") + "</span>" : "");
+        } else if (mode === "manual" || mode === "paid" || fee > 0) {
+          shipEl.className = "pdp-shipping-badge paid";
+          const feeLine = fee > 0 ? ("Shipping fee: " + ShopiLotsAPI.formatNaira(fee / 100)) : "Paid shipping";
+          shipEl.innerHTML = "<strong><i class=\"bi bi-truck\"></i> PAID SHIPPING</strong><span>" + feeLine + "</span>" +
+            (eta ? "<span>Estimated delivery: " + String(eta).replace(/</g,"") + "</span>" : "");
+        } else if (mode === "supplier") {
+          shipEl.className = "pdp-shipping-badge paid";
+          shipEl.innerHTML = "<strong><i class=\"bi bi-truck\"></i> SHIPPING</strong><span>Calculated at checkout (depends on delivery location).</span>" +
+            (eta ? "<span>Estimated delivery: " + String(eta).replace(/</g,"") + "</span>" : "");
+        } else if (eta) {
+          shipEl.className = "pdp-shipping-badge paid";
+          shipEl.innerHTML = "<strong><i class=\"bi bi-truck\"></i> SHIPPING</strong><span>Estimated delivery: " + String(eta).replace(/</g,"") + "</span>";
         } else {
-          shipEl.textContent = "Shipping calculated at checkout.";
+          shipEl.className = "pdp-shipping-badge unknown";
+          shipEl.textContent = "Shipping information currently unavailable.";
+        }
+      }
+      // Ensure sale badge uses % OFF wording
+      const saleBadgeEl = document.getElementById("productSaleBadge");
+      if (saleBadgeEl && !saleBadgeEl.hidden && saleBadgeEl.textContent && !/OFF/i.test(saleBadgeEl.textContent)) {
+        saleBadgeEl.textContent = saleBadgeEl.textContent.replace(/%.*/, "% OFF").replace(/^([0-9]+)$/, "$1% OFF");
+        if (!/%/.test(saleBadgeEl.textContent)) {
+          /* keep */
         }
       }
 
@@ -1323,8 +1357,15 @@
     const old = p.oldPrice ? Number(p.oldPrice) : null;
     const img = p.image || "";
     let badge = "";
-    if (p.badge === "sale" && p.salePct) {
-      badge = '<span class="badge-sale">-' + p.salePct + "%</span>";
+    let pct = p.salePct;
+    if (pct == null && p.oldPrice && p.price && Number(p.oldPrice) > Number(p.price)) {
+      pct = Math.round(((Number(p.oldPrice) - Number(p.price)) / Number(p.oldPrice)) * 100);
+    }
+    if (pct == null && p.oldPriceKobo && p.priceKobo && Number(p.oldPriceKobo) > Number(p.priceKobo)) {
+      pct = Math.round(((Number(p.oldPriceKobo) - Number(p.priceKobo)) / Number(p.oldPriceKobo)) * 100);
+    }
+    if (pct && Number(pct) > 0) {
+      badge = '<span class="badge-sale badge-sale-tl">-' + Math.round(Number(pct)) + "% OFF</span>";
     } else if (p.badge === "new") {
       badge = '<span class="badge-new">NEW</span>';
     } else if (old && old > price) {
@@ -1363,6 +1404,29 @@
       '<img class="product-img" src="' + escapeHTML(img) + '" alt="' + escapeHTML(p.name || "") + '" loading="lazy" onerror="this.removeAttribute(\'src\')" />' +
       '<button class="wishlist-btn" data-wishlist data-id="' + escapeHTML(p.id) + '" aria-label="Add to wishlist"><i class="bi bi-heart"></i></button>' +
       badge +
+      (function(){
+        const colourMap = p.colourImages || p.colorImages || {};
+        const colourNames = [];
+        const seenC = new Set();
+        variants.forEach(function(v){
+          const n = String(v.color || (v.attributes && (v.attributes.Colour || v.attributes.Color)) || "").trim();
+          if (n && !seenC.has(n.toLowerCase())) { seenC.add(n.toLowerCase()); colourNames.push(n); }
+        });
+        Object.keys(colourMap || {}).forEach(function(n){
+          if (n && !seenC.has(n.toLowerCase())) { seenC.add(n.toLowerCase()); colourNames.push(n); }
+        });
+        if (colourNames.length < 2) return "";
+        const nameToCss = { black:"#111", white:"#f8fafc", pink:"#e6007e", red:"#dc2626", blue:"#2563eb", green:"#16a34a", yellow:"#eab308", beige:"#d6c6a8", brown:"#92400e", grey:"#94a3b8", gray:"#94a3b8", purple:"#7c3aed", orange:"#ea580c", navy:"#1e3a8a" };
+        const show = colourNames.slice(0, 5);
+        const extra = colourNames.length - show.length;
+        return '<div class="card-colour-swatches">' + show.map(function(n){
+          const mapped = colourMap[n] || colourMap[n.toLowerCase()];
+          const url = Array.isArray(mapped) ? mapped[0] : mapped;
+          const css = nameToCss[n.toLowerCase()] || "#cbd5e1";
+          const style = url ? ("background-image:url('" + String(url).replace(/'/g,"%27") + "');background-size:cover") : ("background:" + css);
+          return '<button type="button" class="card-swatch" title="' + escapeHTML(n) + '" data-colour="' + escapeHTML(n) + '" data-img="' + escapeHTML(url||"") + '" style="' + style + '"></button>';
+        }).join("") + (extra > 0 ? '<span class="card-swatch-more">+' + extra + "</span>" : "") + "</div>";
+      })() +
       "</div>" +
       '<div class="card-body">' +
       '<div class="product-meta-row">' +
@@ -2024,10 +2088,16 @@
         supplierVariantId: variant.supplierVariantId || variant.vid || "",
         supplierSku: variant.variantSku || "",
         variantName: variant.variantName || variant.variantKey || "",
+        color: variant.color || (variant.attributes && (variant.attributes.Colour || variant.attributes.Color)) || "",
+        attributes: variant.attributes || {},
         price: Math.round(Number(variant.priceKobo ?? priceKobo) / 100),
         image: isProductImage(variant.imageUrl) ? variant.imageUrl : "",
         stock: Number(variant.stock) || 0,
       }));
+    let salePct = p.salePct || null;
+    if (salePct == null && oldKobo && oldKobo > priceKobo) {
+      salePct = Math.round(((oldKobo - priceKobo) / oldKobo) * 100);
+    }
     return {
       id,
       name: p.title || p.name || "Product",
@@ -2036,8 +2106,9 @@
       image: img,
       variants,
       badge: p.badge || "",
-      salePct: p.salePct || null,
+      salePct: salePct,
       category: p.category || "",
+      colourImages: p.colourImages || p.colorImages || {},
     };
   }
 
@@ -2142,6 +2213,7 @@
     root.hidden = false;
     if (defaultHero) defaultHero.hidden = true;
     if (heroSection) heroSection.classList.add("has-campaign-banner");
+    document.body.classList.add("has-hero-campaign");
 
     const track = document.createElement("div");
     track.className = "campaign-banner-track";
@@ -2299,12 +2371,137 @@
     });
   }
 
+
+  async function loadStorefrontCategories() {
+    const row = document.getElementById("categoryRow");
+    if (!row || !window.ShopiLotsAPI) return;
+    try {
+      const base = ShopiLotsAPI.base || ShopiLotsAPI.API_BASE || "";
+      const res = await fetch(base + "/api/categories/public", { credentials: "include" });
+      if (!res.ok) return;
+      const data = await res.json();
+      const cats = data.categories || [];
+      if (!cats.length) return;
+      row.replaceChildren();
+      cats.forEach((c) => {
+        const a = document.createElement("a");
+        const filter = c.productCategory || c.name || "";
+        a.href = (location.pathname.includes("/pages/") ? "shop.html" : "pages/shop.html") + "?cat=" + encodeURIComponent(filter);
+        a.className = "category-tile has-photo";
+        a.setAttribute("data-cat", filter);
+        a.innerHTML =
+          '<span class="category-photo-wrap"><img class="category-photo" src="' +
+          String(c.imageUrl || "").replace(/"/g, "&quot;") +
+          '" alt="" loading="lazy" width="72" height="72" onerror="this.style.opacity=0.35" /></span>' +
+          '<span class="category-label"></span>';
+        a.querySelector(".category-label").textContent = c.name || filter;
+        row.appendChild(a);
+      });
+    } catch (_) { /* keep static HTML fallback */ }
+  }
+
+
+  // ---------- Hamburger drawer (closed by default; never auto-reopen) ----------
+  function setDrawerOpen(open) {
+    const drawer = document.getElementById("siteDrawer");
+    const overlay = document.getElementById("siteDrawerOverlay");
+    if (!drawer) return;
+    drawer.classList.toggle("is-open", !!open);
+    drawer.setAttribute("aria-hidden", open ? "false" : "true");
+    if (overlay) {
+      overlay.hidden = !open;
+      overlay.classList.toggle("is-open", !!open);
+    }
+    document.body.classList.toggle("drawer-open", !!open);
+  }
+  function toggleDrawer() {
+    const drawer = document.getElementById("siteDrawer");
+    if (!drawer) return;
+    setDrawerOpen(!drawer.classList.contains("is-open"));
+  }
+  window.ShopiLotsToggleDrawer = toggleDrawer;
+  function initDrawer() {
+    const drawer = document.getElementById("siteDrawer");
+    const overlay = document.getElementById("siteDrawerOverlay");
+    const closeBtn = document.getElementById("siteDrawerClose");
+    if (!drawer) return;
+    setDrawerOpen(false); // always start closed
+    if (closeBtn) closeBtn.addEventListener("click", () => setDrawerOpen(false));
+    if (overlay) overlay.addEventListener("click", () => setDrawerOpen(false));
+    drawer.querySelectorAll("a").forEach((a) => {
+      a.addEventListener("click", () => setDrawerOpen(false));
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") setDrawerOpen(false);
+    });
+  }
+
+
+  function initProductGallerySwipe(images) {
+    const main = document.getElementById("productMainImage");
+    if (!main || !images || images.length < 2) return;
+    let viewport = document.getElementById("productGalleryViewport");
+    if (!viewport) {
+      viewport = document.createElement("div");
+      viewport.id = "productGalleryViewport";
+      viewport.className = "pdp-gallery-viewport";
+      const parent = main.parentElement;
+      if (!parent) return;
+      parent.insertBefore(viewport, main);
+      main.remove();
+    }
+    const track = document.createElement("div");
+    track.className = "pdp-gallery-track";
+    images.forEach((src) => {
+      const slide = document.createElement("div");
+      slide.className = "pdp-gallery-slide";
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = "";
+      slide.appendChild(img);
+      track.appendChild(slide);
+    });
+    viewport.replaceChildren(track);
+    let index = 0;
+    const counter = document.getElementById("productImageCounter") || document.querySelector(".image-counter, .pdp-image-counter");
+    const update = () => {
+      track.style.transform = "translateX(" + (-index * 100) + "%)";
+      if (counter) counter.textContent = (index + 1) + "/" + images.length;
+    };
+    update();
+    let startX = 0, dx = 0, dragging = false;
+    const onStart = (x) => { startX = x; dx = 0; dragging = true; track.classList.add("is-dragging"); };
+    const onMove = (x) => {
+      if (!dragging) return;
+      dx = x - startX;
+      const pct = (dx / viewport.clientWidth) * 100;
+      track.style.transform = "translateX(" + (-index * 100 + pct) + "%)";
+    };
+    const onEnd = () => {
+      if (!dragging) return;
+      dragging = false;
+      track.classList.remove("is-dragging");
+      if (dx < -40 && index < images.length - 1) index += 1;
+      else if (dx > 40 && index > 0) index -= 1;
+      update();
+    };
+    viewport.addEventListener("touchstart", (e) => onStart(e.changedTouches[0].clientX), { passive: true });
+    viewport.addEventListener("touchmove", (e) => onMove(e.changedTouches[0].clientX), { passive: true });
+    viewport.addEventListener("touchend", onEnd, { passive: true });
+    let mouseDown = false;
+    viewport.addEventListener("mousedown", (e) => { mouseDown = true; onStart(e.clientX); });
+    window.addEventListener("mouseup", () => { if (mouseDown) { mouseDown = false; onEnd(); } });
+    window.addEventListener("mousemove", (e) => { if (mouseDown) onMove(e.clientX); });
+  }
+
   function start() {
     init();
+    initDrawer();
     initSearchAndFilter();
     initInfiniteScroll();
     initCameraSearch();
     initCampaignBanner();
+    loadStorefrontCategories();
   }
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", start, { once: true });
