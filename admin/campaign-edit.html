@@ -259,14 +259,18 @@
       (data.items || []).forEach((p) => {
         const img = (p.imageUrls && p.imageUrls[0]) || "";
         const lab = document.createElement("label");
+        const priceTxt = (p.priceKobo != null) ? ("₦" + (Number(p.priceKobo) / 100).toLocaleString("en-NG")) : "";
+        const srcLabel = (p.supplier && p.supplier.name) ? String(p.supplier.name) : "Manual";
         lab.innerHTML = '<input type="checkbox" data-pid="' + p._id + '" ' + (selectedIds.has(String(p._id)) ? "checked" : "") + ' />' +
           (img ? '<img src="' + img.replace(/"/g,"&quot;") + '" alt="" />' : '<span style="width:40px;height:40px;background:#eee;border-radius:6px;display:inline-block"></span>') +
-          '<span class="small">' + (p.title || "").slice(0, 60) + '<br><span class="text-muted">' + (p.category || "") + '</span></span>';
+          '<span class="small">' + (p.title || "").slice(0, 60) + '<br><span class="text-muted">' + (p.category || "") + " · " + srcLabel + (priceTxt ? " · " + priceTxt : "") + " · " + (p.status || "") + '</span></span>';
         lab.querySelector("input")._meta = p;
         list.appendChild(lab);
       });
     }
     document.getElementById("searchProds").onclick = () => searchProducts().catch((e) => alert(e.message));
+    // Load all eligible products (manual + supplier) on open
+    searchProducts().catch(() => {});
     document.getElementById("addMatches").onclick = () => {
       document.querySelectorAll("#prodList input[data-pid]:checked").forEach((inp) => {
         const id = String(inp.getAttribute("data-pid"));

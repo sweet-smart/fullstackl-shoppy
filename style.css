@@ -3956,3 +3956,55 @@ body.has-hero-campaign .site-header .header-bar {
   max-height: 70vh;
   background: #f8fafc;
 }
+
+/* Entire product card is navigable (buttons stay interactive) */
+.product-card {
+  cursor: pointer;
+}
+.product-card .card-img-wrap,
+.product-card .card-body {
+  cursor: pointer;
+}
+.product-card button,
+.product-card a.btn,
+.product-card .wishlist-btn,
+.product-card .card-swatch {
+  cursor: pointer;
+}
+
+/* Layered campaign hero under transparent header */
+body.has-hero-campaign .site-header {
+  position: relative;
+  z-index: 30;
+  background: linear-gradient(to bottom, rgba(255,255,255,0.92), rgba(255,255,255,0.75));
+}
+body.has-hero-campaign #homepageHero.has-campaign-banner {
+  margin-top: 0;
+  width: 100%;
+}
+body.has-hero-campaign #homepageHero.has-campaign-banner .campaign-banner-root {
+  width: 100%;
+  max-width: none;
+  border-radius: 0;
+  margin: 0;
+}
+body.has-hero-campaign .campaign-banner-slide {
+  max-height: 420px;
+}
+@media (max-width: 768px) {
+  body.has-hero-campaign .campaign-banner-slide {
+    max-height: 260px;
+  }
+}
+
+/* Visual search results grid reinforcement */
+#visualSearchResults.product-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (min-width: 768px) {
+  #visualSearchResults.product-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

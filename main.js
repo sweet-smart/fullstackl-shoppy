@@ -1408,8 +1408,9 @@
         const colourMap = p.colourImages || p.colorImages || {};
         const colourNames = [];
         const seenC = new Set();
-        variants.forEach(function(v){
-          const n = String(v.color || (v.attributes && (v.attributes.Colour || v.attributes.Color)) || "").trim();
+        const varPool = variants.filter(function(v){ return v.stock == null || Number(v.stock) > 0; });
+        (varPool.length ? varPool : variants).forEach(function(v){
+          const n = String(v.color || (v.attributes && (v.attributes.Colour || v.attributes.Color || v.attributes.colour)) || "").trim();
           if (n && !seenC.has(n.toLowerCase())) { seenC.add(n.toLowerCase()); colourNames.push(n); }
         });
         Object.keys(colourMap || {}).forEach(function(n){
@@ -2115,9 +2116,10 @@
   function renderVisualResults(products) {
     const grid = document.getElementById("visualSearchResults");
     if (!grid) return;
+    grid.classList.add("product-grid", "visual-search-results");
     grid.innerHTML = "";
     if (!products.length) {
-      grid.innerHTML = '<p class="small text-muted">No matches. Try a clearer photo of the product.</p>';
+      grid.innerHTML = '<p class="small text-muted">We couldn\'t find close visual matches. Try another image.</p>';
       return;
     }
     // Reuse the same full storefront product-card markup
@@ -2493,6 +2495,26 @@
     window.addEventListener("mouseup", () => { if (mouseDown) { mouseDown = false; onEnd(); } });
     window.addEventListener("mousemove", (e) => { if (mouseDown) onMove(e.clientX); });
   }
+
+
+  // Full product-card click → product page (ignore interactive controls)
+  document.addEventListener("click", function (e) {
+    const card = e.target.closest(".product-card[data-id]");
+    if (!card) return;
+    if (e.target.closest("a, button, input, select, textarea, label, [data-add-to-cart], [data-wishlist], .card-swatch, .card-colour-swatches")) {
+      return;
+    }
+    const id = card.getAttribute("data-id");
+    if (!id) return;
+    e.preventDefault();
+    let href = typeof getProductPath === "function" ? getProductPath(id) : ("/pages/product.html?id=" + encodeURIComponent(id));
+    const activeSwatch = card.querySelector(".card-swatch.active");
+    if (activeSwatch && activeSwatch.getAttribute("data-colour")) {
+      const sep = href.indexOf("?") >= 0 ? "&" : "?";
+      href += sep + "colour=" + encodeURIComponent(activeSwatch.getAttribute("data-colour"));
+    }
+    location.href = href;
+  });
 
   function start() {
     init();

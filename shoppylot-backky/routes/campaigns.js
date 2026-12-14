@@ -314,7 +314,10 @@ router.post("/classify/bulk", async (req, res) => {
 router.get("/products/search", async (req, res) => {
   try {
     const q = String(req.query.q || "").trim();
-    const filter = { status: { $in: ["active", "draft", "paused"] } };
+    const filter = {
+      // Include manual uploads + supplier imports (any supplier or none)
+      status: { $in: ["active", "draft", "paused"] },
+    };
     if (q) {
       const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
       filter.$or = [{ title: re }, { description: re }, { tags: re }];
@@ -335,7 +338,7 @@ router.get("/products/search", async (req, res) => {
     const items = await Product.find(filter)
       .select("title imageUrls priceKobo category status classification supplier.name")
       .sort({ updatedAt: -1 })
-      .limit(Math.min(100, Number(req.query.limit) || 40))
+      .limit(Math.min(200, Number(req.query.limit) || 100))
       .lean();
     res.json({ items });
   } catch (err) {
