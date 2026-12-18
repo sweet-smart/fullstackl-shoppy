@@ -249,13 +249,17 @@ const visualUpload = multer({
 router.post("/visual-search/local", async (req, res) => {
   try {
     const limit = Math.min(200, Math.max(8, Number(req.body?.limit) || 120));
+    // Lean payload for faster cam-scanner matching (client ranks by image fingerprint)
     const items = await Product.find({
       status: "active",
       imageUrls: { $elemMatch: { $regex: /^(https:\/\/|\/uploads\/)/ } },
     })
+      .select("title imageUrls priceKobo oldPriceKobo category status variants colourImages badge salePct stock")
       .sort({ updatedAt: -1 })
-      .limit(limit);
-    res.json({ products: items.filter(isListable).map(toPublicProduct) });
+      .limit(limit)
+      .lean();
+    const products = items.filter(isListable).map((p) => toPublicProduct(p));
+    res.json({ products, count: products.length });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Could not load products for visual search" });

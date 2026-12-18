@@ -2024,90 +2024,143 @@
     return new Blob([arr], { type: "image/jpeg" });
   }
 
-  function averageColorFromSource(source) {
+  // ---- Visual fingerprint (colour histogram + texture) — local similarity ranking ----
+  const visualFeatCache = new Map(); // url -> fingerprint
+
+  function extractVisualFingerprint(source) {
+    const cacheKey = typeof source === "string" ? source : null;
+    if (cacheKey && visualFeatCache.has(cacheKey)) {
+      return Promise.resolve(visualFeatCache.get(cacheKey));
+    }
     return new Promise((resolve) => {
       const img = new Image();
       img.crossOrigin = "anonymous";
       img.onload = () => {
         try {
           const canvas = document.createElement("canvas");
-          const size = 48;
+          const size = 64;
           canvas.width = size;
           canvas.height = size;
           const ctx = canvas.getContext("2d", { willReadFrequently: true });
           ctx.drawImage(img, 0, 0, size, size);
           const data = ctx.getImageData(0, 0, size, size).data;
+          // 4x4x4 RGB histogram (64 bins) + mean + texture
+          const bins = new Array(64).fill(0);
           let r = 0, g = 0, b = 0, n = 0;
-          // Also compute simple edge/variance proxy for shape-ish discrimination
           let varAcc = 0;
           let prev = null;
           for (let i = 0; i < data.length; i += 4) {
-            if (data[i + 3] < 20) continue;
+            if (data[i + 3] < 28) continue;
             const pr = data[i], pg = data[i + 1], pb = data[i + 2];
             r += pr; g += pg; b += pb; n++;
+            const ri = pr >> 6, gi = pg >> 6, bi = pb >> 6;
+            bins[(ri << 4) | (gi << 2) | bi] += 1;
             const lum = 0.299 * pr + 0.587 * pg + 0.114 * pb;
             if (prev != null) varAcc += Math.abs(lum - prev);
             prev = lum;
           }
           if (!n) return resolve(null);
-          resolve({ r: r / n, g: g / n, b: b / n, texture: varAcc / n });
+          const inv = 1 / n;
+          for (let i = 0; i < bins.length; i++) bins[i] *= inv;
+          const feat = {
+            r: r * inv,
+            g: g * inv,
+            b: b * inv,
+            texture: varAcc * inv,
+            bins: bins,
+          };
+          if (cacheKey) visualFeatCache.set(cacheKey, feat);
+          resolve(feat);
         } catch (_) {
           resolve(null);
         }
       };
       img.onerror = () => resolve(null);
-      if (typeof source === "string") img.src = source;
-      else img.src = URL.createObjectURL(source);
+      if (typeof source === "string") {
+        img.src = source;
+      } else {
+        const objUrl = URL.createObjectURL(source);
+        const prevOnLoad = img.onload;
+        img.onload = function () {
+          try { URL.revokeObjectURL(objUrl); } catch (_) {}
+          if (typeof prevOnLoad === "function") prevOnLoad.call(img);
+        };
+        img.src = objUrl;
+      }
     });
   }
 
-  function colorDistance(a, b) {
+  // Backward-compatible alias
+  function averageColorFromSource(source) {
+    return extractVisualFingerprint(source);
+  }
+
+  function fingerprintDistance(a, b) {
     if (!a || !b) return 1e9;
+    let hist = 0;
+    if (a.bins && b.bins && a.bins.length === b.bins.length) {
+      for (let i = 0; i < a.bins.length; i++) {
+        const d = a.bins[i] - b.bins[i];
+        hist += d * d;
+      }
+      hist = Math.sqrt(hist) * 180; // scale histogram term
+    }
     const dr = a.r - b.r, dg = a.g - b.g, db = a.b - b.b;
-    const dt = (a.texture || 0) - (b.texture || 0);
-    return Math.sqrt(dr * dr + dg * dg + db * db) + Math.abs(dt) * 0.15;
+    const mean = Math.sqrt(dr * dr + dg * dg + db * db);
+    const dt = Math.abs((a.texture || 0) - (b.texture || 0)) * 0.25;
+    return hist * 0.65 + mean * 0.3 + dt;
+  }
+
+  function colorDistance(a, b) {
+    return fingerprintDistance(a, b);
   }
 
   async function runVisualSearch(fileOrBlob) {
     const status = document.getElementById("visualSearchStatus");
     const results = document.getElementById("visualSearchResults");
-    results.innerHTML = "";
-    status.textContent = "Analysing image…";
+    if (results) results.innerHTML = "";
+    if (status) status.textContent = "Image uploaded — analysing…";
     setScanAnimating(true);
     const base = (window.ShopiLotsAPI && ShopiLotsAPI.API_BASE) || (window.ShopiLotsAPI && ShopiLotsAPI.base) || "";
 
     try {
-      // Try external vision service first
+      // 1) Optional external vision service (if configured on server)
       let external = null;
       try {
+        if (status) status.textContent = "Analysing image…";
         const form = new FormData();
         form.append("image", fileOrBlob, "capture.jpg");
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 12000);
         const res = await fetch(base + "/api/products/visual-search", {
           method: "POST",
           body: form,
           credentials: "include",
+          signal: controller.signal,
         });
+        clearTimeout(timer);
         if (res.ok) {
           const data = await res.json();
           external = data.products || data.items || [];
         }
-      } catch (_) {}
+      } catch (_) { /* fall through to local ranking */ }
 
       if (external && external.length) {
         setScanAnimating(false);
         renderVisualResults(external);
-        status.textContent = "Found " + external.length + " similar products";
+        if (status) status.textContent = "Found " + external.length + " similar products";
         return;
       }
 
-      // Local visual ranking against catalogue
-      status.textContent = "Matching against ShopiLots catalogue…";
-      const queryFeat = await averageColorFromSource(fileOrBlob);
+      // 2) Local visual ranking against catalogue (histogram fingerprint)
+      if (status) status.textContent = "Finding similar products…";
+      const queryFeat = await extractVisualFingerprint(fileOrBlob);
+
       const localRes = await fetch(base + "/api/products/visual-search/local", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ limit: 120 }),
+        body: JSON.stringify({ limit: 150 }),
       });
       if (!localRes.ok) {
         const err = await localRes.json().catch(() => ({}));
@@ -2115,38 +2168,66 @@
       }
       const localData = await localRes.json();
       const candidates = localData.products || [];
+
       if (!queryFeat) {
         setScanAnimating(false);
-        renderVisualResults(candidates.slice(0, 12));
-        status.textContent = "Showing recent products (could not read image features).";
+        renderVisualResults([]);
+        if (status) status.textContent = "Could not analyse that image. Try a clearer photo with good lighting.";
         return;
       }
-      // Score candidates in parallel batches (faster cam-scanner results)
+
+      if (!candidates.length) {
+        setScanAnimating(false);
+        renderVisualResults([]);
+        if (status) status.textContent = "No catalogue products available to match against.";
+        return;
+      }
+
+      // Score in parallel batches; reuse cached fingerprints for product images
       const scored = [];
-      const batchSize = 12;
-      const list = candidates.slice(0, 80);
+      const batchSize = 16;
+      const list = candidates.slice(0, 120);
       for (let i = 0; i < list.length; i += batchSize) {
         const batch = list.slice(i, i + batchSize);
+        if (status && i > 0) {
+          status.textContent = "Finding similar products… (" + Math.min(i, list.length) + "/" + list.length + ")";
+        }
         const parts = await Promise.all(batch.map(async (prod) => {
-          const url = (prod.imageUrls && prod.imageUrls[0]) || prod.image || "";
+          const url = (prod.imageUrls && prod.imageUrls.find(function (u) {
+            return typeof u === "string" && (u.indexOf("https://") === 0 || u.indexOf("/uploads/") === 0);
+          })) || (prod.imageUrls && prod.imageUrls[0]) || prod.image || "";
           if (!url) return null;
-          const feat = await averageColorFromSource(url);
-          return { prod, dist: colorDistance(queryFeat, feat) };
+          const feat = await extractVisualFingerprint(url);
+          if (!feat) return null;
+          return { prod: prod, dist: fingerprintDistance(queryFeat, feat) };
         }));
-        parts.forEach((row) => { if (row) scored.push(row); });
+        parts.forEach(function (row) { if (row) scored.push(row); });
       }
-      scored.sort((a, b) => a.dist - b.dist);
-      const tight = scored.filter((s) => s.dist < 95).slice(0, 16).map((s) => s.prod);
-      const near = scored.filter((s) => s.dist < 140).slice(0, 12).map((s) => s.prod);
-      const top = tight.length ? tight : (near.length ? near : scored.slice(0, 8).map((s) => s.prod));
+      scored.sort(function (a, b) { return a.dist - b.dist; });
+
+      // Relevance threshold: only keep genuinely close matches
+      const TIGHT = 55;
+      const NEAR = 85;
+      let matches = scored.filter(function (s) { return s.dist < TIGHT; }).map(function (s) { return s.prod; });
+      if (!matches.length) {
+        matches = scored.filter(function (s) { return s.dist < NEAR; }).map(function (s) { return s.prod; });
+      }
+      // Cap results — never pad with unrelated products
+      matches = matches.slice(0, 16);
+
       setScanAnimating(false);
-      renderVisualResults(top);
-      status.textContent = top.length
-        ? "Found " + top.length + " visually similar products"
-        : "No similar products found. Try another photo.";
+      renderVisualResults(matches);
+      if (status) {
+        status.textContent = matches.length
+          ? ("Found " + matches.length + " visually similar product" + (matches.length === 1 ? "" : "s"))
+          : "We couldn't find close visual matches. Try another image.";
+      }
     } catch (err) {
       setScanAnimating(false);
-      status.textContent = err.message || "Visual search failed.";
+      if (status) status.textContent = (err && err.message) || "Visual search failed. Please try again.";
+      if (results) {
+        results.innerHTML = '<p class="small text-muted px-2">Search failed. Check your connection and try again.</p>';
+      }
     }
   }
 
@@ -2173,12 +2254,12 @@
       salePct = Math.round(((oldKobo - priceKobo) / oldKobo) * 100);
     }
     return {
-      id,
+      id: id,
       name: p.title || p.name || "Product",
       price: Math.round(priceKobo / 100),
       oldPrice: oldKobo && oldKobo > priceKobo ? Math.round(oldKobo / 100) : null,
       image: img,
-      variants,
+      variants: variants,
       badge: p.badge || "",
       salePct: salePct,
       category: p.category || "",
@@ -2189,21 +2270,20 @@
   function renderVisualResults(products) {
     const grid = document.getElementById("visualSearchResults");
     if (!grid) return;
-    grid.innerHTML = "";
-    if (!products.length) {
-      grid.innerHTML = '<p class="small text-muted">No matches. Try a clearer photo of the product.</p>';
+    grid.classList.add("product-grid", "visual-search-results");
+    grid.replaceChildren();
+    if (!products || !products.length) {
+      grid.innerHTML = '<p class="small text-muted px-2 py-3 text-center">We couldn\'t find close visual matches. Try another image.</p>';
       return;
     }
-    // Reuse the same full storefront product-card markup
+    // Full storefront product cards (image, title, price, discount, wishlist)
     const cards = products.map(mapApiProductToCard);
     grid.innerHTML = cards.map(productCardHTML).join("");
-    // Refresh wishlist hearts for newly rendered cards
     const wl = getWishlist();
     grid.querySelectorAll("[data-wishlist]").forEach((btn) => {
       if (wl.includes(btn.dataset.id)) btn.classList.add("active");
     });
   }
-
 
 
   // ---------- Homepage campaign banner (published campaigns → slideshow + hotspots) ----------
