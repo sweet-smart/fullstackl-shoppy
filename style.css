@@ -3257,8 +3257,6 @@ html[data-theme="white"] .size-guide-modal-card {
 }
 /* Gallery counter */
 .pdp-image-counter {
-  z-index: 5;
-  pointer-events: none;
   position: absolute;
   right: 10px;
   bottom: 10px;
@@ -3929,48 +3927,45 @@ body.has-hero-campaign .site-header .header-bar {
   max-width: none;
 }
 
-/* PDP main image: track-based horizontal swipe gallery */
-#productMainImage.pdp-gallery-viewport,
-.product-gallery .pdp-gallery-viewport,
+/* Product gallery track swipe */
 .pdp-gallery-viewport {
   position: relative;
   overflow: hidden;
   width: 100%;
   touch-action: pan-y;
-  user-select: none;
-  -webkit-user-select: none;
-  cursor: grab;
-}
-#productMainImage.pdp-gallery-viewport:active,
-.pdp-gallery-viewport:active {
-  cursor: grabbing;
+  border-radius: 12px;
+  background: #f8fafc;
 }
 .pdp-gallery-track {
   display: flex;
-  width: 100%;
-  height: 100%;
+  transition: transform 0.35s ease-out;
   will-change: transform;
-  transform: translate3d(0, 0, 0);
+}
+.pdp-gallery-track.is-dragging {
+  transition: none;
 }
 .pdp-gallery-slide {
   flex: 0 0 100%;
   width: 100%;
   min-width: 100%;
-  max-width: 100%;
-  box-sizing: border-box;
 }
-.pdp-gallery-slide img,
-#productMainImage .pdp-gallery-slide .product-img {
+.pdp-gallery-slide img {
   width: 100%;
   display: block;
   object-fit: contain;
   max-height: 70vh;
   background: #f8fafc;
-  pointer-events: none;
-  -webkit-user-drag: none;
 }
-@media (prefers-reduced-motion: reduce) {
-  .pdp-gallery-track {
-    transition: none !important;
-  }
+
+/* Cam scanner capture button disabled state */
+#visualCaptureBtn:disabled,
+.visual-search-controls button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.visual-search-stage video {
+  object-fit: cover;
+  width: 100%;
+  height: 100%;
+  background: #0f172a;
 }

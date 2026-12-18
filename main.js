@@ -565,99 +565,43 @@
         }
       }
 
-      // Gallery — horizontal track slider (native-style swipe)
+      // Gallery
       let activeImageIndex = 0;
-      let setMainImage = (url, index) => {
-        activeImageIndex = Math.max(0, Math.min((images.length || 1) - 1, Number(index) || 0));
-      };
       const mainImage = document.getElementById("productMainImage");
-      if (mainImage) {
-      mainImage.classList.add("pdp-gallery-viewport");
-      mainImage.style.position = "relative";
-      mainImage.style.overflow = "hidden";
-      mainImage.style.touchAction = "pan-y";
+      const mainImageElement = document.createElement("img");
+      mainImageElement.className = "product-img";
+      mainImageElement.alt = product.title;
+      mainImageElement.src = images[0];
+      mainImage.replaceChildren(mainImageElement);
 
-      const track = document.createElement("div");
-      track.className = "pdp-gallery-track";
-      const slideImgs = [];
-      images.forEach((url, index) => {
-        const slide = document.createElement("div");
-        slide.className = "pdp-gallery-slide";
-        const img = document.createElement("img");
-        img.className = "product-img";
-        img.alt = (product.title || "Product") + " image " + (index + 1);
-        img.src = url;
-        img.draggable = false;
-        img.loading = index === 0 ? "eager" : "lazy";
-        slide.appendChild(img);
-        track.appendChild(slide);
-        slideImgs.push(img);
-      });
-      mainImage.replaceChildren(track);
-
-      // Image counter (preserve existing behaviour: 1/7 style)
-      let counter = document.getElementById("pdpImageCounter");
-      if (!counter) {
-        counter = document.createElement("span");
-        counter.id = "pdpImageCounter";
-        counter.className = "pdp-image-counter";
-        mainImage.appendChild(counter);
-      }
-
-      const prefersReducedMotion = typeof window.matchMedia === "function"
-        && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-      const applyTrackPosition = (index, withTransition) => {
-        if (withTransition && !prefersReducedMotion) {
-          track.style.transition = "transform 0.38s ease-out";
-        } else if (withTransition && prefersReducedMotion) {
-          track.style.transition = "none";
-        } else {
-          track.style.transition = "none";
-        }
-        track.style.transform = "translate3d(" + (-index * 100) + "%, 0, 0)";
-      };
-
-      setMainImage = (url, index) => {   if (!images.length) return;
-        const safeIndex = Math.max(0, Math.min(images.length - 1, Number(index) || 0));
-        activeImageIndex = safeIndex;
-        // Keep slide src in sync when colour/variant changes image URL at an index
-        if (url && slideImgs[safeIndex] && slideImgs[safeIndex].src !== url) {
-          // If URL is in the list at another index, jump there; else update current slide
-          const found = images.indexOf(url);
-          if (found >= 0) {
-            activeImageIndex = found;
-          } else {
-            slideImgs[safeIndex].src = url;
-            images[safeIndex] = url;
-          }
-        }
-        applyTrackPosition(activeImageIndex, true);
-
+      const setMainImage = (url, index) => {
+        activeImageIndex = index;
+        mainImageElement.src = url;
         const thumbs = document.getElementById("productThumbs");
         if (thumbs) {
           thumbs.querySelectorAll(".thumb").forEach((t, i) => {
-            t.classList.toggle("active", i === activeImageIndex);
+            t.classList.toggle("active", i === index);
           });
         }
         const dots = document.getElementById("productDots");
         if (dots) {
           dots.querySelectorAll("button").forEach((d, i) => {
-            d.classList.toggle("active", i === activeImageIndex);
+            d.classList.toggle("active", i === index);
           });
         }
+        let counter = document.getElementById("pdpImageCounter");
+        if (!counter && mainImage) {
+          counter = document.createElement("span");
+          counter.id = "pdpImageCounter";
+          counter.className = "pdp-image-counter";
+          mainImage.style.position = mainImage.style.position || "relative";
+          mainImage.appendChild(counter);
+        }
         if (counter && images.length) {
-          counter.textContent = (activeImageIndex + 1) + "/" + images.length;
+          counter.textContent = (index + 1) + "/" + images.length;
           counter.hidden = images.length < 2;
         }
       };
-
-      // Initial position + counter
-      applyTrackPosition(0, false);
-      if (counter) {
-        counter.textContent = images.length ? ("1/" + images.length) : "";
-        counter.hidden = images.length < 2;
-      }
 
       const thumbs = document.getElementById("productThumbs");
       if (thumbs) {
@@ -686,21 +630,15 @@
         });
       }
 
-      // Lightbox (uses currently visible image)
+      // Lightbox
       const lightbox = document.getElementById("pdpLightbox");
       const lightboxImg = document.getElementById("pdpLightboxImg");
       const openLightbox = () => {
-        if (!lightbox || !lightboxImg || !images.length) return;
-        lightboxImg.src = images[activeImageIndex] || slideImgs[activeImageIndex]?.src || "";
+        if (!lightbox || !lightboxImg) return;
+        lightboxImg.src = mainImageElement.src;
         lightbox.hidden = false;
       };
-      // Only open lightbox on simple tap (not after a swipe)
-      let suppressClick = false;
-      mainImage.addEventListener("click", (e) => {
-        if (suppressClick) { suppressClick = false; return; }
-        if (e.target.closest(".pdp-image-counter")) return;
-        openLightbox();
-      });
+      mainImage.addEventListener("click", openLightbox);
       mainImage.addEventListener("keydown", (e) => {
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openLightbox(); }
       });
@@ -711,90 +649,19 @@
         if (e.target === lightbox) lightbox.hidden = true;
       });
 
-      // Finger-following horizontal swipe (does not block vertical page scroll)
-      let pointerDown = false;
-      let startX = 0;
-      let startY = 0;
-      let dx = 0;
-      let axisLocked = null; // "x" | "y" | null
-
-      const onPointerDown = (clientX, clientY) => {
-        if (images.length < 2) return;
-        pointerDown = true;
-        startX = clientX;
-        startY = clientY;
-        dx = 0;
-        axisLocked = null;
-        track.style.transition = "none";
-      };
-
-      const onPointerMove = (clientX, clientY) => {
-        if (!pointerDown || images.length < 2) return;
-        const moveX = clientX - startX;
-        const moveY = clientY - startY;
-        if (axisLocked == null && (Math.abs(moveX) > 6 || Math.abs(moveY) > 6)) {
-          axisLocked = Math.abs(moveX) > Math.abs(moveY) ? "x" : "y";
-        }
-        if (axisLocked !== "x") return;
-        dx = moveX;
-        // Resist overscroll at ends
-        let resist = dx;
-        if ((activeImageIndex === 0 && dx > 0) || (activeImageIndex === images.length - 1 && dx < 0)) {
-          resist = dx * 0.35;
-        }
-        const width = mainImage.clientWidth || 1;
-        const pct = (resist / width) * 100;
-        track.style.transform = "translate3d(" + (-activeImageIndex * 100 + pct) + "%, 0, 0)";
-      };
-
-      const onPointerUp = () => {
-        if (!pointerDown) return;
-        pointerDown = false;
-        if (axisLocked === "x" && Math.abs(dx) > 12) {
-          suppressClick = true;
-        }
-        if (axisLocked === "x") {
-          const width = mainImage.clientWidth || 1;
-          const threshold = Math.min(48, width * 0.18);
-          if (dx < -threshold && activeImageIndex < images.length - 1) {
-            setMainImage(images[activeImageIndex + 1], activeImageIndex + 1);
-          } else if (dx > threshold && activeImageIndex > 0) {
-            setMainImage(images[activeImageIndex - 1], activeImageIndex - 1);
-          } else {
-            applyTrackPosition(activeImageIndex, true);
-          }
-        }
-        dx = 0;
-        axisLocked = null;
-      };
-
+      // Swipe on main image (mobile)
+      let touchStartX = 0;
       mainImage.addEventListener("touchstart", (e) => {
-        if (!e.changedTouches || !e.changedTouches[0]) return;
-        onPointerDown(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+        touchStartX = e.changedTouches[0].clientX;
       }, { passive: true });
-      mainImage.addEventListener("touchmove", (e) => {
-        if (!e.changedTouches || !e.changedTouches[0]) return;
-        onPointerMove(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+      mainImage.addEventListener("touchend", (e) => {
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        if (Math.abs(dx) < 40) return;
+        const next = dx < 0
+          ? Math.min(images.length - 1, activeImageIndex + 1)
+          : Math.max(0, activeImageIndex - 1);
+        setMainImage(images[next], next);
       }, { passive: true });
-      mainImage.addEventListener("touchend", onPointerUp, { passive: true });
-      mainImage.addEventListener("touchcancel", onPointerUp, { passive: true });
-
-      // Mouse drag (desktop)
-      mainImage.addEventListener("mousedown", (e) => {
-        if (e.button !== 0) return;
-        onPointerDown(e.clientX, e.clientY);
-      });
-      window.addEventListener("mousemove", (e) => {
-        if (!pointerDown) return;
-        onPointerMove(e.clientX, e.clientY);
-      });
-      window.addEventListener("mouseup", onPointerUp);
-
-      // Expose for colour/variant handlers in this scope
-      mainImage._setMainImage = setMainImage;
-      mainImage._getActiveImageIndex = () => activeImageIndex;
-
-      } // end mainImage gallery
 
       const addButton = document.getElementById("productAddButton");
       addButton.dataset.id = product._id;
@@ -1888,8 +1755,8 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "search-camera-btn";
-      btn.title = "Search by image";
-      btn.setAttribute("aria-label", "Search by image");
+      btn.title = "Cam scanner — search products with your camera";
+      btn.setAttribute("aria-label", "Open cam scanner");
       btn.innerHTML = '<i class="bi bi-camera" aria-hidden="true"></i>';
       bar.appendChild(btn);
       btn.addEventListener("click", (e) => {
@@ -1919,12 +1786,12 @@
       modal.className = "visual-search-modal";
       modal.setAttribute("role", "dialog");
       modal.setAttribute("aria-modal", "true");
-      modal.setAttribute("aria-label", "Visual product search");
+      modal.setAttribute("aria-label", "Product cam scanner");
       modal.innerHTML =
         '<div class="visual-search-shell">' +
         '  <div class="visual-search-top">' +
         '    <button type="button" class="visual-search-close" id="visualSearchClose" aria-label="Close">&times;</button>' +
-        '    <span class="visual-search-title">Visual search</span>' +
+        '    <span class="visual-search-title">Cam scanner</span>' +
         '    <span class="visual-search-spacer"></span>' +
         "  </div>" +
         '  <div class="visual-search-stage" id="visualSearchStage">' +
@@ -2004,14 +1871,26 @@
     if (cap) cap.hidden = false;
     if (ret) ret.hidden = true;
     const hint = document.getElementById("visualSearchHint");
-    if (hint) hint.textContent = "Position the item inside the frame to search";
+    if (hint) hint.textContent = "Point your camera at a product, then tap Capture";
     setScanAnimating(false);
   }
 
   async function startCameraPreview() {
     const status = document.getElementById("visualSearchStatus");
     const video = document.getElementById("visualSearchVideo");
+    const captureBtn = document.getElementById("visualCaptureBtn");
     stopVisualCamera();
+    if (captureBtn) {
+      captureBtn.disabled = true;
+      captureBtn.setAttribute("aria-disabled", "true");
+    }
+    if (!window.isSecureContext && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {
+      if (status) {
+        status.textContent =
+          "Camera needs HTTPS (or localhost). Use the gallery button to upload a photo, or open the site over HTTPS.";
+      }
+      return;
+    }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       if (status) {
         status.textContent =
@@ -2019,23 +1898,64 @@
       }
       return;
     }
-    try {
-      visualStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: false,
-      });
-      if (video) {
-        video.srcObject = visualStream;
-        video.hidden = false;
-        await video.play().catch(() => {});
-      }
-      if (status) status.textContent = "";
-    } catch (err) {
-      if (status) {
-        status.textContent =
-          "Camera access denied or unavailable. Use the gallery button to upload a photo instead.";
+    if (status) status.textContent = "Starting camera…";
+    const attempts = [
+      { video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+      { video: { facingMode: "environment" }, audio: false },
+      { video: { facingMode: "user" }, audio: false },
+      { video: true, audio: false },
+    ];
+    let lastErr = null;
+    for (const constraints of attempts) {
+      try {
+        visualStream = await navigator.mediaDevices.getUserMedia(constraints);
+        lastErr = null;
+        break;
+      } catch (err) {
+        lastErr = err;
+        visualStream = null;
       }
     }
+    if (!visualStream) {
+      if (status) {
+        const name = (lastErr && lastErr.name) || "";
+        if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+          status.textContent = "Camera permission denied. Allow camera access in browser settings, or upload a photo.";
+        } else if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+          status.textContent = "No camera found on this device. Use the gallery button to upload a photo.";
+        } else {
+          status.textContent = "Camera unavailable. Use the gallery button to upload a photo instead.";
+        }
+      }
+      return;
+    }
+    if (video) {
+      video.srcObject = visualStream;
+      video.hidden = false;
+      video.muted = true;
+      video.setAttribute("playsinline", "true");
+      video.setAttribute("autoplay", "true");
+      // Wait until frames are available so Capture works
+      await new Promise((resolve) => {
+        if (video.readyState >= 2 && video.videoWidth > 0) return resolve();
+        const onReady = () => {
+          video.removeEventListener("loadeddata", onReady);
+          video.removeEventListener("loadedmetadata", onReady);
+          resolve();
+        };
+        video.addEventListener("loadeddata", onReady);
+        video.addEventListener("loadedmetadata", onReady);
+        setTimeout(resolve, 2500);
+      });
+      try {
+        await video.play();
+      } catch (_) { /* autoplay policies — stream still attached */ }
+    }
+    if (captureBtn) {
+      captureBtn.disabled = false;
+      captureBtn.removeAttribute("aria-disabled");
+    }
+    if (status) status.textContent = "Camera ready — point at a product and tap Capture";
   }
 
   function setScanAnimating(on) {
@@ -2049,19 +1969,29 @@
     const video = document.getElementById("visualSearchVideo");
     const canvas = document.getElementById("visualSearchCanvas");
     const still = document.getElementById("visualSearchStill");
-    if (!video || !canvas || video.hidden || !visualStream) {
-      document.getElementById("visualSearchStatus").textContent =
-        "Camera not ready. Try uploading a photo instead.";
+    const status = document.getElementById("visualSearchStatus");
+    if (!video || !canvas || !visualStream) {
+      if (status) status.textContent = "Camera not ready. Try uploading a photo instead.";
       return;
     }
-    const w = video.videoWidth || 640;
-    const h = video.videoHeight || 480;
+    // Wait briefly for dimensions if stream just started
+    let w = video.videoWidth;
+    let h = video.videoHeight;
+    if (!w || !h) {
+      await new Promise((r) => setTimeout(r, 300));
+      w = video.videoWidth || 640;
+      h = video.videoHeight || 480;
+    }
+    if (!w || !h) {
+      if (status) status.textContent = "Camera frame not ready yet. Hold steady and try Capture again.";
+      return;
+    }
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext("2d");
     ctx.drawImage(video, 0, 0, w, h);
 
-    // Prefer center crop (scan frame region) for object focus
+    // Center crop (scan frame) for product focus
     const cropSize = Math.min(w, h) * 0.72;
     const sx = (w - cropSize) / 2;
     const sy = (h - cropSize) / 2;
@@ -2074,11 +2004,15 @@
     video.hidden = true;
     still.src = crop.toDataURL("image/jpeg", 0.88);
     still.hidden = false;
-    document.getElementById("visualCaptureBtn").hidden = true;
-    document.getElementById("visualRetakeBtn").hidden = false;
-    document.getElementById("visualSearchHint").textContent = "Scanning…";
+    const cap = document.getElementById("visualCaptureBtn");
+    const ret = document.getElementById("visualRetakeBtn");
+    if (cap) cap.hidden = true;
+    if (ret) ret.hidden = false;
+    const hint = document.getElementById("visualSearchHint");
+    if (hint) hint.textContent = "Analysing product…";
+    if (status) status.textContent = "Image captured — searching catalogue…";
 
-    const blob = await new Promise((resolve) => crop.toBlob(resolve, "image/jpeg", 0.88));
+    const blob = await new Promise((resolve) => crop.toBlob(resolve, "image/jpeg", 0.85));
     await runVisualSearch(blob || canvasToBlobFallback(crop));
   }
 
@@ -2187,12 +2121,19 @@
         status.textContent = "Showing recent products (could not read image features).";
         return;
       }
+      // Score candidates in parallel batches (faster cam-scanner results)
       const scored = [];
-      for (const prod of candidates) {
-        const url = (prod.imageUrls && prod.imageUrls[0]) || prod.image || "";
-        if (!url) continue;
-        const feat = await averageColorFromSource(url);
-        scored.push({ prod, dist: colorDistance(queryFeat, feat) });
+      const batchSize = 12;
+      const list = candidates.slice(0, 80);
+      for (let i = 0; i < list.length; i += batchSize) {
+        const batch = list.slice(i, i + batchSize);
+        const parts = await Promise.all(batch.map(async (prod) => {
+          const url = (prod.imageUrls && prod.imageUrls[0]) || prod.image || "";
+          if (!url) return null;
+          const feat = await averageColorFromSource(url);
+          return { prod, dist: colorDistance(queryFeat, feat) };
+        }));
+        parts.forEach((row) => { if (row) scored.push(row); });
       }
       scored.sort((a, b) => a.dist - b.dist);
       const tight = scored.filter((s) => s.dist < 95).slice(0, 16).map((s) => s.prod);
@@ -2569,6 +2510,63 @@
     });
   }
 
+
+  function initProductGallerySwipe(images) {
+    const main = document.getElementById("productMainImage");
+    if (!main || !images || images.length < 2) return;
+    let viewport = document.getElementById("productGalleryViewport");
+    if (!viewport) {
+      viewport = document.createElement("div");
+      viewport.id = "productGalleryViewport";
+      viewport.className = "pdp-gallery-viewport";
+      const parent = main.parentElement;
+      if (!parent) return;
+      parent.insertBefore(viewport, main);
+      main.remove();
+    }
+    const track = document.createElement("div");
+    track.className = "pdp-gallery-track";
+    images.forEach((src) => {
+      const slide = document.createElement("div");
+      slide.className = "pdp-gallery-slide";
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = "";
+      slide.appendChild(img);
+      track.appendChild(slide);
+    });
+    viewport.replaceChildren(track);
+    let index = 0;
+    const counter = document.getElementById("productImageCounter") || document.querySelector(".image-counter, .pdp-image-counter");
+    const update = () => {
+      track.style.transform = "translateX(" + (-index * 100) + "%)";
+      if (counter) counter.textContent = (index + 1) + "/" + images.length;
+    };
+    update();
+    let startX = 0, dx = 0, dragging = false;
+    const onStart = (x) => { startX = x; dx = 0; dragging = true; track.classList.add("is-dragging"); };
+    const onMove = (x) => {
+      if (!dragging) return;
+      dx = x - startX;
+      const pct = (dx / viewport.clientWidth) * 100;
+      track.style.transform = "translateX(" + (-index * 100 + pct) + "%)";
+    };
+    const onEnd = () => {
+      if (!dragging) return;
+      dragging = false;
+      track.classList.remove("is-dragging");
+      if (dx < -40 && index < images.length - 1) index += 1;
+      else if (dx > 40 && index > 0) index -= 1;
+      update();
+    };
+    viewport.addEventListener("touchstart", (e) => onStart(e.changedTouches[0].clientX), { passive: true });
+    viewport.addEventListener("touchmove", (e) => onMove(e.changedTouches[0].clientX), { passive: true });
+    viewport.addEventListener("touchend", onEnd, { passive: true });
+    let mouseDown = false;
+    viewport.addEventListener("mousedown", (e) => { mouseDown = true; onStart(e.clientX); });
+    window.addEventListener("mouseup", () => { if (mouseDown) { mouseDown = false; onEnd(); } });
+    window.addEventListener("mousemove", (e) => { if (mouseDown) onMove(e.clientX); });
+  }
 
   function start() {
     init();
