@@ -3742,39 +3742,10 @@ body.visual-search-open {
 }
 
 /* Vertical colour swatches on product cards (lower-left) */
-.card-colour-swatches {
-  position: absolute;
-  left: 8px;
-  bottom: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  z-index: 3;
-  pointer-events: auto;
-}
-.card-swatch {
-  width: 14px;
-  height: 14px;
-  border-radius: 999px;
-  border: 1.5px solid #fff;
-  box-shadow: 0 0 0 1px rgba(15,23,42,0.15);
-  padding: 0;
-  cursor: pointer;
-  background: #cbd5e1 center/cover no-repeat;
-}
-.card-swatch.active { outline: 2px solid #e6007e; outline-offset: 1px; }
-.card-swatch-more {
-  font-size: 9px;
-  font-weight: 700;
-  color: #fff;
-  background: rgba(15,23,42,0.55);
-  border-radius: 999px;
-  width: 14px;
-  height: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
+
+
+
+
 
 /* Hamburger drawer navigation */
 .nav-bar { display: none !important; } /* hide permanent horizontal nav */
@@ -3968,9 +3939,7 @@ body.has-hero-campaign .site-header .header-bar {
 .product-card button,
 .product-card a.btn,
 .product-card .wishlist-btn,
-.product-card .card-swatch {
-  cursor: pointer;
-}
+.product-card 
 
 /* Layered campaign hero under transparent header */
 body.has-hero-campaign .site-header {
@@ -4007,4 +3976,52 @@ body.has-hero-campaign .campaign-banner-slide {
   #visualSearchResults.product-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+
+/* Vertical colour swatches on product cards (lower-left of image) */
+.card-colour-swatches {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  z-index: 4;
+  pointer-events: auto;
+}
+.card-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.18);
+  padding: 0;
+  cursor: pointer;
+  background: #cbd5e1 center/cover no-repeat;
+  flex-shrink: 0;
+  transition: transform 0.15s ease, outline 0.15s ease;
+}
+.card-swatch:hover { transform: scale(1.15); }
+.card-swatch.active {
+  outline: 2px solid #e6007e;
+  outline-offset: 1px;
+}
+.card-swatch-more {
+  font-size: 9px;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(15, 23, 42, 0.55);
+  border-radius: 999px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+@media (max-width: 480px) {
+  .card-swatch { width: 12px; height: 12px; }
+  .card-colour-swatches { left: 6px; bottom: 6px; gap: 4px; }
 }

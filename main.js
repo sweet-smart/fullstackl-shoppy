@@ -400,10 +400,14 @@
               supplierVariantId: variant.supplierVariantId || variant.vid || "",
               supplierSku: variant.variantSku || "",
               variantName: variant.variantName || variant.variantKey || "",
+              color: variant.color || (variant.attributes && (variant.attributes.Colour || variant.attributes.Color || variant.attributes.colour || variant.attributes.color)) || "",
+              colorHex: variant.colorHex || variant.hex || (variant.attributes && (variant.attributes.hex || variant.attributes.Hex)) || "",
+              attributes: variant.attributes || {},
               price: Math.round(Number(variant.priceKobo ?? product.priceKobo) / 100),
               image: isProductImage(variant.imageUrl) ? variant.imageUrl : "",
               stock: Number(variant.stock) || 0,
             })),
+          colourImages: product.colourImages || product.colorImages || {},
           category: product.category || "",
           oldPrice: product.oldPriceKobo
             ? Math.round(Number(product.oldPriceKobo) / 100)
@@ -1267,7 +1271,20 @@
               oldPrice: p.oldPriceKobo ? Math.round(Number(p.oldPriceKobo) / 100) : null,
               badge: p.badge || "",
               salePct: p.salePct || null,
-              variants: [],
+              colourImages: p.colourImages || p.colorImages || {},
+              variants: (Array.isArray(p.variants) ? p.variants : [])
+                .filter(function(variant){ return variant.isAvailable !== false; })
+                .map(function(variant){
+                  return {
+                    color: variant.color || (variant.attributes && (variant.attributes.Colour || variant.attributes.Color || variant.attributes.colour)) || "",
+                    colorHex: variant.colorHex || variant.hex || "",
+                    attributes: variant.attributes || {},
+                    image: isProductImage(variant.imageUrl) ? variant.imageUrl : "",
+                    stock: Number(variant.stock) || 0,
+                    variantName: variant.variantName || variant.variantKey || "",
+                    price: Math.round(Number(variant.priceKobo != null ? variant.priceKobo : p.priceKobo) / 100),
+                  };
+                }),
             };
           });
         if (items.length) {
@@ -1406,27 +1423,72 @@
       badge +
       (function(){
         const colourMap = p.colourImages || p.colorImages || {};
-        const colourNames = [];
+        const nameToCss = {
+          black:"#111111", white:"#f8fafc", offwhite:"#f5f5f4", ivory:"#fffff0",
+          pink:"#e6007e", hotpink:"#ec4899", rose:"#f43f5e", red:"#dc2626",
+          blue:"#2563eb", sky:"#0ea5e9", navy:"#1e3a8a", teal:"#0d9488",
+          green:"#16a34a", olive:"#65a30d", yellow:"#eab308", gold:"#ca8a04",
+          beige:"#d6c6a8", cream:"#fef3c7", brown:"#92400e", tan:"#d2b48c",
+          grey:"#94a3b8", gray:"#94a3b8", silver:"#cbd5e1", purple:"#7c3aed",
+          violet:"#8b5cf6", orange:"#ea580c", coral:"#fb7185", maroon:"#9f1239",
+          khaki:"#bba76a", burgundy:"#7f1d1d"
+        };
+        const colours = [];
         const seenC = new Set();
+        function pushColour(name, hex, image) {
+          const key = String(name || "").trim();
+          if (!key) return;
+          const lk = key.toLowerCase();
+          if (seenC.has(lk)) {
+            const existing = colours.find(function(c){ return c.name.toLowerCase() === lk; });
+            if (existing) {
+              if (!existing.image && image) existing.image = image;
+              if (!existing.hex && hex) existing.hex = hex;
+            }
+            return;
+          }
+          seenC.add(lk);
+          colours.push({ name: key, hex: hex || "", image: image || "" });
+        }
         const varPool = variants.filter(function(v){ return v.stock == null || Number(v.stock) > 0; });
-        (varPool.length ? varPool : variants).forEach(function(v){
-          const n = String(v.color || (v.attributes && (v.attributes.Colour || v.attributes.Color || v.attributes.colour)) || "").trim();
-          if (n && !seenC.has(n.toLowerCase())) { seenC.add(n.toLowerCase()); colourNames.push(n); }
+        const pool = varPool.length ? varPool : variants;
+        pool.forEach(function(v){
+          var n = String(v.color || (v.attributes && (v.attributes.Colour || v.attributes.Color || v.attributes.colour || v.attributes.color)) || "").trim();
+          if (!n && v.variantName) {
+            var parts = String(v.variantName).split(/[\/|,\-]/);
+            var candidate = (parts[0] || "").trim();
+            if (candidate && candidate.length < 24 && !/^\d+$/.test(candidate) && !/^(xs|s|m|l|xl|xxl|xxxl|one size)$/i.test(candidate)) {
+              n = candidate;
+            }
+          }
+          var hex = String(v.colorHex || v.hex || (v.attributes && (v.attributes.hex || v.attributes.Hex)) || "").trim();
+          var img = v.image || "";
+          pushColour(n, hex, img);
         });
         Object.keys(colourMap || {}).forEach(function(n){
-          if (n && !seenC.has(n.toLowerCase())) { seenC.add(n.toLowerCase()); colourNames.push(n); }
+          var mapped = colourMap[n] || colourMap[String(n).toLowerCase()];
+          var url = Array.isArray(mapped) ? mapped[0] : mapped;
+          pushColour(n, "", url ? String(url) : "");
         });
-        if (colourNames.length < 2) return "";
-        const nameToCss = { black:"#111", white:"#f8fafc", pink:"#e6007e", red:"#dc2626", blue:"#2563eb", green:"#16a34a", yellow:"#eab308", beige:"#d6c6a8", brown:"#92400e", grey:"#94a3b8", gray:"#94a3b8", purple:"#7c3aed", orange:"#ea580c", navy:"#1e3a8a" };
-        const show = colourNames.slice(0, 5);
-        const extra = colourNames.length - show.length;
-        return '<div class="card-colour-swatches">' + show.map(function(n){
-          const mapped = colourMap[n] || colourMap[n.toLowerCase()];
-          const url = Array.isArray(mapped) ? mapped[0] : mapped;
-          const css = nameToCss[n.toLowerCase()] || "#cbd5e1";
-          const style = url ? ("background-image:url('" + String(url).replace(/'/g,"%27") + "');background-size:cover") : ("background:" + css);
-          return '<button type="button" class="card-swatch" title="' + escapeHTML(n) + '" data-colour="' + escapeHTML(n) + '" data-img="' + escapeHTML(url||"") + '" style="' + style + '"></button>';
-        }).join("") + (extra > 0 ? '<span class="card-swatch-more">+' + extra + "</span>" : "") + "</div>";
+        if (colours.length < 2) return "";
+        var show = colours.slice(0, 5);
+        var extra = colours.length - show.length;
+        return '<div class="card-colour-swatches" aria-label="Available colours">' + show.map(function(c){
+          var mapped = colourMap[c.name] || colourMap[c.name.toLowerCase()];
+          var mapUrl = Array.isArray(mapped) ? mapped[0] : mapped;
+          var url = c.image || mapUrl || "";
+          var style;
+          if (url) {
+            style = "background-image:url('" + String(url).replace(/'/g, "%27") + "');background-size:cover;background-position:center";
+          } else if (c.hex && /^#?[0-9a-fA-F]{3,8}$/.test(c.hex)) {
+            style = "background:" + (c.hex.charAt(0) === "#" ? c.hex : ("#" + c.hex));
+          } else if (nameToCss[c.name.toLowerCase()]) {
+            style = "background:" + nameToCss[c.name.toLowerCase()];
+          } else {
+            style = "background:#cbd5e1";
+          }
+          return '<button type="button" class="card-swatch" title="' + escapeHTML(c.name) + '" data-colour="' + escapeHTML(c.name) + '" data-img="' + escapeHTML(url || "") + '" style="' + style + '" aria-label="' + escapeHTML(c.name) + '"></button>';
+        }).join("") + (extra > 0 ? '<span class="card-swatch-more" title="' + extra + ' more">+' + extra + "</span>" : "") + "</div>";
       })() +
       "</div>" +
       '<div class="card-body">' +
@@ -2089,7 +2151,8 @@
         supplierVariantId: variant.supplierVariantId || variant.vid || "",
         supplierSku: variant.variantSku || "",
         variantName: variant.variantName || variant.variantKey || "",
-        color: variant.color || (variant.attributes && (variant.attributes.Colour || variant.attributes.Color)) || "",
+        color: variant.color || (variant.attributes && (variant.attributes.Colour || variant.attributes.Color || variant.attributes.colour || variant.attributes.color)) || "",
+        colorHex: variant.colorHex || variant.hex || (variant.attributes && (variant.attributes.hex || variant.attributes.Hex)) || "",
         attributes: variant.attributes || {},
         price: Math.round(Number(variant.priceKobo ?? priceKobo) / 100),
         image: isProductImage(variant.imageUrl) ? variant.imageUrl : "",
