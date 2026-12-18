@@ -400,14 +400,10 @@
               supplierVariantId: variant.supplierVariantId || variant.vid || "",
               supplierSku: variant.variantSku || "",
               variantName: variant.variantName || variant.variantKey || "",
-              color: variant.color || (variant.attributes && (variant.attributes.Colour || variant.attributes.Color || variant.attributes.colour || variant.attributes.color)) || "",
-              colorHex: variant.colorHex || variant.hex || (variant.attributes && (variant.attributes.hex || variant.attributes.Hex)) || "",
-              attributes: variant.attributes || {},
               price: Math.round(Number(variant.priceKobo ?? product.priceKobo) / 100),
               image: isProductImage(variant.imageUrl) ? variant.imageUrl : "",
               stock: Number(variant.stock) || 0,
             })),
-          colourImages: product.colourImages || product.colorImages || {},
           category: product.category || "",
           oldPrice: product.oldPriceKobo
             ? Math.round(Number(product.oldPriceKobo) / 100)
@@ -569,43 +565,99 @@
         }
       }
 
-      // Gallery
+      // Gallery — horizontal track slider (native-style swipe)
       let activeImageIndex = 0;
+      let setMainImage = (url, index) => {
+        activeImageIndex = Math.max(0, Math.min((images.length || 1) - 1, Number(index) || 0));
+      };
       const mainImage = document.getElementById("productMainImage");
-      const mainImageElement = document.createElement("img");
-      mainImageElement.className = "product-img";
-      mainImageElement.alt = product.title;
-      mainImageElement.src = images[0];
-      mainImage.replaceChildren(mainImageElement);
+      if (mainImage) {
+      mainImage.classList.add("pdp-gallery-viewport");
+      mainImage.style.position = "relative";
+      mainImage.style.overflow = "hidden";
+      mainImage.style.touchAction = "pan-y";
 
-      const setMainImage = (url, index) => {
-        activeImageIndex = index;
-        mainImageElement.src = url;
+      const track = document.createElement("div");
+      track.className = "pdp-gallery-track";
+      const slideImgs = [];
+      images.forEach((url, index) => {
+        const slide = document.createElement("div");
+        slide.className = "pdp-gallery-slide";
+        const img = document.createElement("img");
+        img.className = "product-img";
+        img.alt = (product.title || "Product") + " image " + (index + 1);
+        img.src = url;
+        img.draggable = false;
+        img.loading = index === 0 ? "eager" : "lazy";
+        slide.appendChild(img);
+        track.appendChild(slide);
+        slideImgs.push(img);
+      });
+      mainImage.replaceChildren(track);
+
+      // Image counter (preserve existing behaviour: 1/7 style)
+      let counter = document.getElementById("pdpImageCounter");
+      if (!counter) {
+        counter = document.createElement("span");
+        counter.id = "pdpImageCounter";
+        counter.className = "pdp-image-counter";
+        mainImage.appendChild(counter);
+      }
+
+      const prefersReducedMotion = typeof window.matchMedia === "function"
+        && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      const applyTrackPosition = (index, withTransition) => {
+        if (withTransition && !prefersReducedMotion) {
+          track.style.transition = "transform 0.38s ease-out";
+        } else if (withTransition && prefersReducedMotion) {
+          track.style.transition = "none";
+        } else {
+          track.style.transition = "none";
+        }
+        track.style.transform = "translate3d(" + (-index * 100) + "%, 0, 0)";
+      };
+
+      setMainImage = (url, index) => {   if (!images.length) return;
+        const safeIndex = Math.max(0, Math.min(images.length - 1, Number(index) || 0));
+        activeImageIndex = safeIndex;
+        // Keep slide src in sync when colour/variant changes image URL at an index
+        if (url && slideImgs[safeIndex] && slideImgs[safeIndex].src !== url) {
+          // If URL is in the list at another index, jump there; else update current slide
+          const found = images.indexOf(url);
+          if (found >= 0) {
+            activeImageIndex = found;
+          } else {
+            slideImgs[safeIndex].src = url;
+            images[safeIndex] = url;
+          }
+        }
+        applyTrackPosition(activeImageIndex, true);
+
         const thumbs = document.getElementById("productThumbs");
         if (thumbs) {
           thumbs.querySelectorAll(".thumb").forEach((t, i) => {
-            t.classList.toggle("active", i === index);
+            t.classList.toggle("active", i === activeImageIndex);
           });
         }
         const dots = document.getElementById("productDots");
         if (dots) {
           dots.querySelectorAll("button").forEach((d, i) => {
-            d.classList.toggle("active", i === index);
+            d.classList.toggle("active", i === activeImageIndex);
           });
         }
-        let counter = document.getElementById("pdpImageCounter");
-        if (!counter && mainImage) {
-          counter = document.createElement("span");
-          counter.id = "pdpImageCounter";
-          counter.className = "pdp-image-counter";
-          mainImage.style.position = mainImage.style.position || "relative";
-          mainImage.appendChild(counter);
-        }
         if (counter && images.length) {
-          counter.textContent = (index + 1) + "/" + images.length;
+          counter.textContent = (activeImageIndex + 1) + "/" + images.length;
           counter.hidden = images.length < 2;
         }
       };
+
+      // Initial position + counter
+      applyTrackPosition(0, false);
+      if (counter) {
+        counter.textContent = images.length ? ("1/" + images.length) : "";
+        counter.hidden = images.length < 2;
+      }
 
       const thumbs = document.getElementById("productThumbs");
       if (thumbs) {
@@ -634,15 +686,21 @@
         });
       }
 
-      // Lightbox
+      // Lightbox (uses currently visible image)
       const lightbox = document.getElementById("pdpLightbox");
       const lightboxImg = document.getElementById("pdpLightboxImg");
       const openLightbox = () => {
-        if (!lightbox || !lightboxImg) return;
-        lightboxImg.src = mainImageElement.src;
+        if (!lightbox || !lightboxImg || !images.length) return;
+        lightboxImg.src = images[activeImageIndex] || slideImgs[activeImageIndex]?.src || "";
         lightbox.hidden = false;
       };
-      mainImage.addEventListener("click", openLightbox);
+      // Only open lightbox on simple tap (not after a swipe)
+      let suppressClick = false;
+      mainImage.addEventListener("click", (e) => {
+        if (suppressClick) { suppressClick = false; return; }
+        if (e.target.closest(".pdp-image-counter")) return;
+        openLightbox();
+      });
       mainImage.addEventListener("keydown", (e) => {
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openLightbox(); }
       });
@@ -653,19 +711,90 @@
         if (e.target === lightbox) lightbox.hidden = true;
       });
 
-      // Swipe on main image (mobile)
-      let touchStartX = 0;
+      // Finger-following horizontal swipe (does not block vertical page scroll)
+      let pointerDown = false;
+      let startX = 0;
+      let startY = 0;
+      let dx = 0;
+      let axisLocked = null; // "x" | "y" | null
+
+      const onPointerDown = (clientX, clientY) => {
+        if (images.length < 2) return;
+        pointerDown = true;
+        startX = clientX;
+        startY = clientY;
+        dx = 0;
+        axisLocked = null;
+        track.style.transition = "none";
+      };
+
+      const onPointerMove = (clientX, clientY) => {
+        if (!pointerDown || images.length < 2) return;
+        const moveX = clientX - startX;
+        const moveY = clientY - startY;
+        if (axisLocked == null && (Math.abs(moveX) > 6 || Math.abs(moveY) > 6)) {
+          axisLocked = Math.abs(moveX) > Math.abs(moveY) ? "x" : "y";
+        }
+        if (axisLocked !== "x") return;
+        dx = moveX;
+        // Resist overscroll at ends
+        let resist = dx;
+        if ((activeImageIndex === 0 && dx > 0) || (activeImageIndex === images.length - 1 && dx < 0)) {
+          resist = dx * 0.35;
+        }
+        const width = mainImage.clientWidth || 1;
+        const pct = (resist / width) * 100;
+        track.style.transform = "translate3d(" + (-activeImageIndex * 100 + pct) + "%, 0, 0)";
+      };
+
+      const onPointerUp = () => {
+        if (!pointerDown) return;
+        pointerDown = false;
+        if (axisLocked === "x" && Math.abs(dx) > 12) {
+          suppressClick = true;
+        }
+        if (axisLocked === "x") {
+          const width = mainImage.clientWidth || 1;
+          const threshold = Math.min(48, width * 0.18);
+          if (dx < -threshold && activeImageIndex < images.length - 1) {
+            setMainImage(images[activeImageIndex + 1], activeImageIndex + 1);
+          } else if (dx > threshold && activeImageIndex > 0) {
+            setMainImage(images[activeImageIndex - 1], activeImageIndex - 1);
+          } else {
+            applyTrackPosition(activeImageIndex, true);
+          }
+        }
+        dx = 0;
+        axisLocked = null;
+      };
+
       mainImage.addEventListener("touchstart", (e) => {
-        touchStartX = e.changedTouches[0].clientX;
+        if (!e.changedTouches || !e.changedTouches[0]) return;
+        onPointerDown(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
       }, { passive: true });
-      mainImage.addEventListener("touchend", (e) => {
-        const dx = e.changedTouches[0].clientX - touchStartX;
-        if (Math.abs(dx) < 40) return;
-        const next = dx < 0
-          ? Math.min(images.length - 1, activeImageIndex + 1)
-          : Math.max(0, activeImageIndex - 1);
-        setMainImage(images[next], next);
+      mainImage.addEventListener("touchmove", (e) => {
+        if (!e.changedTouches || !e.changedTouches[0]) return;
+        onPointerMove(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
       }, { passive: true });
+      mainImage.addEventListener("touchend", onPointerUp, { passive: true });
+      mainImage.addEventListener("touchcancel", onPointerUp, { passive: true });
+
+      // Mouse drag (desktop)
+      mainImage.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return;
+        onPointerDown(e.clientX, e.clientY);
+      });
+      window.addEventListener("mousemove", (e) => {
+        if (!pointerDown) return;
+        onPointerMove(e.clientX, e.clientY);
+      });
+      window.addEventListener("mouseup", onPointerUp);
+
+      // Expose for colour/variant handlers in this scope
+      mainImage._setMainImage = setMainImage;
+      mainImage._getActiveImageIndex = () => activeImageIndex;
+
+      } // end mainImage gallery
 
       const addButton = document.getElementById("productAddButton");
       addButton.dataset.id = product._id;
@@ -1271,20 +1400,7 @@
               oldPrice: p.oldPriceKobo ? Math.round(Number(p.oldPriceKobo) / 100) : null,
               badge: p.badge || "",
               salePct: p.salePct || null,
-              colourImages: p.colourImages || p.colorImages || {},
-              variants: (Array.isArray(p.variants) ? p.variants : [])
-                .filter(function(variant){ return variant.isAvailable !== false; })
-                .map(function(variant){
-                  return {
-                    color: variant.color || (variant.attributes && (variant.attributes.Colour || variant.attributes.Color || variant.attributes.colour)) || "",
-                    colorHex: variant.colorHex || variant.hex || "",
-                    attributes: variant.attributes || {},
-                    image: isProductImage(variant.imageUrl) ? variant.imageUrl : "",
-                    stock: Number(variant.stock) || 0,
-                    variantName: variant.variantName || variant.variantKey || "",
-                    price: Math.round(Number(variant.priceKobo != null ? variant.priceKobo : p.priceKobo) / 100),
-                  };
-                }),
+              variants: [],
             };
           });
         if (items.length) {
@@ -1423,72 +1539,26 @@
       badge +
       (function(){
         const colourMap = p.colourImages || p.colorImages || {};
-        const nameToCss = {
-          black:"#111111", white:"#f8fafc", offwhite:"#f5f5f4", ivory:"#fffff0",
-          pink:"#e6007e", hotpink:"#ec4899", rose:"#f43f5e", red:"#dc2626",
-          blue:"#2563eb", sky:"#0ea5e9", navy:"#1e3a8a", teal:"#0d9488",
-          green:"#16a34a", olive:"#65a30d", yellow:"#eab308", gold:"#ca8a04",
-          beige:"#d6c6a8", cream:"#fef3c7", brown:"#92400e", tan:"#d2b48c",
-          grey:"#94a3b8", gray:"#94a3b8", silver:"#cbd5e1", purple:"#7c3aed",
-          violet:"#8b5cf6", orange:"#ea580c", coral:"#fb7185", maroon:"#9f1239",
-          khaki:"#bba76a", burgundy:"#7f1d1d"
-        };
-        const colours = [];
+        const colourNames = [];
         const seenC = new Set();
-        function pushColour(name, hex, image) {
-          const key = String(name || "").trim();
-          if (!key) return;
-          const lk = key.toLowerCase();
-          if (seenC.has(lk)) {
-            const existing = colours.find(function(c){ return c.name.toLowerCase() === lk; });
-            if (existing) {
-              if (!existing.image && image) existing.image = image;
-              if (!existing.hex && hex) existing.hex = hex;
-            }
-            return;
-          }
-          seenC.add(lk);
-          colours.push({ name: key, hex: hex || "", image: image || "" });
-        }
-        const varPool = variants.filter(function(v){ return v.stock == null || Number(v.stock) > 0; });
-        const pool = varPool.length ? varPool : variants;
-        pool.forEach(function(v){
-          var n = String(v.color || (v.attributes && (v.attributes.Colour || v.attributes.Color || v.attributes.colour || v.attributes.color)) || "").trim();
-          if (!n && v.variantName) {
-            var parts = String(v.variantName).split(/[\/|,\-]/);
-            var candidate = (parts[0] || "").trim();
-            if (candidate && candidate.length < 24 && !/^\d+$/.test(candidate) && !/^(xs|s|m|l|xl|xxl|xxxl|one size)$/i.test(candidate)) {
-              n = candidate;
-            }
-          }
-          var hex = String(v.colorHex || v.hex || (v.attributes && (v.attributes.hex || v.attributes.Hex)) || "").trim();
-          var img = v.image || "";
-          pushColour(n, hex, img);
+        variants.forEach(function(v){
+          const n = String(v.color || (v.attributes && (v.attributes.Colour || v.attributes.Color)) || "").trim();
+          if (n && !seenC.has(n.toLowerCase())) { seenC.add(n.toLowerCase()); colourNames.push(n); }
         });
         Object.keys(colourMap || {}).forEach(function(n){
-          var mapped = colourMap[n] || colourMap[String(n).toLowerCase()];
-          var url = Array.isArray(mapped) ? mapped[0] : mapped;
-          pushColour(n, "", url ? String(url) : "");
+          if (n && !seenC.has(n.toLowerCase())) { seenC.add(n.toLowerCase()); colourNames.push(n); }
         });
-        if (colours.length < 2) return "";
-        var show = colours.slice(0, 5);
-        var extra = colours.length - show.length;
-        return '<div class="card-colour-swatches" aria-label="Available colours">' + show.map(function(c){
-          var mapped = colourMap[c.name] || colourMap[c.name.toLowerCase()];
-          var mapUrl = Array.isArray(mapped) ? mapped[0] : mapped;
-          var url = c.image || mapUrl || "";
-          var style;
-          if (url) {
-            style = "background-image:url('" + String(url).replace(/'/g, "%27") + "');background-size:cover;background-position:center";
-          } else if (c.hex && /^#?[0-9a-fA-F]{3,8}$/.test(c.hex)) {
-            style = "background:" + (c.hex.charAt(0) === "#" ? c.hex : ("#" + c.hex));
-          } else if (nameToCss[c.name.toLowerCase()]) {
-            style = "background:" + nameToCss[c.name.toLowerCase()];
-          } else {
-            style = "background:#cbd5e1";
-          }
-          return '<button type="button" class="card-swatch" title="' + escapeHTML(c.name) + '" data-colour="' + escapeHTML(c.name) + '" data-img="' + escapeHTML(url || "") + '" style="' + style + '" aria-label="' + escapeHTML(c.name) + '"></button>';
-        }).join("") + (extra > 0 ? '<span class="card-swatch-more" title="' + extra + ' more">+' + extra + "</span>" : "") + "</div>";
+        if (colourNames.length < 2) return "";
+        const nameToCss = { black:"#111", white:"#f8fafc", pink:"#e6007e", red:"#dc2626", blue:"#2563eb", green:"#16a34a", yellow:"#eab308", beige:"#d6c6a8", brown:"#92400e", grey:"#94a3b8", gray:"#94a3b8", purple:"#7c3aed", orange:"#ea580c", navy:"#1e3a8a" };
+        const show = colourNames.slice(0, 5);
+        const extra = colourNames.length - show.length;
+        return '<div class="card-colour-swatches">' + show.map(function(n){
+          const mapped = colourMap[n] || colourMap[n.toLowerCase()];
+          const url = Array.isArray(mapped) ? mapped[0] : mapped;
+          const css = nameToCss[n.toLowerCase()] || "#cbd5e1";
+          const style = url ? ("background-image:url('" + String(url).replace(/'/g,"%27") + "');background-size:cover") : ("background:" + css);
+          return '<button type="button" class="card-swatch" title="' + escapeHTML(n) + '" data-colour="' + escapeHTML(n) + '" data-img="' + escapeHTML(url||"") + '" style="' + style + '"></button>';
+        }).join("") + (extra > 0 ? '<span class="card-swatch-more">+' + extra + "</span>" : "") + "</div>";
       })() +
       "</div>" +
       '<div class="card-body">' +
@@ -2151,8 +2221,7 @@
         supplierVariantId: variant.supplierVariantId || variant.vid || "",
         supplierSku: variant.variantSku || "",
         variantName: variant.variantName || variant.variantKey || "",
-        color: variant.color || (variant.attributes && (variant.attributes.Colour || variant.attributes.Color || variant.attributes.colour || variant.attributes.color)) || "",
-        colorHex: variant.colorHex || variant.hex || (variant.attributes && (variant.attributes.hex || variant.attributes.Hex)) || "",
+        color: variant.color || (variant.attributes && (variant.attributes.Colour || variant.attributes.Color)) || "",
         attributes: variant.attributes || {},
         price: Math.round(Number(variant.priceKobo ?? priceKobo) / 100),
         image: isProductImage(variant.imageUrl) ? variant.imageUrl : "",
@@ -2179,10 +2248,9 @@
   function renderVisualResults(products) {
     const grid = document.getElementById("visualSearchResults");
     if (!grid) return;
-    grid.classList.add("product-grid", "visual-search-results");
     grid.innerHTML = "";
     if (!products.length) {
-      grid.innerHTML = '<p class="small text-muted">We couldn\'t find close visual matches. Try another image.</p>';
+      grid.innerHTML = '<p class="small text-muted">No matches. Try a clearer photo of the product.</p>';
       return;
     }
     // Reuse the same full storefront product-card markup
@@ -2501,83 +2569,6 @@
     });
   }
 
-
-  function initProductGallerySwipe(images) {
-    const main = document.getElementById("productMainImage");
-    if (!main || !images || images.length < 2) return;
-    let viewport = document.getElementById("productGalleryViewport");
-    if (!viewport) {
-      viewport = document.createElement("div");
-      viewport.id = "productGalleryViewport";
-      viewport.className = "pdp-gallery-viewport";
-      const parent = main.parentElement;
-      if (!parent) return;
-      parent.insertBefore(viewport, main);
-      main.remove();
-    }
-    const track = document.createElement("div");
-    track.className = "pdp-gallery-track";
-    images.forEach((src) => {
-      const slide = document.createElement("div");
-      slide.className = "pdp-gallery-slide";
-      const img = document.createElement("img");
-      img.src = src;
-      img.alt = "";
-      slide.appendChild(img);
-      track.appendChild(slide);
-    });
-    viewport.replaceChildren(track);
-    let index = 0;
-    const counter = document.getElementById("productImageCounter") || document.querySelector(".image-counter, .pdp-image-counter");
-    const update = () => {
-      track.style.transform = "translateX(" + (-index * 100) + "%)";
-      if (counter) counter.textContent = (index + 1) + "/" + images.length;
-    };
-    update();
-    let startX = 0, dx = 0, dragging = false;
-    const onStart = (x) => { startX = x; dx = 0; dragging = true; track.classList.add("is-dragging"); };
-    const onMove = (x) => {
-      if (!dragging) return;
-      dx = x - startX;
-      const pct = (dx / viewport.clientWidth) * 100;
-      track.style.transform = "translateX(" + (-index * 100 + pct) + "%)";
-    };
-    const onEnd = () => {
-      if (!dragging) return;
-      dragging = false;
-      track.classList.remove("is-dragging");
-      if (dx < -40 && index < images.length - 1) index += 1;
-      else if (dx > 40 && index > 0) index -= 1;
-      update();
-    };
-    viewport.addEventListener("touchstart", (e) => onStart(e.changedTouches[0].clientX), { passive: true });
-    viewport.addEventListener("touchmove", (e) => onMove(e.changedTouches[0].clientX), { passive: true });
-    viewport.addEventListener("touchend", onEnd, { passive: true });
-    let mouseDown = false;
-    viewport.addEventListener("mousedown", (e) => { mouseDown = true; onStart(e.clientX); });
-    window.addEventListener("mouseup", () => { if (mouseDown) { mouseDown = false; onEnd(); } });
-    window.addEventListener("mousemove", (e) => { if (mouseDown) onMove(e.clientX); });
-  }
-
-
-  // Full product-card click → product page (ignore interactive controls)
-  document.addEventListener("click", function (e) {
-    const card = e.target.closest(".product-card[data-id]");
-    if (!card) return;
-    if (e.target.closest("a, button, input, select, textarea, label, [data-add-to-cart], [data-wishlist], .card-swatch, .card-colour-swatches")) {
-      return;
-    }
-    const id = card.getAttribute("data-id");
-    if (!id) return;
-    e.preventDefault();
-    let href = typeof getProductPath === "function" ? getProductPath(id) : ("/pages/product.html?id=" + encodeURIComponent(id));
-    const activeSwatch = card.querySelector(".card-swatch.active");
-    if (activeSwatch && activeSwatch.getAttribute("data-colour")) {
-      const sep = href.indexOf("?") >= 0 ? "&" : "?";
-      href += sep + "colour=" + encodeURIComponent(activeSwatch.getAttribute("data-colour"));
-    }
-    location.href = href;
-  });
 
   function start() {
     init();
