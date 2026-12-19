@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const { protect } = require("../middleware/auth");
 const { selectProductOption } = require("../services/productSelection");
+const { feeKoboFromProduct } = require("../services/shippingQuote");
 
 const router = express.Router();
 
@@ -43,6 +44,9 @@ router.post("/validate", protect, async (req, res) => {
       }
       const lineTotal = selected.priceKobo * qty;
       totalKobo += lineTotal;
+      const shipMode = (p.shipping && p.shipping.mode) || "manual";
+      const feeResolved = feeKoboFromProduct(p, lineTotal);
+      const lineShippingKobo = feeResolved == null ? 0 : Math.max(0, Math.round(feeResolved));
       result.push({
         productId: p._id,
         title: p.title,
@@ -58,9 +62,13 @@ router.post("/validate", protect, async (req, res) => {
         supplierName: p.supplier?.name,
         supplierSourceUrl: p.supplier?.sourceUrl || "",
         lineTotalKobo: lineTotal,
+        shippingMode: shipMode,
+        shippingFeeKobo: lineShippingKobo,
+        shippingEstimatedDelivery: (p.shipping && p.shipping.estimatedDelivery) || "",
       });
     }
-    res.json({ items: result, totalKobo });
+    const shippingKobo = result.reduce((sum, row) => sum + (Number(row.shippingFeeKobo) || 0), 0);
+    res.json({ items: result, totalKobo, shippingKobo, grandTotalKobo: totalKobo + shippingKobo });
   } catch (err) {
     if (err.status) return res.status(err.status).json({ error: err.message });
     console.error(err);

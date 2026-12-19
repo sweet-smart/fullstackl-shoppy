@@ -528,29 +528,33 @@
         oldPrice.hidden = true;
       }
 
-      // Shipping info badge (product-specific from admin)
-      const shipEl = document.getElementById("productShippingInfo");
+      // Shipping info badge (product-specific from admin) — #productShipping on PDP
+      const shipEl = document.getElementById("productShipping") || document.getElementById("productShippingInfo");
       if (shipEl) {
         const ship = product.shipping || {};
         const mode = String(ship.mode || "").toLowerCase();
-        const eta = ship.estimatedDelivery || ship.eta || ship.deliveryEstimate || ship.method || "";
-        const fee = Number(ship.feeKobo || 0);
-        if (mode === "free" || (fee === 0 && mode && mode !== "supplier" && mode !== "manual")) {
+        const eta = ship.estimatedDelivery || ship.eta || ship.deliveryEstimate || "";
+        const feeKobo = Number(ship.feeKobo);
+        const fee = Number.isFinite(feeKobo) && feeKobo >= 0 ? feeKobo : null;
+        if (mode === "free" || (fee === 0 && mode !== "supplier")) {
           shipEl.className = "pdp-shipping-badge free";
           shipEl.innerHTML = "<strong><i class=\"bi bi-truck\"></i> FREE SHIPPING</strong>" +
-            (eta ? "<span>Estimated delivery: " + String(eta).replace(/</g,"") + "</span>" : "");
-        } else if (mode === "manual" || mode === "paid" || fee > 0) {
+            (eta ? "<span>Estimated delivery: " + String(eta).replace(/</g, "") + "</span>" : "");
+        } else if ((mode === "manual" || mode === "paid") && fee != null && fee > 0) {
           shipEl.className = "pdp-shipping-badge paid";
-          const feeLine = fee > 0 ? ("Shipping fee: " + ShopiLotsAPI.formatNaira(fee / 100)) : "Paid shipping";
-          shipEl.innerHTML = "<strong><i class=\"bi bi-truck\"></i> PAID SHIPPING</strong><span>" + feeLine + "</span>" +
-            (eta ? "<span>Estimated delivery: " + String(eta).replace(/</g,"") + "</span>" : "");
+          shipEl.innerHTML = "<strong><i class=\"bi bi-truck\"></i> Shipping: " + ShopiLotsAPI.formatNaira(fee / 100) + "</strong>" +
+            (eta ? "<span>Estimated delivery: " + String(eta).replace(/</g, "") + "</span>" : "");
+        } else if (fee != null && fee > 0) {
+          shipEl.className = "pdp-shipping-badge paid";
+          shipEl.innerHTML = "<strong><i class=\"bi bi-truck\"></i> Shipping: " + ShopiLotsAPI.formatNaira(fee / 100) + "</strong>" +
+            (eta ? "<span>Estimated delivery: " + String(eta).replace(/</g, "") + "</span>" : "");
         } else if (mode === "supplier") {
           shipEl.className = "pdp-shipping-badge paid";
           shipEl.innerHTML = "<strong><i class=\"bi bi-truck\"></i> SHIPPING</strong><span>Calculated at checkout (depends on delivery location).</span>" +
-            (eta ? "<span>Estimated delivery: " + String(eta).replace(/</g,"") + "</span>" : "");
+            (eta ? "<span>Estimated delivery: " + String(eta).replace(/</g, "") + "</span>" : "");
         } else if (eta) {
           shipEl.className = "pdp-shipping-badge paid";
-          shipEl.innerHTML = "<strong><i class=\"bi bi-truck\"></i> SHIPPING</strong><span>Estimated delivery: " + String(eta).replace(/</g,"") + "</span>";
+          shipEl.innerHTML = "<strong><i class=\"bi bi-truck\"></i> SHIPPING</strong><span>Estimated delivery: " + String(eta).replace(/</g, "") + "</span>";
         } else {
           shipEl.className = "pdp-shipping-badge unknown";
           shipEl.textContent = "Shipping information currently unavailable.";
@@ -1102,12 +1106,23 @@
           const v = findVariant(selectedColor, selectedSize);
           const unit = Number(v?.priceKobo ?? product.priceKobo) / 100;
           const ship = product.shipping || {};
+          const mode = String(ship.mode || "").toLowerCase();
+          const feeKobo = Number(ship.feeKobo);
+          // Shipping once per order line (not multiplied by qty) unless fee is 0 / free
+          let shipFeeNaira = 0;
           let shipLine = "Shipping calculated at checkout";
-          if (ship.mode === "free") shipLine = "FREE SHIPPING";
-          else if (ship.mode === "manual" && Number(ship.feeKobo) > 0) {
-            shipLine = "Shipping: " + ShopiLotsAPI.formatNaira(Number(ship.feeKobo) / 100);
+          if (mode === "free" || (Number.isFinite(feeKobo) && feeKobo === 0 && mode !== "supplier")) {
+            shipFeeNaira = 0;
+            shipLine = "FREE SHIPPING";
+          } else if (Number.isFinite(feeKobo) && feeKobo > 0) {
+            shipFeeNaira = feeKobo / 100;
+            shipLine = "Shipping: " + ShopiLotsAPI.formatNaira(shipFeeNaira);
+          } else if (mode === "supplier") {
+            shipLine = "Shipping calculated at checkout";
+            shipFeeNaira = 0;
           }
-          const total = unit * sheetQty;
+          const merchandise = unit * sheetQty;
+          const total = merchandise + shipFeeNaira;
           summary.innerHTML =
             "<div><strong>" + (selectedColor || "Option") + (selectedSize ? " / " + selectedSize : "") + "</strong></div>" +
             "<div>Qty: " + sheetQty + "</div>" +

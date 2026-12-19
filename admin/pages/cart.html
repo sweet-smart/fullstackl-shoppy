@@ -74,7 +74,7 @@
             </div>
             <div class="summary-row">
               <span>Shipping</span>
-              <span id="shipping">NGN 2,500</span>
+              <span id="shipping">—</span>
             </div>
             <div class="summary-row total">
               <span>Total</span>
@@ -179,10 +179,45 @@
     window.recalcCartTotals = function () {
       const cart = (typeof getSelectedCartItems === "function") ? getSelectedCartItems() : window.ShopiLots.getCart();
       const sub = cart.reduce((s, i) => s + i.price * (i.qty || 1), 0);
-      const ship = sub > 0 ? 2500 : 0;
+      // Shipping from product admin config (via cart validate when available)
+      let ship = 0;
       document.getElementById("subtotal").textContent = formatNGN(sub);
-      document.getElementById("shipping").textContent = formatNGN(ship);
-      document.getElementById("total").textContent = formatNGN(sub + ship);
+      const shipEl = document.getElementById("shipping");
+      const totalEl = document.getElementById("total");
+      // Try server-validated shipping for accurate admin fees
+      (async function applyServerShipping() {
+        try {
+          if (!window.ShopiLotsAPI || !cart.length) {
+            shipEl.textContent = formatNGN(0);
+            totalEl.textContent = formatNGN(sub);
+            return;
+          }
+          const result = await ShopiLotsAPI.validateCart(
+            cart.map(function (item) {
+              return {
+                productId: item.id,
+                shopilotsVariantId: item.shopilotsVariantId || "",
+                qty: item.qty || 1
+              };
+            })
+          );
+          ship = Number(result.shippingKobo) || 0;
+          const subK = Number(result.totalKobo);
+          if (Number.isFinite(subK)) {
+            document.getElementById("subtotal").textContent = formatNGN(subK / 100);
+            totalEl.textContent = formatNGN((subK + ship) / 100);
+          } else {
+            totalEl.textContent = formatNGN(sub + ship / 100);
+          }
+          shipEl.textContent = ship === 0 ? "FREE" : formatNGN(ship / 100);
+        } catch (e) {
+          // Auth required for validate — show 0 rather than a fake ₦2,500 default
+          shipEl.textContent = "Calculated at checkout";
+          totalEl.textContent = formatNGN(sub);
+        }
+      })();
+      shipEl.textContent = "…";
+      totalEl.textContent = formatNGN(sub);
     };
 
     document.addEventListener("DOMContentLoaded", function () {

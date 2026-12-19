@@ -207,6 +207,32 @@ async function quoteProductShipping({
   };
 }
 
+/**
+ * Resolve shipping fee (kobo) from admin product.shipping config.
+ * Does NOT invent a default flat rate. Returns 0 for free, configured fee for manual,
+ * and null when fee must be calculated elsewhere (supplier) or is unknown.
+ */
+function feeKoboFromProduct(product, lineSubtotalKobo = 0) {
+  const ship = (product && product.shipping) || {};
+  const mode = ship.mode || "manual";
+  if (mode === "free") return 0;
+  if (mode === "manual") {
+    const fee = Number(ship.feeKobo);
+    return Number.isFinite(fee) && fee >= 0 ? Math.round(fee) : 0;
+  }
+  if (mode === "conditional") {
+    const min = Number(ship.freeShippingMinOrderKobo) || 0;
+    const fee = Number(ship.feeKobo);
+    const feeSafe = Number.isFinite(fee) && fee >= 0 ? Math.round(fee) : 0;
+    if (min > 0 && Number(lineSubtotalKobo) >= min) return 0;
+    return feeSafe;
+  }
+  // supplier / unknown — no hardcoded fallback
+  return null;
+}
+
 module.exports = {
   quoteProductShipping,
+  feeKoboFromProduct,
 };
+

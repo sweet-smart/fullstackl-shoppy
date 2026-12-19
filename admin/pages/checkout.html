@@ -103,7 +103,7 @@
     }
 
     (function () {
-      var shippingKobo = 250000;
+      var shippingKobo = 0;
       var checkoutItems = [];
       var message = document.getElementById("checkoutMessage");
 
@@ -139,7 +139,10 @@
             checkoutItems.map(function (item) {
               return item.title + (item.variantName ? " (" + item.variantName + ")" : "") + " × " + item.qty;
             }).join(", ");
+          shippingKobo = Number(result.shippingKobo) || 0;
           document.getElementById("subtotal").textContent = money(result.totalKobo);
+          var shipLabel = shippingKobo === 0 ? "FREE" : money(shippingKobo);
+          document.getElementById("shipping").textContent = shipLabel;
           document.getElementById("total").textContent = money(result.totalKobo + shippingKobo);
           var userResult = await ShopiLotsAPI.me();
           var user = userResult.user || {};

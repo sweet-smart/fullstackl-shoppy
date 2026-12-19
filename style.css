@@ -4002,3 +4002,13 @@ body.has-hero-campaign .site-header .header-bar {
     transition: none !important;
   }
 }
+
+/* PDP shipping tag under variants */
+#productShipping.pdp-shipping-badge,
+#productShippingInfo.pdp-shipping-badge {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 0.5rem;
+  max-width: 100%;
+}
