@@ -91,19 +91,14 @@ router.post(
         });
       }
 
-      // Shipping from admin product config (not a global hardcoded fee)
       let shippingKobo = 0;
       for (const line of items) {
         const p = await Product.findById(line.productId);
         if (!p) continue;
         const qty = Number(line.qty) || 1;
         const selected = selectProductOption(p, line.shopilotsVariantId || line.variantId, qty);
-        const lineSub = selected.priceKobo * qty;
-        const fee = feeKoboFromProduct(p, lineSub);
-        // free/manual/conditional: use fee (0 allowed). supplier null → 0 (live rate not available here)
-        if (fee != null && Number.isFinite(fee) && fee > 0) {
-          shippingKobo += Math.round(fee);
-        }
+        const fee = feeKoboFromProduct(p, selected.priceKobo * qty);
+        if (fee != null && Number.isFinite(fee) && fee > 0) shippingKobo += Math.round(fee);
       }
       totalKobo += shippingKobo;
 

@@ -95,26 +95,37 @@
   <script src="/main.js"></script>
   <script src="/auth-gate.js"></script>
   <script>
+    function money(kobo) {
+      var n = Number(kobo || 0) / 100;
+      if (window.ShopiLotsAPI && typeof ShopiLotsAPI.formatNaira === "function") {
+        return ShopiLotsAPI.formatNaira(n);
+      }
+      return new Intl.NumberFormat(undefined, { style: "currency", currency: "NGN" }).format(n);
+    }
+
     (function () {
       var shippingKobo = 0;
       var checkoutItems = [];
       var message = document.getElementById("checkoutMessage");
 
-      function money(kobo) {
-        return new Intl.NumberFormat("en-NG", {
-          style: "currency",
-          currency: "NGN",
-          maximumFractionDigits: 2
-        }).format(Number(kobo || 0) / 100);
+      function showError(text) {
+        if (!message) return;
+        message.textContent = text || "Something went wrong.";
+        message.hidden = false;
       }
 
-      function showError(text) {
-        message.textContent = text;
+      function showInfo(text) {
+        if (!message) return;
+        message.className = "alert alert-info";
+        message.textContent = text || "";
         message.hidden = false;
       }
 
       async function loadCheckout() {
         try {
+          if (!window.ShopiLots || !window.ShopiLotsAPI) {
+            throw new Error("Checkout scripts failed to load. Please refresh the page.");
+          }
           var cart = ShopiLots.getCart();
           if (!cart.length) throw new Error("Your cart is empty.");
           var result = await ShopiLotsAPI.validateCart(
@@ -134,27 +145,41 @@
             }).join(", ");
           shippingKobo = Number(result.shippingKobo) || 0;
           document.getElementById("subtotal").textContent = money(result.totalKobo);
-          var shipLabel = shippingKobo === 0 ? "FREE" : money(shippingKobo);
-          document.getElementById("shipping").textContent = shipLabel;
-          document.getElementById("total").textContent = money(result.totalKobo + shippingKobo);
-          var userResult = await ShopiLotsAPI.me();
-          var user = userResult.user || {};
-          document.getElementById("fullName").value = user.name || "";
-          document.getElementById("phone").value = user.phone || "";
+          var shipEl = document.getElementById("shipping");
+          if (shipEl) shipEl.textContent = shippingKobo === 0 ? "FREE" : money(shippingKobo);
+          document.getElementById("total").textContent = money(Number(result.totalKobo) + shippingKobo);
+          try {
+            var userResult = await ShopiLotsAPI.me();
+            var user = userResult.user || {};
+            if (user.name) document.getElementById("fullName").value = user.name || "";
+            if (user.phone) document.getElementById("phone").value = user.phone || "";
+          } catch (_) { /* optional profile prefill */ }
         } catch (error) {
           showError(error.message || "Could not load your order.");
-          document.getElementById("placeOrder").disabled = true;
+          var btn = document.getElementById("placeOrder");
+          if (btn) btn.disabled = true;
         }
       }
 
       document.getElementById("checkoutForm").addEventListener("submit", async function (event) {
         event.preventDefault();
-        if (!checkoutItems.length) return;
+        event.stopPropagation();
+        if (!checkoutItems.length) {
+          showError("Your cart is empty.");
+          return;
+        }
         var button = document.getElementById("placeOrder");
         button.disabled = true;
-        message.hidden = true;
+        if (message) {
+          message.hidden = true;
+          message.className = "alert alert-danger";
+        }
         try {
-          var result = await ShopiLotsAPI.checkout({
+          var country = (document.getElementById("country").value || "NG").trim().toUpperCase();
+          if (!/^[A-Z]{2}$/.test(country)) {
+            throw new Error("Enter a two-letter country code (for example NG or US).");
+          }
+          var payload = {
             items: checkoutItems.map(function (item) {
               return {
                 productId: item.productId,
@@ -162,7 +187,6 @@
                 qty: item.qty
               };
             }),
-            shippingKobo: shippingKobo,
             address: {
               fullName: document.getElementById("fullName").value.trim(),
               phone: document.getElementById("phone").value.trim(),
@@ -170,23 +194,28 @@
               line2: document.getElementById("line2").value.trim(),
               city: document.getElementById("city").value.trim(),
               state: document.getElementById("state").value.trim(),
-              country: document.getElementById("country").value.trim(),
+              country: country,
               zip: document.getElementById("zip").value.trim(),
               note: document.getElementById("note").value.trim()
             }
-          });
-          if (!result.payment || !result.payment.authorization_url) {
-            throw new Error("Paystack did not return a checkout link.");
+          };
+          var result = await ShopiLotsAPI.checkout(payload);
+          var url = result && result.payment && result.payment.authorization_url;
+          if (!url) {
+            throw new Error("Paystack did not return a checkout link. Check PAYSTACK_SECRET_KEY and try again.");
           }
-          window.location.assign(result.payment.authorization_url);
+          // Leave checkout for Paystack — do not fall back to reloading this page
+          window.location.assign(url);
         } catch (error) {
-          showError(error.message || "Could not start checkout.");
+          var msg = (error && error.message) || "Could not start checkout.";
+          // Surface validation / auth errors clearly instead of silent reload
+          showError(msg);
           button.disabled = false;
         }
       });
 
       loadCheckout();
     })();
-  </script>
+</script>
 </body>
 </html>
