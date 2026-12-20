@@ -28,6 +28,7 @@ const orderSchema = new mongoose.Schema(
     shippingKobo: { type: Number, default: 0 },
     address: {
       fullName: String,
+      email: String,
       phone: String,
       line1: String,
       line2: String,

@@ -315,6 +315,15 @@ function getApiBase() {
 
     // Auth
     register: (body) => request("/api/auth/register", { method: "POST", body }),
+    verifyEmail: (code) =>
+      request("/api/auth/verify-email", { method: "POST", body: { code } }),
+    resendVerification: () =>
+      request("/api/auth/resend-verification", { method: "POST", body: {} }),
+    forgotPassword: (email) =>
+      request("/api/auth/forgot-password", { method: "POST", body: { email } }),
+    resetPassword: (body) =>
+      request("/api/auth/reset-password", { method: "POST", body }),
+
     login: (body) => request("/api/auth/login", { method: "POST", body }),
     me: () => request("/api/auth/me"),
     updateProfile: (body) => request("/api/auth/profile", { method: "PATCH", body }),

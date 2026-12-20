@@ -24,41 +24,69 @@
       <div class="row g-4">
         <div class="col-lg-7">
           <div class="card p-4">
-            <h2 class="h5 mb-3">Delivery details</h2>
-            <form id="checkoutForm">
+            <h2 class="h5 mb-3">Your details</h2>
+            <form id="checkoutForm" novalidate>
               <div class="mb-3">
-                <label class="form-label" for="fullName">Full name</label>
+                <label class="form-label" for="fullName">Full name <span class="text-danger">*</span></label>
                 <input class="form-control" id="fullName" autocomplete="name" required />
               </div>
               <div class="mb-3">
-                <label class="form-label" for="phone">Phone</label>
-                <input class="form-control" id="phone" type="tel" autocomplete="tel" required />
+                <label class="form-label" for="email">Email <span class="text-danger">*</span></label>
+                <input class="form-control" id="email" type="email" autocomplete="email" required placeholder="you@example.com" />
+                <div class="form-text">Required for payment confirmation and order updates.</div>
               </div>
               <div class="mb-3">
-                <label class="form-label" for="line1">Address</label>
+                <label class="form-label" for="phoneNational">Phone (optional)</label>
+                <div class="input-group">
+                  <select class="form-select" id="phoneCountry" style="max-width:9rem;" aria-label="Country calling code">
+                    <option value="+234">NG +234</option>
+                    <option value="+233">GH +233</option>
+                    <option value="+1">US/CA +1</option>
+                    <option value="+44">UK +44</option>
+                    <option value="+27">ZA +27</option>
+                    <option value="+254">KE +254</option>
+                    <option value="+256">UG +256</option>
+                    <option value="+255">TZ +255</option>
+                    <option value="+250">RW +250</option>
+                    <option value="+251">ET +251</option>
+                    <option value="+91">IN +91</option>
+                    <option value="+86">CN +86</option>
+                    <option value="+971">AE +971</option>
+                    <option value="+33">FR +33</option>
+                    <option value="+49">DE +49</option>
+                  </select>
+                  <input class="form-control" id="phoneNational" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="Phone number" />
+                </div>
+                <div class="form-text">International numbers supported. Include local number only; country code is selected on the left.</div>
+              </div>
+              <h2 class="h6 mt-4 mb-3">Delivery address</h2>
+              <div class="mb-3">
+                <label class="form-label" for="line1">Street address <span class="text-danger">*</span></label>
                 <input class="form-control" id="line1" autocomplete="address-line1" required />
               </div>
               <div class="mb-3">
-                <label class="form-label" for="line2">Address line 2</label>
+                <label class="form-label" for="line2">Apartment, suite, etc. (optional)</label>
                 <input class="form-control" id="line2" autocomplete="address-line2" />
               </div>
               <div class="row">
                 <div class="col-md-6 mb-3">
-                  <label class="form-label" for="city">City</label>
+                  <label class="form-label" for="city">City <span class="text-danger">*</span></label>
                   <input class="form-control" id="city" autocomplete="address-level2" required />
                 </div>
                 <div class="col-md-6 mb-3">
-                  <label class="form-label" for="state">State</label>
+                  <label class="form-label" for="state">State / region <span class="text-danger">*</span></label>
                   <input class="form-control" id="state" autocomplete="address-level1" required />
                 </div>
               </div>
-              <div class="mb-3">
-                <label class="form-label" for="zip">Postal / ZIP code (optional)</label>
-                <input class="form-control" id="zip" autocomplete="postal-code" />
-              </div>
-              <div class="mb-3">
-                <label class="form-label" for="country">Country code</label>
-                <input class="form-control" id="country" value="NG" maxlength="2" pattern="[A-Za-z]{2}" title="Enter a two-letter country code, such as NG or US" autocomplete="off" required />
+              <div class="row">
+                <div class="col-md-6 mb-3">
+                  <label class="form-label" for="zip">Postal / ZIP (optional)</label>
+                  <input class="form-control" id="zip" autocomplete="postal-code" />
+                </div>
+                <div class="col-md-6 mb-3">
+                  <label class="form-label" for="country">Country code <span class="text-danger">*</span></label>
+                  <input class="form-control" id="country" value="NG" maxlength="2" pattern="[A-Za-z]{2}" title="Two-letter country code, e.g. NG" autocomplete="country" required />
+                </div>
               </div>
               <div class="mb-3">
                 <label class="form-label" for="note">Delivery note (optional)</label>
@@ -70,8 +98,7 @@
                   <strong>Secure checkout with Paystack</strong>
                 </div>
                 <p class="small text-muted mb-0 mt-2">
-                  You will complete payment on Paystack. Available payment options are shown on their secure checkout.
-                  Charges are in NGN.
+                  You will complete payment on Paystack. Charges are in NGN.
                 </p>
               </div>
               <button class="btn btn-primary w-100" type="submit" id="placeOrder">Continue to Paystack</button>
@@ -103,6 +130,17 @@
       return new Intl.NumberFormat(undefined, { style: "currency", currency: "NGN" }).format(n);
     }
 
+    function toE164(countryCode, national) {
+      var digits = String(national || "").replace(/[^\d+]/g, "");
+      if (!digits) return "";
+      if (digits.charAt(0) === "+") return digits;
+      // strip leading zeros from national number
+      digits = digits.replace(/^0+/, "");
+      var cc = String(countryCode || "+234");
+      if (cc.charAt(0) !== "+") cc = "+" + cc;
+      return cc + digits;
+    }
+
     (function () {
       var shippingKobo = 0;
       var checkoutItems = [];
@@ -110,15 +148,10 @@
 
       function showError(text) {
         if (!message) return;
+        message.className = "alert alert-danger";
         message.textContent = text || "Something went wrong.";
         message.hidden = false;
-      }
-
-      function showInfo(text) {
-        if (!message) return;
-        message.className = "alert alert-info";
-        message.textContent = text || "";
-        message.hidden = false;
+        try { message.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (_) {}
       }
 
       async function loadCheckout() {
@@ -126,12 +159,24 @@
           if (!window.ShopiLots || !window.ShopiLotsAPI) {
             throw new Error("Checkout scripts failed to load. Please refresh the page.");
           }
+          var token = ShopiLotsAPI.getToken && ShopiLotsAPI.getToken();
+          if (!token) {
+            showError("Please log in to complete checkout.");
+            var btn = document.getElementById("placeOrder");
+            if (btn) {
+              btn.disabled = true;
+              btn.textContent = "Log in to continue";
+              btn.onclick = function () {
+                window.location.href = "/pages/login.html?next=" + encodeURIComponent("/pages/checkout.html");
+              };
+            }
+          }
           var cart = ShopiLots.getCart();
           if (!cart.length) throw new Error("Your cart is empty.");
           var result = await ShopiLotsAPI.validateCart(
             cart.map(function (item) {
               return {
-                productId: item.id,
+                productId: String(item.id || item.productId || ""),
                 shopilotsVariantId: item.shopilotsVariantId || "",
                 qty: item.qty || 1
               };
@@ -151,71 +196,124 @@
           try {
             var userResult = await ShopiLotsAPI.me();
             var user = userResult.user || {};
-            if (user.name) document.getElementById("fullName").value = user.name || "";
-            if (user.phone) document.getElementById("phone").value = user.phone || "";
+            if (user.name && !document.getElementById("fullName").value) {
+              document.getElementById("fullName").value = user.name;
+            }
+            if (user.email && !document.getElementById("email").value) {
+              document.getElementById("email").value = user.email;
+            }
+            if (user.phone && !document.getElementById("phoneNational").value) {
+              var ph = String(user.phone);
+              var match = ph.match(/^(\+\d{1,3})(\d+)$/);
+              if (match) {
+                var sel = document.getElementById("phoneCountry");
+                if (sel) {
+                  for (var i = 0; i < sel.options.length; i++) {
+                    if (sel.options[i].value === match[1]) { sel.value = match[1]; break; }
+                  }
+                }
+                document.getElementById("phoneNational").value = match[2];
+              } else {
+                document.getElementById("phoneNational").value = ph.replace(/^\+/, "");
+              }
+            }
           } catch (_) { /* optional profile prefill */ }
         } catch (error) {
-          showError(error.message || "Could not load your order.");
-          var btn = document.getElementById("placeOrder");
-          if (btn) btn.disabled = true;
+          var msg = (error && error.message) || "Could not load your order.";
+          if (error && (error.status === 401 || /not authenticated/i.test(msg))) {
+            msg = "Please log in to complete checkout.";
+          }
+          showError(msg);
+          var btn2 = document.getElementById("placeOrder");
+          if (btn2) btn2.disabled = true;
         }
       }
 
       document.getElementById("checkoutForm").addEventListener("submit", async function (event) {
         event.preventDefault();
         event.stopPropagation();
+
         if (!checkoutItems.length) {
           showError("Your cart is empty.");
           return;
         }
-        var button = document.getElementById("placeOrder");
-        button.disabled = true;
-        if (message) {
-          message.hidden = true;
-          message.className = "alert alert-danger";
+
+        var fullName = document.getElementById("fullName").value.trim();
+        var email = document.getElementById("email").value.trim();
+        var country = (document.getElementById("country").value || "NG").trim().toUpperCase();
+        var line1 = document.getElementById("line1").value.trim();
+        var city = document.getElementById("city").value.trim();
+        var state = document.getElementById("state").value.trim();
+        var phone = toE164(
+          document.getElementById("phoneCountry").value,
+          document.getElementById("phoneNational").value
+        );
+
+        if (!fullName) { showError("Please enter your full name."); return; }
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          showError("Please enter a valid email address for payment.");
+          return;
         }
+        if (!line1 || !city || !state) {
+          showError("Please complete your delivery address.");
+          return;
+        }
+        if (!/^[A-Z]{2}$/.test(country)) {
+          showError("Enter a two-letter country code (for example NG or US).");
+          return;
+        }
+
+        var button = document.getElementById("placeOrder");
+        var originalLabel = button.textContent;
+        button.disabled = true;
+        button.textContent = "Connecting to Paystack…";
+        if (message) message.hidden = true;
+
         try {
-          var country = (document.getElementById("country").value || "NG").trim().toUpperCase();
-          if (!/^[A-Z]{2}$/.test(country)) {
-            throw new Error("Enter a two-letter country code (for example NG or US).");
-          }
           var payload = {
             items: checkoutItems.map(function (item) {
               return {
-                productId: item.productId,
+                productId: String(item.productId && item.productId._id ? item.productId._id : item.productId || ""),
                 shopilotsVariantId: item.shopilotsVariantId || "",
                 qty: item.qty
               };
             }),
             address: {
-              fullName: document.getElementById("fullName").value.trim(),
-              phone: document.getElementById("phone").value.trim(),
-              line1: document.getElementById("line1").value.trim(),
+              fullName: fullName,
+              email: email,
+              phone: phone,
+              line1: line1,
               line2: document.getElementById("line2").value.trim(),
-              city: document.getElementById("city").value.trim(),
-              state: document.getElementById("state").value.trim(),
+              city: city,
+              state: state,
               country: country,
               zip: document.getElementById("zip").value.trim(),
               note: document.getElementById("note").value.trim()
             }
           };
+
           var result = await ShopiLotsAPI.checkout(payload);
           var url = result && result.payment && result.payment.authorization_url;
           if (!url) {
-            throw new Error("Paystack did not return a checkout link. Check PAYSTACK_SECRET_KEY and try again.");
+            throw new Error("Paystack did not return a payment link. Check server Paystack configuration.");
           }
-          // Leave checkout for Paystack — do not fall back to reloading this page
-          window.location.assign(url);
+          // Hard navigation to Paystack — never reload checkout on success
+          window.location.replace(url);
         } catch (error) {
-          var msg = (error && error.message) || "Could not start checkout.";
-          // Surface validation / auth errors clearly instead of silent reload
-          showError(msg);
+          var errMsg = (error && error.message) || "Could not start checkout.";
+          if (error && error.status === 401) {
+            errMsg = "Your session expired. Please log in again, then return to checkout.";
+          } else if (error && error.status === 503) {
+            errMsg = errMsg || "Payment is temporarily unavailable. Please try again later.";
+          }
+          showError(errMsg);
           button.disabled = false;
+          button.textContent = originalLabel;
         }
       });
 
       loadCheckout();
     })();
-</script>
+  </script>
 </body>
 </html>

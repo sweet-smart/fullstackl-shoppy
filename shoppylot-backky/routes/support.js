@@ -38,41 +38,32 @@ async function getSupportSettings() {
   return doc;
 }
 
-async function trySendAck({ to, name, reference }) {
+async function trySendAck({ to, name, reference, message }) {
   try {
-    const nodemailer = require("nodemailer");
-    const host = process.env.EMAIL_HOST;
-    const user = process.env.EMAIL_USER;
-    const pass = process.env.EMAIL_PASS;
-    if (!host || !user || !pass) return { status: "skipped" };
-    const port = Number(process.env.EMAIL_PORT || 587);
-    const transporter = nodemailer.createTransport({
-      host,
-      port,
-      secure: process.env.EMAIL_SECURE === "true" || port === 465,
-      auth: { user, pass },
-    });
-    const settings = await getSupportSettings();
-    const from = settings.supportEmail || user;
-    await transporter.sendMail({
-      from: `ShopiLots Support <${from}>`,
-      to,
-      subject: `We've Received Your Inquiry — ${reference}`,
-      text:
-        `Hello ${name},\n\n` +
-        `Thank you for contacting ShopiLots.\n\n` +
-        `Your inquiry has been received.\n` +
-        `Your reference number is: ${reference}\n\n` +
-        `Please keep this reference for future communication.\n` +
-        `Our team will respond to the email address you provided.\n\n` +
-        `ShopiLots Customer Support Team`,
-    });
+    const {
+      sendSupportAcknowledgement,
+      sendSupportAdminNotification,
+      isConfigured,
+    } = require("../services/emailTemplates");
+    if (!isConfigured()) return { status: "skipped", reason: "email_not_configured" };
+    await sendSupportAcknowledgement({ to, name, reference });
+    try {
+      await sendSupportAdminNotification({
+        name,
+        email: to,
+        message: message || "",
+        reference,
+      });
+    } catch (e) {
+      console.warn("support admin notify failed:", e.message);
+    }
     return { status: "sent" };
   } catch (err) {
     console.error("support ack email failed:", err.message);
     return { status: "failed", error: err.message };
   }
 }
+
 
 // Public settings (email/whatsapp for display)
 router.get("/settings/public", async (_req, res) => {
@@ -122,7 +113,7 @@ router.post("/inquiries", optionalAuth, async (req, res) => {
       status: "new",
       thread: [{ by: "customer", body: message.slice(0, 5000), isInternal: false, authorName: fullName }],
     });
-    const ack = await trySendAck({ to: email, name: fullName, reference });
+    const ack = await trySendAck({ to: email, name: fullName, reference, message: body.message || body.body || "" });
     inquiry.ackEmailStatus = ack.status;
     await inquiry.save();
     res.status(201).json({

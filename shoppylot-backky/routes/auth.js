@@ -4,6 +4,15 @@ const User = require("../models/User");
 const { signToken, protect } = require("../middleware/auth");
 const { validate } = require("../middleware/validate");
 const { loginLimiter } = require("../middleware/rateLimit");
+const {
+  sendVerificationCodeEmail,
+  sendWelcomeEmail,
+  sendPasswordResetEmail,
+  sendPasswordChangedEmail,
+  sendAdminNewRegistration,
+  isConfigured: isEmailConfigured,
+} = require("../services/emailTemplates");
+const crypto = require("crypto");
 
 const router = express.Router();
 const SESSION_COOKIE_OPTIONS = {
@@ -14,37 +23,243 @@ const SESSION_COOKIE_OPTIONS = {
   maxAge: 7 * 24 * 60 * 60 * 1000,
 };
 
-// POST /api/auth/register
+// POST /api/auth/register — creates account, sends 6-digit email verification code
 router.post(
   "/register",
   [
     body("name").trim().notEmpty().withMessage("Name required"),
     body("email").isEmail().normalizeEmail(),
     body("password").isLength({ min: 8 }).withMessage("Password min 8 characters"),
+    body("marketingOptIn").optional().isBoolean(),
   ],
   validate,
   async (req, res) => {
     try {
-      const { name, email, password, phone } = req.body;
+      const { name, email, password, phone, marketingOptIn } = req.body;
       const exists = await User.findOne({ email });
-      if (exists) return res.status(409).json({ error: "Email already registered" });
+      if (exists) {
+        // Do not reveal verification state in detail
+        return res.status(409).json({ error: "Email already registered" });
+      }
+
       const passwordHash = await User.hashPassword(password);
+      const code = User.generateSixDigitCode();
+      const codeHash = User.hashToken(code);
+      const expires = new Date(Date.now() + 10 * 60 * 1000);
+
       const user = await User.create({
         name,
         email,
         passwordHash,
-        phone,
+        phone: phone || "",
         role: "customer",
+        emailVerified: false,
+        emailVerifyCodeHash: codeHash,
+        emailVerifyExpires: expires,
+        emailVerifyAttempts: 0,
+        emailVerifyLastSentAt: new Date(),
+        marketingOptIn: marketingOptIn === true,
+        marketingOptInAt: marketingOptIn === true ? new Date() : undefined,
       });
+
+      let emailSent = false;
+      let emailError = "";
+      if (isEmailConfigured()) {
+        try {
+          await sendVerificationCodeEmail(user, code);
+          emailSent = true;
+        } catch (e) {
+          emailError = e.message || "Could not send verification email";
+          console.error("[auth/register] verification email failed:", emailError);
+        }
+        try {
+          await sendAdminNewRegistration(user);
+        } catch (e) {
+          console.warn("[auth/register] admin notification failed:", e.message);
+        }
+      } else {
+        emailError = "Email service is not configured on the server";
+        console.warn("[auth/register]", emailError);
+      }
+
+      // Issue session but mark unverified — client should open verify screen
       const token = signToken(user);
       res.cookie("token", token, SESSION_COOKIE_OPTIONS);
-      res.status(201).json({ token, user: user.toSafeJSON() });
+      res.status(201).json({
+        token,
+        user: user.toSafeJSON(),
+        requiresEmailVerification: true,
+        emailSent,
+        emailError: emailSent ? "" : emailError,
+      });
     } catch (err) {
       console.error(err);
       res.status(500).json({ error: "Registration failed" });
     }
   }
 );
+
+// POST /api/auth/verify-email  { code }
+router.post(
+  "/verify-email",
+  protect,
+  [body("code").trim().isLength({ min: 6, max: 6 }).withMessage("Enter the 6-digit code")],
+  validate,
+  async (req, res) => {
+    try {
+      const user = await User.findById(req.user._id);
+      if (!user) return res.status(404).json({ error: "User not found" });
+      if (user.emailVerified) {
+        return res.json({ user: user.toSafeJSON(), alreadyVerified: true });
+      }
+      if ((user.emailVerifyAttempts || 0) >= 8) {
+        return res.status(429).json({ error: "Too many attempts. Request a new code." });
+      }
+      if (!user.emailVerifyCodeHash || !user.emailVerifyExpires || user.emailVerifyExpires < new Date()) {
+        return res.status(400).json({ error: "Code expired. Request a new code." });
+      }
+      user.emailVerifyAttempts = (user.emailVerifyAttempts || 0) + 1;
+      const ok = user.emailVerifyCodeHash === User.hashToken(req.body.code);
+      if (!ok) {
+        await user.save();
+        return res.status(400).json({ error: "Incorrect verification code" });
+      }
+      user.emailVerified = true;
+      user.emailVerifiedAt = new Date();
+      user.emailVerifyCodeHash = undefined;
+      user.emailVerifyExpires = undefined;
+      user.emailVerifyAttempts = 0;
+      await user.save();
+
+      if (isEmailConfigured()) {
+        try {
+          await sendWelcomeEmail(user);
+        } catch (e) {
+          console.warn("[auth/verify-email] welcome email failed:", e.message);
+        }
+      }
+      res.json({ user: user.toSafeJSON(), verified: true });
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ error: "Verification failed" });
+    }
+  }
+);
+
+// POST /api/auth/resend-verification
+router.post("/resend-verification", protect, async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id);
+    if (!user) return res.status(404).json({ error: "User not found" });
+    if (user.emailVerified) return res.json({ alreadyVerified: true });
+    const last = user.emailVerifyLastSentAt ? new Date(user.emailVerifyLastSentAt).getTime() : 0;
+    if (Date.now() - last < 60 * 1000) {
+      return res.status(429).json({ error: "Please wait 60 seconds before requesting another code." });
+    }
+    if (!isEmailConfigured()) {
+      return res.status(503).json({ error: "Email service is not configured on the server." });
+    }
+    const code = User.generateSixDigitCode();
+    user.emailVerifyCodeHash = User.hashToken(code);
+    user.emailVerifyExpires = new Date(Date.now() + 10 * 60 * 1000);
+    user.emailVerifyAttempts = 0;
+    user.emailVerifyLastSentAt = new Date();
+    await user.save();
+    await sendVerificationCodeEmail(user, code);
+    res.json({ emailSent: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Could not resend verification code" });
+  }
+});
+
+// POST /api/auth/forgot-password  { email }
+router.post(
+  "/forgot-password",
+  loginLimiter,
+  [body("email").isEmail().normalizeEmail()],
+  validate,
+  async (req, res) => {
+    // Always return generic success to avoid account enumeration
+    const generic = { message: "If that email is registered, a reset link has been sent." };
+    try {
+      const user = await User.findOne({ email: req.body.email });
+      if (!user || !isEmailConfigured()) return res.json(generic);
+      const raw = crypto.randomBytes(32).toString("hex");
+      user.passwordResetTokenHash = User.hashToken(raw);
+      user.passwordResetExpires = new Date(Date.now() + 60 * 60 * 1000);
+      await user.save();
+      const base = String(process.env.CLIENT_URL || "").split(",")[0].trim().replace(/\/$/, "") || "";
+      const resetUrl = `${base}/pages/reset-password.html?token=${encodeURIComponent(raw)}&email=${encodeURIComponent(user.email)}`;
+      try {
+        await sendPasswordResetEmail(user, resetUrl);
+      } catch (e) {
+        console.error("[auth/forgot-password] email failed:", e.message);
+      }
+      res.json(generic);
+    } catch (err) {
+      console.error(err);
+      res.json(generic);
+    }
+  }
+);
+
+// POST /api/auth/reset-password  { email, token, newPassword }
+router.post(
+  "/reset-password",
+  [
+    body("email").isEmail().normalizeEmail(),
+    body("token").trim().notEmpty(),
+    body("newPassword").isLength({ min: 8 }),
+  ],
+  validate,
+  async (req, res) => {
+    try {
+      const user = await User.findOne({ email: req.body.email });
+      if (
+        !user ||
+        !user.passwordResetTokenHash ||
+        !user.passwordResetExpires ||
+        user.passwordResetExpires < new Date() ||
+        user.passwordResetTokenHash !== User.hashToken(req.body.token)
+      ) {
+        return res.status(400).json({ error: "Invalid or expired reset link" });
+      }
+      user.passwordHash = await User.hashPassword(req.body.newPassword);
+      user.passwordResetTokenHash = undefined;
+      user.passwordResetExpires = undefined;
+      await user.save();
+      if (isEmailConfigured()) {
+        try {
+          await sendPasswordChangedEmail(user);
+        } catch (_) {}
+      }
+      res.json({ message: "Password updated. You can log in with your new password." });
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ error: "Password reset failed" });
+    }
+  }
+);
+
+// POST /api/auth/marketing-opt-in
+router.post("/marketing-opt-in", protect, async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id);
+    user.marketingOptIn = req.body.optIn === true;
+    if (user.marketingOptIn) {
+      user.marketingOptInAt = new Date();
+      user.marketingUnsubscribedAt = undefined;
+    } else {
+      user.marketingUnsubscribedAt = new Date();
+    }
+    await user.save();
+    res.json({ user: user.toSafeJSON() });
+  } catch (err) {
+    res.status(500).json({ error: "Could not update marketing preference" });
+  }
+});
+
 
 // POST /api/auth/login
 router.post(
@@ -65,7 +280,11 @@ router.post(
       if (!user.isActive) return res.status(403).json({ error: "Account disabled" });
       const token = signToken(user);
       res.cookie("token", token, SESSION_COOKIE_OPTIONS);
-      res.json({ token, user: user.toSafeJSON() });
+      res.json({
+        token,
+        user: user.toSafeJSON(),
+        requiresEmailVerification: !user.emailVerified && user.role === "customer",
+      });
     } catch (err) {
       console.error(err);
       res.status(500).json({ error: "Login failed" });
@@ -145,6 +364,9 @@ router.patch(
       if (!ok) return res.status(400).json({ error: "Current password is wrong" });
       req.user.passwordHash = await User.hashPassword(req.body.newPassword);
       await req.user.save();
+      if (isEmailConfigured()) {
+        try { await sendPasswordChangedEmail(req.user); } catch (_) {}
+      }
       res.json({ message: "Password updated" });
     } catch (err) {
       res.status(500).json({ error: "Password change failed" });
@@ -152,4 +374,26 @@ router.patch(
   }
 );
 
+// GET /api/auth/unsubscribe?email=
+router.get("/unsubscribe", async (req, res) => {
+  try {
+    const email = String(req.query.email || "").trim().toLowerCase();
+    if (!email) return res.status(400).send("Missing email");
+    const user = await User.findOne({ email });
+    if (user) {
+      user.marketingOptIn = false;
+      user.marketingUnsubscribedAt = new Date();
+      await user.save();
+    }
+    res.type("html").send(
+      "<!doctype html><html><body style=\"font-family:sans-serif;padding:2rem;\">" +
+        "<h1>Unsubscribed</h1><p>You will no longer receive ShopiLots marketing emails.</p>" +
+        "<p><a href=\"/\">Return to ShopiLots</a></p></body></html>"
+    );
+  } catch (err) {
+    res.status(500).send("Could not process unsubscribe");
+  }
+});
+
 module.exports = router;
+

@@ -22,12 +22,13 @@ router.post(
   checkoutLimiter,
   [
     body("items").isArray({ min: 1 }),
-    body("address.fullName").notEmpty(),
-    body("address.phone").notEmpty(),
-    body("address.line1").notEmpty(),
-    body("address.city").notEmpty(),
-    body("address.state").notEmpty(),
-    body("address.country").matches(/^[A-Za-z]{2}$/),
+    body("address.fullName").trim().notEmpty().withMessage("Full name is required"),
+    body("address.email").trim().isEmail().withMessage("A valid email is required for payment"),
+    body("address.phone").optional({ checkFalsy: true }).isString(),
+    body("address.line1").trim().notEmpty().withMessage("Address is required"),
+    body("address.city").trim().notEmpty().withMessage("City is required"),
+    body("address.state").trim().notEmpty().withMessage("State is required"),
+    body("address.country").trim().matches(/^[A-Za-z]{2}$/).withMessage("Country must be a 2-letter code"),
   ],
   validate,
   async (req, res) => {
@@ -44,9 +45,11 @@ router.post(
       const suppliers = new Set();
 
       for (const line of items) {
-        if (!mongoose.isValidObjectId(line.productId)) {
+        const productId = String(line.productId && line.productId._id ? line.productId._id : line.productId || "");
+        if (!mongoose.isValidObjectId(productId)) {
           return res.status(400).json({ error: "Cart contains an invalid product" });
         }
+        line.productId = productId;
         const qty = Number(line.qty);
         if (!Number.isSafeInteger(qty) || qty < 1 || qty > 100) {
           return res.status(400).json({ error: "Product quantity must be between 1 and 100" });
@@ -111,6 +114,19 @@ router.post(
         shopilotsTrackingRef = await Order.generateTrackingRef();
       }
 
+      const normalizedAddress = {
+        fullName: String(address.fullName || "").trim(),
+        email: String(address.email || req.user.email || "").trim().toLowerCase(),
+        phone: String(address.phone || "").trim(),
+        line1: String(address.line1 || "").trim(),
+        line2: String(address.line2 || "").trim(),
+        city: String(address.city || "").trim(),
+        state: String(address.state || "").trim(),
+        country: String(address.country || "NG").trim().toUpperCase(),
+        zip: String(address.zip || "").trim(),
+        note: String(address.note || "").trim(),
+      };
+
       const order = await Order.create({
         userId: req.user._id,
         orderNumber,
@@ -118,7 +134,7 @@ router.post(
         items: orderItems,
         totalKobo,
         shippingKobo: shippingKobo,
-        address,
+        address: normalizedAddress,
         status: "pending",
       });
 
@@ -131,12 +147,30 @@ router.post(
         status: "pending",
       });
 
+      const customerEmail = String(address.email || req.user.email || "").trim().toLowerCase();
+      if (!customerEmail || !customerEmail.includes("@")) {
+        return res.status(400).json({ error: "A valid email is required to start payment." });
+      }
+
+      // Prefer public CLIENT_URL; fall back to request host so Paystack always gets a callback
+      const clientBase = String(process.env.CLIENT_URL || "")
+        .split(",")[0]
+        .trim()
+        .replace(/\/$/, "");
+      const fallbackBase = `${req.protocol}://${req.get("host") || "localhost"}`;
+      const baseUrl = clientBase || fallbackBase;
+      const callbackUrl = `${baseUrl}/pages/order-confirmed.html?order=${encodeURIComponent(order.orderNumber)}`;
+
       const pay = await initializePayment({
-        email: req.user.email,
+        email: customerEmail,
         amountKobo: totalKobo,
         reference,
-        callbackUrl: `${process.env.CLIENT_URL || ""}/pages/order-confirmed.html?order=${order.orderNumber}`,
-        metadata: { orderId: order._id.toString(), orderNumber },
+        callbackUrl,
+        metadata: {
+          orderId: order._id.toString(),
+          orderNumber,
+          customerEmail,
+        },
       });
 
       await Message.create({

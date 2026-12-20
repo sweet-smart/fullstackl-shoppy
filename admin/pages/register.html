@@ -28,12 +28,16 @@
             <input class="form-control" id="email" type="email" autocomplete="email" required />
           </div>
           <div class="mb-3">
-            <label class="form-label" for="phone">Phone number</label>
+            <label class="form-label" for="phone">Phone number (optional)</label>
             <input class="form-control" id="phone" type="tel" autocomplete="tel" />
           </div>
           <div class="mb-3">
             <label class="form-label" for="password">Password</label>
             <input class="form-control" id="password" type="password" autocomplete="new-password" minlength="8" required />
+          </div>
+          <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" id="marketingOptIn" />
+            <label class="form-check-label small" for="marketingOptIn">Email me about deals and new arrivals (optional)</label>
           </div>
           <button class="btn btn-primary w-100 mb-3" type="submit" id="registerButton">Create account</button>
           <p class="text-center small mb-0">Already registered? <a href="/pages/login.html">Log in</a></p>
@@ -54,10 +58,15 @@
           name: document.getElementById("name").value.trim(),
           email: document.getElementById("email").value.trim(),
           phone: document.getElementById("phone").value.trim(),
-          password: document.getElementById("password").value
+          password: document.getElementById("password").value,
+          marketingOptIn: document.getElementById("marketingOptIn").checked
         });
         ShopiLotsAPI.setAuth(result.token, result.user);
-        window.location.assign("/pages/account.html");
+        if (result.requiresEmailVerification) {
+          window.location.assign("/pages/verify-email.html");
+        } else {
+          window.location.assign("/pages/account.html");
+        }
       } catch (err) {
         error.textContent = err.message || "Account creation failed. Please try again.";
         error.hidden = false;

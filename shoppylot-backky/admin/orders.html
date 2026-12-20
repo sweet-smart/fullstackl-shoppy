@@ -80,12 +80,15 @@
               return '<div class="small"><a href="' + escapeHtml(item.supplierSourceUrl) +
                 '" target="_blank" rel="noopener noreferrer">Open AliExpress listing</a></div>';
             }).join("");
-            var customer = order.userId && (order.userId.name || order.userId.email) || "Customer";
+            var addr = order.address || {};
+            var customer = addr.fullName || (order.userId && (order.userId.name || order.userId.email)) || "Customer";
+            var customerExtra = [addr.email || (order.userId && order.userId.email) || "", addr.phone || ""]
+              .filter(Boolean).map(function (x) { return '<div class="small text-muted">' + escapeHtml(x) + '</div>'; }).join("");
             var failed = order.cjFulfillment && order.cjFulfillment.status === "failed";
             var badge = "status-" + (["pending", "processing", "shipped", "delivered", "refunded"].includes(order.status) ? order.status : "pending");
             return '<tr data-order-id="' + escapeHtml(order._id) + '">' +
               '<td>#' + escapeHtml(order.orderNumber) + '</td>' +
-              '<td>' + escapeHtml(customer) + '</td>' +
+              '<td>' + escapeHtml(customer) + customerExtra + '</td>' +
               '<td>' + escapeHtml((order.items || []).length) + '</td>' +
               '<td>' + (Number(order.totalKobo || 0) / 100).toLocaleString("en-NG") + '</td>' +
               '<td>' + escapeHtml(supplier || "—") + supplierLinks + '</td>' +

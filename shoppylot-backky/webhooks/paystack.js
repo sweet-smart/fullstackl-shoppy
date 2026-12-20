@@ -6,6 +6,7 @@ const User = require("../models/User");
 const { verifyWebhookSignature } = require("../services/paymentGateway");
 const { postTrackingMessage } = require("../services/trackingSync");
 const { sendOrderConfirmation } = require("../services/orderEmail");
+const { sendAdminNewOrder } = require("../services/emailTemplates");
 const { submitPaidOrder } = require("../services/cjFulfillment");
 
 const router = express.Router();
@@ -62,6 +63,7 @@ async function markPaid(payment, rawData) {
         const customer = await User.findById(order.userId).select("email");
         if (!customer?.email) throw new Error("Customer email address not found");
         await sendOrderConfirmation(customer.email, order);
+        try { await sendAdminNewOrder(order); } catch (e) { console.warn("admin order email:", e.message); }
         await Order.updateOne(
           { _id: order._id, confirmationEmailSentAt: { $exists: false } },
           { $set: { confirmationEmailSentAt: new Date() } }
