@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
+const crypto = require("crypto");
 
 const addressSchema = new mongoose.Schema(
   {
@@ -27,6 +28,23 @@ const userSchema = new mongoose.Schema(
     addresses: [addressSchema],
     wishlist: [{ type: mongoose.Schema.Types.ObjectId, ref: "Product" }],
     isActive: { type: Boolean, default: true },
+
+    // Email verification
+    emailVerified: { type: Boolean, default: false },
+    emailVerifiedAt: Date,
+    emailVerifyCodeHash: String,
+    emailVerifyExpires: Date,
+    emailVerifyAttempts: { type: Number, default: 0 },
+    emailVerifyLastSentAt: Date,
+
+    // Password reset
+    passwordResetTokenHash: String,
+    passwordResetExpires: Date,
+
+    // Marketing (opt-in only)
+    marketingOptIn: { type: Boolean, default: false },
+    marketingOptInAt: Date,
+    marketingUnsubscribedAt: Date,
   },
   { timestamps: true }
 );
@@ -39,6 +57,14 @@ userSchema.statics.hashPassword = async function (plain) {
   return bcrypt.hash(plain, 12);
 };
 
+userSchema.statics.hashToken = function (plain) {
+  return crypto.createHash("sha256").update(String(plain)).digest("hex");
+};
+
+userSchema.statics.generateSixDigitCode = function () {
+  return String(crypto.randomInt(100000, 1000000));
+};
+
 userSchema.methods.toSafeJSON = function () {
   return {
     id: this._id,
@@ -49,6 +75,8 @@ userSchema.methods.toSafeJSON = function () {
     avatarUrl: this.avatarUrl,
     addresses: this.addresses,
     wishlist: this.wishlist,
+    emailVerified: !!this.emailVerified,
+    marketingOptIn: !!this.marketingOptIn,
     createdAt: this.createdAt,
   };
 };

@@ -4,15 +4,25 @@ const User = require("../models/User");
 const { signToken, protect } = require("../middleware/auth");
 const { validate } = require("../middleware/validate");
 const { loginLimiter } = require("../middleware/rateLimit");
-const {
-  sendVerificationCodeEmail,
-  sendWelcomeEmail,
-  sendPasswordResetEmail,
-  sendPasswordChangedEmail,
-  sendAdminNewRegistration,
-  isConfigured: isEmailConfigured,
-} = require("../services/emailTemplates");
 const crypto = require("crypto");
+
+let sendVerificationCodeEmail = async () => {};
+let sendWelcomeEmail = async () => {};
+let sendPasswordResetEmail = async () => {};
+let sendPasswordChangedEmail = async () => {};
+let sendAdminNewRegistration = async () => {};
+let isEmailConfigured = () => false;
+try {
+  const emailTemplates = require("../services/emailTemplates");
+  sendVerificationCodeEmail = emailTemplates.sendVerificationCodeEmail;
+  sendWelcomeEmail = emailTemplates.sendWelcomeEmail;
+  sendPasswordResetEmail = emailTemplates.sendPasswordResetEmail;
+  sendPasswordChangedEmail = emailTemplates.sendPasswordChangedEmail;
+  sendAdminNewRegistration = emailTemplates.sendAdminNewRegistration;
+  isEmailConfigured = emailTemplates.isConfigured;
+} catch (e) {
+  console.warn("[auth] emailTemplates not loaded:", e.message);
+}
 
 const router = express.Router();
 const SESSION_COOKIE_OPTIONS = {
@@ -30,7 +40,7 @@ router.post(
     body("name").trim().notEmpty().withMessage("Name required"),
     body("email").isEmail().normalizeEmail(),
     body("password").isLength({ min: 8 }).withMessage("Password min 8 characters"),
-    body("marketingOptIn").optional().isBoolean(),
+    body("marketingOptIn").optional({ nullable: true, checkFalsy: true }),
   ],
   validate,
   async (req, res) => {
@@ -43,11 +53,18 @@ router.post(
       }
 
       const passwordHash = await User.hashPassword(password);
-      const code = User.generateSixDigitCode();
-      const codeHash = User.hashToken(code);
+      // Prefer model helpers; fall back if an older User model is deployed
+      const code =
+        typeof User.generateSixDigitCode === "function"
+          ? User.generateSixDigitCode()
+          : String(crypto.randomInt(100000, 1000000));
+      const codeHash =
+        typeof User.hashToken === "function"
+          ? User.hashToken(code)
+          : crypto.createHash("sha256").update(String(code)).digest("hex");
       const expires = new Date(Date.now() + 10 * 60 * 1000);
 
-      const user = await User.create({
+      const userPayload = {
         name,
         email,
         passwordHash,
@@ -58,9 +75,26 @@ router.post(
         emailVerifyExpires: expires,
         emailVerifyAttempts: 0,
         emailVerifyLastSentAt: new Date(),
-        marketingOptIn: marketingOptIn === true,
-        marketingOptInAt: marketingOptIn === true ? new Date() : undefined,
-      });
+        marketingOptIn: marketingOptIn === true || marketingOptIn === "true",
+      };
+      if (userPayload.marketingOptIn) {
+        userPayload.marketingOptInAt = new Date();
+      }
+
+      let user;
+      try {
+        user = await User.create(userPayload);
+      } catch (createErr) {
+        // Duplicate key
+        if (createErr && createErr.code === 11000) {
+          return res.status(409).json({ error: "Email already registered" });
+        }
+        console.error("[auth/register] User.create failed:", createErr);
+        return res.status(500).json({
+          error: "Registration failed while saving account",
+          detail: process.env.NODE_ENV === "production" ? undefined : String(createErr.message || createErr),
+        });
+      }
 
       let emailSent = false;
       let emailError = "";
@@ -93,8 +127,11 @@ router.post(
         emailError: emailSent ? "" : emailError,
       });
     } catch (err) {
-      console.error(err);
-      res.status(500).json({ error: "Registration failed" });
+      console.error("[auth/register]", err);
+      res.status(500).json({
+        error: "Registration failed",
+        detail: process.env.NODE_ENV === "production" ? undefined : String(err.message || err),
+      });
     }
   }
 );
