@@ -432,11 +432,27 @@
   }
 
   byId("sourceUrl").addEventListener("input", () => {
-    if (state.product && byId("sourceUrl").value.trim() !== state.url) {
+    const enteredUrl = byId("sourceUrl").value.trim();
+    if (state.product && enteredUrl !== state.url) {
       state.product = null;
       state.duplicate = null;
       byId("previewCard").style.display = "none";
     }
+
+    // Automatically select JTLGO when a 1688, Taobao or Tmall link is pasted.
+    try {
+      const host = new URL(enteredUrl).hostname.toLowerCase();
+      if (host === "1688.com" || host.endsWith(".1688.com") ||
+          host === "taobao.com" || host.endsWith(".taobao.com") ||
+          host === "tmall.com" || host.endsWith(".tmall.com")) {
+        byId("supplierSelect").value = "JTLGO";
+      } else if (host === "cjdropshipping.com" || host.endsWith(".cjdropshipping.com")) {
+        byId("supplierSelect").value = "CJ Dropshipping";
+      } else if (host === "aliexpress.com" || host.endsWith(".aliexpress.com") ||
+                 host === "aliexpress.us" || host.endsWith(".aliexpress.us")) {
+        byId("supplierSelect").value = "AliExpress";
+      }
+    } catch (_) { /* Ignore incomplete URLs while the user is typing. */ }
   });
 
   byId("priceNaira").addEventListener("input", () => {

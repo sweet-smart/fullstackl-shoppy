@@ -21,7 +21,14 @@ function getSupplierForUrl(sourceUrl) {
   if (hostname === "cjdropshipping.com" || hostname.endsWith(".cjdropshipping.com")) {
     return "CJ Dropshipping";
   }
-  throw new Error("Only CJ Dropshipping and AliExpress product URLs are supported.");
+  if (
+    hostname === "1688.com" || hostname.endsWith(".1688.com") ||
+    hostname === "taobao.com" || hostname.endsWith(".taobao.com") ||
+    hostname === "tmall.com" || hostname.endsWith(".tmall.com")
+  ) {
+    return "JTLGO";
+  }
+  throw new Error("Only CJ Dropshipping, AliExpress, 1688, Taobao and Tmall product URLs are supported.");
 }
 
 async function importFromUrl(sourceUrl, options = {}) {
@@ -35,6 +42,9 @@ async function importFromUrl(sourceUrl, options = {}) {
   const supplier = getSupplierForUrl(sourceUrl);
   if (supplier === "AliExpress") {
     return aliexpress.fetchProductFromUrl(sourceUrl);
+  }
+  if (supplier === "JTLGO") {
+    return jtlgo.importProduct(sourceUrl, options.destinationCountry);
   }
   return cj.fetchProductFromUrl(sourceUrl);
 }
