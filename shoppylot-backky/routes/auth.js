@@ -96,36 +96,34 @@ router.post(
         });
       }
 
-      let emailSent = false;
-      let emailError = "";
-      if (isEmailConfigured()) {
-        try {
-          await sendVerificationCodeEmail(user, code);
-          emailSent = true;
-        } catch (e) {
-          emailError = e.message || "Could not send verification email";
-          console.error("[auth/register] verification email failed:", emailError);
-        }
-        try {
-          await sendAdminNewRegistration(user);
-        } catch (e) {
-          console.warn("[auth/register] admin notification failed:", e.message);
-        }
-      } else {
-        emailError = "Email service is not configured on the server";
-        console.warn("[auth/register]", emailError);
-      }
-
-      // Issue session but mark unverified — client should open verify screen
+      // Respond immediately so the client does not time out while SMTP runs.
+      // Email is sent in the background after the account is stored.
       const token = signToken(user);
       res.cookie("token", token, SESSION_COOKIE_OPTIONS);
       res.status(201).json({
         token,
         user: user.toSafeJSON(),
         requiresEmailVerification: true,
-        emailSent,
-        emailError: emailSent ? "" : emailError,
+        emailQueued: isEmailConfigured(),
+        emailError: isEmailConfigured()
+          ? ""
+          : "Email service is not configured on the server",
       });
+
+      if (isEmailConfigured()) {
+        setImmediate(() => {
+          sendVerificationCodeEmail(user, code)
+            .then(() => console.log("[auth/register] verification email sent to", user.email))
+            .catch((e) =>
+              console.error("[auth/register] verification email failed:", e.message || e)
+            );
+          sendAdminNewRegistration(user).catch((e) =>
+            console.warn("[auth/register] admin notification failed:", e.message || e)
+          );
+        });
+      } else {
+        console.warn("[auth/register] Email service is not configured on the server");
+      }
     } catch (err) {
       console.error("[auth/register]", err);
       res.status(500).json({
@@ -202,8 +200,12 @@ router.post("/resend-verification", protect, async (req, res) => {
     user.emailVerifyAttempts = 0;
     user.emailVerifyLastSentAt = new Date();
     await user.save();
-    await sendVerificationCodeEmail(user, code);
-    res.json({ emailSent: true });
+    res.json({ emailQueued: true, message: "Verification code is being sent." });
+    setImmediate(() => {
+      sendVerificationCodeEmail(user, code)
+        .then(() => console.log("[auth/resend] verification email sent to", user.email))
+        .catch((e) => console.error("[auth/resend] failed:", e.message || e));
+    });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Could not resend verification code" });

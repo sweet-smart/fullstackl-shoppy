@@ -64,6 +64,9 @@ function getTransport() {
     port,
     secure,
     auth: { user, pass },
+    connectionTimeout: 15000,
+    greetingTimeout: 15000,
+    socketTimeout: 20000,
   });
   cachedKey = key;
   return cachedTransport;
