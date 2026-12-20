@@ -43,16 +43,21 @@
       </div>
 
       <section class="card p-4 mb-4 import-card">
-        <div class="import-step"><span>1</span><div><h2 class="h5 mb-1">Connect a product</h2><p class="small text-muted mb-0">Paste a CJ Dropshipping or AliExpress product link.</p></div></div>
+        <div class="import-step"><span>1</span><div><h2 class="h5 mb-1">Connect a product</h2><p class="small text-muted mb-0">Paste a CJ, AliExpress, 1688, Taobao or Tmall product link.</p></div></div>
         <div class="row g-3 align-items-end mt-1">
           <div class="col-md-3">
             <label class="form-label" for="supplierSelect">Supplier</label>
             <select class="form-select" id="supplierSelect">
               <option value="CJ Dropshipping">CJ Dropshipping</option>
               <option value="AliExpress">AliExpress Open Platform</option>
+              <option value="JTLGO">JTLGO (1688 / Taobao / Tmall)</option>
             </select>
           </div>
-          <div class="col-md-7">
+          <div class="col-md-2">
+            <label class="form-label" for="destinationCountry">Ship to</label>
+            <input class="form-control" id="destinationCountry" value="NG" maxlength="2" pattern="[A-Za-z]{2}" title="Two-letter country code" />
+          </div>
+          <div class="col-md-5">
             <label class="form-label" for="sourceUrl">Product URL</label>
             <input type="url" class="form-control" id="sourceUrl" required placeholder="https://..." autocomplete="url" />
           </div>

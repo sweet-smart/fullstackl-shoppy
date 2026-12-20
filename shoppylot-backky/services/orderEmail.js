@@ -8,6 +8,44 @@ function formatNaira(kobo) {
   }).format(Number(kobo || 0) / 100);
 }
 
+function statusHeadline(status) {
+  const s = String(status || "").toLowerCase();
+  if (s === "paid") return "Payment received — we’re preparing your order";
+  if (s === "processing") return "Your order is being processed";
+  if (s === "shipped") return "Your order has shipped";
+  if (s === "out_for_delivery") return "Your order is out for delivery";
+  if (s === "delivered") return "Your order has been delivered";
+  if (s === "cancelled") return "Your order was cancelled";
+  if (s === "refunded") return "A refund was processed for your order";
+  return "Update on your ShopiLots order";
+}
+
+function statusBody(status) {
+  const s = String(status || "").toLowerCase();
+  if (s === "paid") {
+    return "We’ve confirmed your payment and your order is now in our fulfilment queue.";
+  }
+  if (s === "processing") {
+    return "Your items are being prepared at the warehouse. We’ll notify you when they ship.";
+  }
+  if (s === "shipped") {
+    return "Great news — your package is on the way. Tracking details are below when available.";
+  }
+  if (s === "out_for_delivery") {
+    return "Your package is out for delivery and should reach you soon.";
+  }
+  if (s === "delivered") {
+    return "Your package was marked as delivered. We hope you love your purchase!";
+  }
+  if (s === "cancelled") {
+    return "This order was cancelled. Contact support if you did not expect this.";
+  }
+  if (s === "refunded") {
+    return "A refund for this order has been processed. It may take a few business days to appear.";
+  }
+  return "Here is the latest progress on your order.";
+}
+
 async function sendOrderConfirmation(email, order) {
   if (!email) throw new Error("Cannot send order confirmation without a customer email");
   if (!isConfigured()) {
@@ -37,7 +75,11 @@ async function sendOrderConfirmation(email, order) {
     [order.address?.city, order.address?.state, order.address?.country].filter(Boolean).join(", "),
     order.address?.phone || "",
     order.address?.email || "",
-  ].filter((line) => line !== undefined).join("\n");
+    "",
+    "We’ll email you as your order moves through processing, shipping, and delivery.",
+  ]
+    .filter((line) => line !== undefined)
+    .join("\n");
 
   const itemRows = (order.items || [])
     .map(
@@ -66,12 +108,12 @@ async function sendOrderConfirmation(email, order) {
     `<h1 style="font-size:22px;">Order confirmed</h1>` +
     `<p>Thanks ${escapeHtml(order.address?.fullName || "there")}. Order <strong>${escapeHtml(
       order.orderNumber
-    )}</strong> is paid.</p>` +
+    )}</strong> is paid and we’re preparing it.</p>` +
     `<table style="width:100%;border-collapse:collapse;">${itemRows}</table>` +
     `<p><strong>Shipping:</strong> ${escapeHtml(formatNaira(order.shippingKobo))}<br>` +
     `<strong>Total:</strong> ${escapeHtml(formatNaira(order.totalKobo))}</p>` +
     `<h2 style="font-size:16px;margin-top:24px;">Delivery address</h2><p>${address}</p>` +
-    `<p>We will email you when your order is updated.</p></div>`;
+    `<p>We’ll email you again when your order is processed, shipped, and out for delivery.</p></div>`;
 
   return sendEmail({
     to: email,
@@ -98,42 +140,53 @@ async function sendTrackingUpdateEmail(email, order) {
     return { skipped: true };
   }
 
-  const status = String(order.status || "processing").replace(/_/g, " ");
+  const status = String(order.status || "processing");
+  const headline = statusHeadline(status);
+  const body = statusBody(status);
   const tracking = order.tracking || {};
   const trackingUrl = getSecureTrackingUrl(tracking.url);
+  const statusLabel = status.replace(/_/g, " ");
+  const orderNumber = String(order.orderNumber || "").replace(/[\r\n]/g, "");
+
   const details = [
-    `Order ${order.orderNumber} has a tracking update.`,
-    `Status: ${status}`,
+    `Order ${orderNumber}`,
+    headline,
+    body,
+    `Status: ${statusLabel}`,
     tracking.carrier ? `Carrier: ${tracking.carrier}` : "",
     tracking.number ? `Tracking number: ${tracking.number}` : "",
     tracking.lastEvent ? `Latest update: ${tracking.lastEvent}` : "",
     trackingUrl ? `Track your order: ${trackingUrl}` : "",
+    "",
+    "Thank you for shopping with ShopiLots.",
   ].filter(Boolean);
 
   const htmlDetails = [
-    `<p>Status: ${escapeHtml(status)}</p>`,
-    tracking.carrier ? `<p>Carrier: ${escapeHtml(tracking.carrier)}</p>` : "",
-    tracking.number ? `<p>Tracking number: ${escapeHtml(tracking.number)}</p>` : "",
-    tracking.lastEvent ? `<p>Latest update: ${escapeHtml(tracking.lastEvent)}</p>` : "",
-    trackingUrl ? `<p><a href="${escapeHtml(trackingUrl)}">Track your order</a></p>` : "",
+    `<p>${escapeHtml(body)}</p>`,
+    `<p><strong>Status:</strong> ${escapeHtml(statusLabel)}</p>`,
+    tracking.carrier ? `<p><strong>Carrier:</strong> ${escapeHtml(tracking.carrier)}</p>` : "",
+    tracking.number ? `<p><strong>Tracking number:</strong> ${escapeHtml(tracking.number)}</p>` : "",
+    tracking.lastEvent ? `<p><strong>Latest update:</strong> ${escapeHtml(tracking.lastEvent)}</p>` : "",
+    trackingUrl
+      ? `<p><a href="${escapeHtml(trackingUrl)}" style="display:inline-block;background:#e6007e;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Track package</a></p>`
+      : "",
   ]
     .filter(Boolean)
     .join("");
-  const orderNumber = String(order.orderNumber || "").replace(/[\r\n]/g, "");
 
   return sendEmail({
     to: email,
-    subject: `Tracking update for order ${orderNumber}`,
+    subject: `${headline} (${orderNumber})`,
     text: details.join("\n"),
     html:
       `<div style="font-family:Arial,sans-serif;color:#222;max-width:640px;margin:auto;">` +
       `<div style="border-bottom:3px solid #e6007e;padding-bottom:12px;"><strong style="color:#e6007e;">ShopiLots</strong></div>` +
-      `<h1 style="font-size:22px;">Your order is on its way</h1>` +
-      `<p>Order <strong>${escapeHtml(orderNumber)}</strong> has a tracking update.</p>` +
+      `<h1 style="font-size:22px;">${escapeHtml(headline)}</h1>` +
+      `<p>Order <strong>${escapeHtml(orderNumber)}</strong></p>` +
       htmlDetails +
-      `</div>`,
+      `<p style="margin-top:24px;font-size:13px;color:#666;">You’re receiving this because you placed an order on ShopiLots.</p></div>`,
     category: "transactional",
   });
 }
 
-module.exports = { sendOrderConfirmation, sendTrackingUpdateEmail, isConfigured };
+module.exports = { sendOrderConfirmation, sendTrackingUpdateEmail, isConfigured, statusHeadline };

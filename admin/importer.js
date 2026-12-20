@@ -131,7 +131,7 @@
     enabled.className = "variant-enabled";
     enabled.checked = supplier === "AliExpress"
       ? variant.isAvailable === true || !variant.inventoryKnown || Number(variant.stock) > 0
-      : variant.isAvailable === true && Number(variant.stock) > 0;
+      : variant.isAvailable === true && (Number(variant.stock) > 0 || !variant.inventoryKnown);
     enabled.setAttribute("aria-label", "Include variant " + (variant.variantName || index + 1));
     enableWrap.appendChild(enabled);
 
@@ -395,16 +395,20 @@
     byId("noVariantsNote").textContent = supplier === "AliExpress"
       ? "No variants were returned. Enter the stock quantity you can fulfil; these orders require manual supplier fulfilment."
       : "No variants were returned. A CJ product needs a real supplier variant ID and SKU before it can be published.";
-    byId("availableStock").parentElement.hidden = variants.length > 0 || supplier !== "AliExpress";
+    byId("availableStock").parentElement.hidden = variants.length > 0 || supplier !== "AliExpress" && supplier !== "JTLGO";
     byId("availableStock").max = product.inventoryKnown
       ? String(Number(product.stock) || 0)
       : "100000";
     byId("variantHelp").textContent = supplier === "AliExpress"
       ? "AliExpress inventory is managed manually. Do not set more stock than the API reports."
-      : "CJ stock and supplier identifiers come from the API; set retail pricing for each option.";
-    byId("fulfilmentNote").textContent = supplier === "AliExpress"
-      ? "AliExpress uses the authorized Open Platform API. Keep inventory current and fulfill these orders manually."
-      : "CJ orders use the saved supplier variant ID and SKU for fulfillment.";
+      : supplier === "JTLGO"
+        ? "JTLGO provides landed costs and variant SKUs. Confirm inventory and availability before publishing."
+        : "CJ stock and supplier identifiers come from the API; set retail pricing for each option.";
+    byId("fulfilmentNote").textContent = supplier === "JTLGO"
+      ? "Imported through JTLGO. Confirm your destination country is enabled and review landed costs before publishing. JTLGO product-order fulfillment is a separate integration step."
+      : supplier === "AliExpress"
+        ? "AliExpress uses the authorized Open Platform API. Keep inventory current and fulfill these orders manually."
+        : "CJ orders use the saved supplier variant ID and SKU for fulfillment.";
 
     const checks = byId("validationList");
     checks.replaceChildren();
@@ -449,7 +453,7 @@
     button.disabled = true;
     button.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status"></span>Fetching';
     try {
-      const response = await ShopiLotsAPI.adminPreviewImport({ url });
+      const response = await ShopiLotsAPI.adminPreviewImport({ url, destinationCountry: byId("destinationCountry").value.trim().toUpperCase() });
       renderPreview(response);
     } catch (error) {
       showMessage(error.message || "Could not load this supplier product.", false);
@@ -508,7 +512,7 @@
         if (!selected?.enabled || !(Number(selected.stock) > 0)) return false;
         const supplierVariantId = String(source.supplierVariantId || source.vid || "").trim();
         const supplierSku = String(source.variantSku || "").trim();
-        return !supplierVariantId || (supplier === "CJ Dropshipping" && !supplierSku);
+        return !supplierVariantId || (["CJ Dropshipping", "JTLGO"].includes(supplier) && !supplierSku);
       });
       if (missingIdentifier) {
         const label = String(
@@ -539,8 +543,8 @@
       }
       if (!hasSellableOption) {
         return showMessage(
-          supplier === "CJ Dropshipping"
-            ? "No purchasable CJ option is available. Enable a variant with stock, supplier variant ID, and SKU, or save this product as a draft."
+          supplier === "CJ Dropshipping" || supplier === "JTLGO"
+            ? "No purchasable supplier option is available. Enable a variant with stock, supplier variant ID, and SKU, or save this product as a draft."
             : "No AliExpress option has positive stock and a usable variant. Set manual stock for the option, or save this product as a draft.",
           false
         );
@@ -570,6 +574,7 @@
       const response = await ShopiLotsAPI.adminImport({
         url: state.url,
         supplierName: state.product.supplier.name,
+        destinationCountry: byId("destinationCountry").value.trim().toUpperCase(),
         priceKobo: Math.round(basePrice * 100),
         title,
         description: byId("description").value,

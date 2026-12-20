@@ -25,6 +25,9 @@ function validateSupplier(supplier) {
       (supplier.productId && supplier.sourceUrl))
   ) return true;
   if (
+    supplier.name === "JTLGO" && supplier.productId && supplier.sourceUrl && supplier.sku
+  ) return true;
+  if (
     supplier.name === "AliExpress" &&
     (supplier.sku || supplier.productId) &&
     supplier.sourceUrl
@@ -54,7 +57,7 @@ function getPreviewChecks(product) {
   const supplierName = product.supplier?.name;
   const identifierChecks = variants.flatMap((variant, index) => {
     const hasVariantId = !!String(variant.supplierVariantId || variant.vid || "").trim();
-    const hasRequiredSku = supplierName !== "CJ Dropshipping" ||
+    const hasRequiredSku = supplierName === "AliExpress" ||
       !!String(variant.variantSku || "").trim();
     if (hasVariantId && hasRequiredSku) return [];
     const label = String(variant.variantName || variant.variantKey || `#${index + 1}`).trim();
@@ -75,7 +78,7 @@ function getPreviewChecks(product) {
       name: "Variant identifiers",
       valid: variants.length === 0 || variants.every((variant) =>
         String(variant.supplierVariantId || variant.vid || "").trim() &&
-        (supplierName !== "CJ Dropshipping" || String(variant.variantSku || "").trim())
+        (!["CJ Dropshipping", "JTLGO"].includes(supplierName) || String(variant.variantSku || "").trim())
       ),
     },
     ...identifierChecks,
@@ -92,7 +95,7 @@ function hasAvailableSupplierVariant(product) {
   if (variants.length) {
     return variants.some((variant) => {
       const variantId = String(variant.supplierVariantId || variant.vid || "").trim();
-      const hasRequiredSku = supplierName !== "CJ Dropshipping" ||
+      const hasRequiredSku = supplierName === "AliExpress" ||
         !!String(variant.variantSku || "").trim();
       return variant.isAvailable !== false &&
         Number(variant.stock) > 0 &&
@@ -101,7 +104,7 @@ function hasAvailableSupplierVariant(product) {
     });
   }
 
-  return supplierName === "CJ Dropshipping" &&
+  return ["CJ Dropshipping", "JTLGO"].includes(supplierName) &&
     Number(product.stock) > 0 &&
     !!String(product.supplier?.variantId || "").trim() &&
     !!String(product.supplier?.sku || "").trim();
@@ -114,7 +117,7 @@ function activeVariantError(product) {
     Number(variant.stock) > 0 &&
     (
       !String(variant.supplierVariantId || variant.vid || "").trim() ||
-      (supplierName === "CJ Dropshipping" && !String(variant.variantSku || "").trim())
+      (["CJ Dropshipping", "JTLGO"].includes(supplierName) && !String(variant.variantSku || "").trim())
     )
   );
   if (missingVariant) {
@@ -181,7 +184,7 @@ router.post("/products", async (req, res) => {
     if (!req.body.supplier) req.body.supplier = { name: "Manual" };
     if (!validateSupplier(req.body.supplier)) {
       return res.status(400).json({
-        error: "CJ products need a variant SKU and ID; AliExpress products need a SKU and source URL.",
+        error: "CJ and JTLGO products need a supplier variant SKU and ID; AliExpress products need a SKU and source URL.",
       });
     }
     // Manual products may be activated without supplier variant IDs
@@ -220,7 +223,7 @@ router.patch("/products/:id", async (req, res) => {
   }
   if (update.supplier && !validateSupplier(update.supplier)) {
     return res.status(400).json({
-      error: "CJ products need a variant SKU and ID; AliExpress products need a SKU and source URL.",
+      error: "CJ and JTLGO products need a supplier variant SKU and ID; AliExpress products need a SKU and source URL.",
     });
   }
   const updateSupplierName = update.supplier?.name || existing.supplier?.name || "";
@@ -309,7 +312,7 @@ router.post("/import/preview", async (req, res) => {
   try {
     const url = String(req.body.url || "").trim();
     if (!url) return res.status(400).json({ error: "url required" });
-    const product = await importFromUrl(url);
+    const product = await importFromUrl(url, { destinationCountry: req.body.destinationCountry });
     const duplicate = await Product.findOne(getDuplicateFilter(product, url))
       .select("_id shopilotsId title")
       .lean();
@@ -331,6 +334,7 @@ router.post("/import", async (req, res) => {
   try {
     const {
       url,
+      destinationCountry,
       supplierName: expectedSupplierName,
       priceKobo,
       title,
@@ -353,9 +357,9 @@ router.post("/import", async (req, res) => {
     if (!Number.isSafeInteger(basePrice) || basePrice <= 0) {
       return res.status(400).json({ error: "A valid selling price is required" });
     }
-    const data = await importFromUrl(sourceUrl);
+    const data = await importFromUrl(sourceUrl, { destinationCountry });
     const supplierName = data.supplier?.name;
-    if (!["CJ Dropshipping", "AliExpress"].includes(supplierName)) {
+    if (!["CJ Dropshipping", "AliExpress", "JTLGO"].includes(supplierName)) {
       return res.status(400).json({ error: "This supplier is not supported for import." });
     }
     if (expectedSupplierName && expectedSupplierName !== supplierName) {
@@ -491,6 +495,7 @@ router.post("/import", async (req, res) => {
     const firstAvailableVariant = importedVariants.find((variant) => variant.isAvailable);
     const supplier = {
       ...data.supplier,
+      destinationCountry: data.supplier.destinationCountry || String(destinationCountry || "NG").toUpperCase(),
       sku: firstAvailableVariant?.variantSku || data.supplier.sku || "",
       variantId: firstAvailableVariant?.supplierVariantId || data.supplier.variantId || "",
       sourceUrl,

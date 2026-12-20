@@ -113,8 +113,12 @@ async function sendPendingTrackingEmail(orderId) {
 
   try {
     const customer = await User.findById(claimed.userId).select("email");
-    if (!customer?.email) throw new Error("Customer email address not found");
-    await sendTrackingUpdateEmail(customer.email, claimed);
+    const to =
+      (customer && customer.email) ||
+      (claimed.address && claimed.address.email) ||
+      "";
+    if (!to) throw new Error("Customer email address not found");
+    await sendTrackingUpdateEmail(to, claimed);
     await Order.updateOne(
       { _id: claimed._id, trackingEmailFingerprint: fingerprint },
       {

@@ -166,14 +166,14 @@ router.post(
       user.emailVerifyAttempts = 0;
       await user.save();
 
-      if (isEmailConfigured()) {
-        try {
-          await sendWelcomeEmail(user);
-        } catch (e) {
-          console.warn("[auth/verify-email] welcome email failed:", e.message);
-        }
-      }
       res.json({ user: user.toSafeJSON(), verified: true });
+      if (isEmailConfigured()) {
+        setImmediate(() => {
+          sendWelcomeEmail(user)
+            .then(() => console.log("[auth/verify-email] welcome sent to", user.email))
+            .catch((e) => console.warn("[auth/verify-email] welcome failed:", e.message));
+        });
+      }
     } catch (err) {
       console.error(err);
       res.status(500).json({ error: "Verification failed" });

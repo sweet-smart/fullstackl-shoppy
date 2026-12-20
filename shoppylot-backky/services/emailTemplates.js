@@ -30,11 +30,27 @@ async function sendVerificationCodeEmail(user, code) {
 
 async function sendWelcomeEmail(user) {
   const subject = "Welcome to ShopiLots";
-  const text = `Hi ${user.name || "there"},\n\nWelcome to ShopiLots. Your email is verified and your account is ready.\n\n— ShopiLots`;
+  const name = user.name || "there";
+  const text =
+    `Hi ${name},\n\n` +
+    `Welcome to ShopiLots — your email is verified and your account is ready.\n\n` +
+    `Here’s what you can do next:\n` +
+    `• Browse deals and new arrivals\n` +
+    `• Save favourites to your wishlist\n` +
+    `• Track orders from your profile as they ship\n\n` +
+    `We’ll email you order confirmations and shipping progress updates after you shop.\n\n` +
+    `— The ShopiLots team`;
   const html = wrapHtml(
     "Welcome to ShopiLots",
-    `<p>Hi ${escapeHtml(user.name || "there")},</p>` +
-      `<p>Your email is verified. Browse products, save favourites, and track orders from your profile.</p>`
+    `<p>Hi ${escapeHtml(name)},</p>` +
+      `<p>Your email is verified and your account is ready.</p>` +
+      `<p>Here’s what you can do next:</p>` +
+      `<ul>` +
+      `<li>Browse deals and new arrivals</li>` +
+      `<li>Save favourites to your wishlist</li>` +
+      `<li>Track orders from your profile as they ship</li>` +
+      `</ul>` +
+      `<p>We’ll email you order confirmations and <strong>shipping progress updates</strong> (processing, shipped, out for delivery, delivered).</p>`
   );
   return sendEmail({ to: user.email, subject, text, html, category: "transactional" });
 }

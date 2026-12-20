@@ -5,7 +5,7 @@ const supplierSchema = new mongoose.Schema(
     name: { type: String, required: true, unique: true },
     type: {
       type: String,
-      enum: ["aliexpress", "alibaba", "cj", "temu", "local", "other"],
+      enum: ["aliexpress", "alibaba", "cj", "jtlgo", "temu", "local", "other"],
       default: "other",
     },
     apiKey: { type: String, select: false },
