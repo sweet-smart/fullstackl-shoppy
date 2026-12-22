@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Order Detail – ShopiLots</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="icon" href="/images/shopbag.jpeg" type="image/x-icon">
+  <link rel="stylesheet" href="/style.css" />
+  <style>
+    .section-card { background:#fff; border:1px solid rgba(0,0,0,.06); border-radius:12px; padding:1.25rem; margin-bottom:1rem; }
+    .section-card h2 { font-size:1rem; font-weight:700; margin-bottom:.75rem; }
+    .copy-btn { font-size:.75rem; padding:2px 8px; }
+    .item-row { display:flex; gap:12px; padding:10px 0; border-bottom:1px solid #f3f4f6; }
+    .item-row img { width:64px; height:64px; object-fit:cover; border-radius:8px; background:#f3f4f6; }
+    .timeline-admin { list-style:none; padding:0; margin:0; }
+    .timeline-admin li { padding:8px 0 8px 16px; border-left:3px solid #e5e7eb; margin-left:6px; position:relative; }
+    .timeline-admin li::before { content:""; width:10px; height:10px; border-radius:50%; background:#e6007e; position:absolute; left:-6.5px; top:14px; }
+    .timeline-admin li time { font-size:.75rem; color:#6b7280; }
+    #flash { display:none; }
+    #flash.show { display:block; }
+  </style>
+</head>
+<body>
+  <div class="admin-layout">
+    <aside class="admin-sidebar">
+      <a href="dashboard.html" class="logo">ShopiLots</a>
+      <nav class="admin-nav">
+        <a href="dashboard.html"><i class="bi bi-grid"></i> Dashboard</a>
+        <a href="products.html"><i class="bi bi-box"></i> Products</a>
+        <a href="import.html"><i class="bi bi-cloud-download"></i> Import</a>
+        <a href="orders.html" class="active"><i class="bi bi-bag-check"></i> Orders</a>
+        <a href="customers.html"><i class="bi bi-people"></i> Customers</a>
+        <a href="settings.html"><i class="bi bi-gear"></i> Settings</a>
+        <a href="logout.html"><i class="bi bi-box-arrow-right"></i> Logout</a>
+      </nav>
+    </aside>
+    <main class="admin-main">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+          <a href="orders.html" class="small text-muted">&larr; Back to orders</a>
+          <h1 class="h3 mb-0" id="pageTitle">Order</h1>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <button type="button" class="btn btn-outline-secondary btn-sm" id="btnCopyAll">Copy full order</button>
+          <button type="button" class="btn btn-outline-secondary btn-sm" id="btnCsv">Download CSV</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btnActivate" hidden>Activate Order</button>
+        </div>
+      </div>
+      <div id="flash" class="alert" role="alert"></div>
+      <div id="content"><p class="text-muted">Loading…</p></div>
+    </main>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/api.js"></script>
+  <script src="/admin-gate.js"></script>
+  <script>
+    (function () {
+      var id = new URLSearchParams(location.search).get("id");
+      var order = null;
+      var stages = {};
+      var stageKeys = [];
+
+      function esc(v) {
+        return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+        });
+      }
+      function money(k) {
+        return (Number(k || 0) / 100).toLocaleString("en-NG", { style: "currency", currency: "NGN" });
+      }
+      function fmt(d) {
+        if (!d) return "—";
+        try { return new Date(d).toLocaleString(); } catch (_) { return "—"; }
+      }
+      function flash(msg, ok) {
+        var el = document.getElementById("flash");
+        el.className = "alert show " + (ok ? "alert-success" : "alert-danger");
+        el.textContent = msg;
+        setTimeout(function () { el.classList.remove("show"); }, 4000);
+      }
+      async function copyText(text) {
+        try {
+          await navigator.clipboard.writeText(text);
+          flash("Copied to clipboard", true);
+        } catch (_) {
+          flash("Could not copy — select and copy manually", false);
+        }
+      }
+      function attrsObj(item) {
+        var a = item.variantAttributes;
+        if (a && typeof a === "object" && !Array.isArray(a)) {
+          if (a instanceof Map) return Object.fromEntries(a);
+          return a;
+        }
+        return {};
+      }
+      function supplierShippingBlock(o) {
+        var a = o.address || {};
+        return [
+          "Recipient Name: " + (a.fullName || ""),
+          "Phone Number: " + (a.phone || ""),
+          "Email Address: " + (a.email || ""),
+          "Country: " + (a.country || ""),
+          "State/Province: " + (a.state || ""),
+          "City: " + (a.city || ""),
+          "Street Address: " + (a.line1 || ""),
+          "House/Building Number: " + (a.line2 || ""),
+          "Postal Code: " + (a.zip || ""),
+          "Delivery Instructions: " + (a.note || ""),
+        ].join("\n");
+      }
+      function fullOrderText(o) {
+        var lines = [
+          "Order: " + o.orderNumber,
+          "Tracking ref: " + (o.shopilotsTrackingRef || ""),
+          "Date: " + fmt(o.createdAt),
+          "Payment: " + (o.paymentStatus || o.status),
+          "Fulfilment: " + (stages[o.fulfilmentStage] || o.fulfilmentStage || o.status),
+          "Total: " + money(o.totalKobo),
+          "",
+          supplierShippingBlock(o),
+          "",
+          "Products:",
+        ];
+        (o.items || []).forEach(function (it, i) {
+          lines.push(
+            (i + 1) + ". " + it.title +
+            " | qty " + it.qty +
+            " | " + money(it.priceKobo) +
+            (it.variantName ? " | " + it.variantName : "") +
+            (it.supplierSku ? " | SKU " + it.supplierSku : "") +
+            (it.supplierVariantId ? " | VID " + it.supplierVariantId : "")
+          );
+        });
+        return lines.join("\n");
+      }
+
+      function render() {
+        if (!order) return;
+        var a = order.address || {};
+        var stage = order.fulfilmentStage || order.status;
+        document.getElementById("pageTitle").textContent =
+          "Order #" + order.orderNumber;
+        var actBtn = document.getElementById("btnActivate");
+        var canActivate =
+          (order.paymentStatus === "paid" || order.status === "paid" || order.status === "processing") &&
+          stage === "awaiting_activation";
+        actBtn.hidden = !canActivate;
+
+        var itemsHtml = (order.items || []).map(function (it, idx) {
+          var attrs = attrsObj(it);
+          var attrStr = Object.keys(attrs).map(function (k) {
+            return esc(k) + ": " + esc(attrs[k]);
+          }).join(" · ");
+          return (
+            '<div class="item-row">' +
+            (it.imageUrl ? '<img src="' + esc(it.imageUrl) + '" alt="">' : '<div style="width:64px;height:64px;background:#f3f4f6;border-radius:8px;"></div>') +
+            '<div class="flex-grow-1">' +
+            '<div class="fw-semibold">' + esc(it.title) + '</div>' +
+            '<div class="small text-muted">' +
+            (it.variantName ? esc(it.variantName) + " · " : "") +
+            (it.size ? "Size: " + esc(it.size) + " · " : "") +
+            (it.color ? "Colour: " + esc(it.color) + " · " : "") +
+            "Qty: " + esc(it.qty) + " · " + money(it.priceKobo) +
+            "</div>" +
+            (attrStr ? '<div class="small text-muted">' + attrStr + "</div>" : "") +
+            '<div class="small">Supplier: ' + esc(it.supplierName || "—") +
+            (it.supplierSku ? " · SKU " + esc(it.supplierSku) : "") +
+            (it.supplierVariantId ? " · VID " + esc(it.supplierVariantId) : "") +
+            (it.supplierProductId ? " · PID " + esc(it.supplierProductId) : "") +
+            (it.supplierCost != null ? " · Cost " + esc(it.supplierCost) + " " + esc(it.supplierCurrency || "") : "") +
+            "</div>" +
+            '<button type="button" class="btn btn-outline-secondary copy-btn mt-1" data-copy-item="' + idx + '">Copy product</button>' +
+            "</div></div>"
+          );
+        }).join("");
+
+        var events = (order.trackingEvents || []).slice().reverse();
+        var eventsHtml = events.length
+          ? '<ul class="timeline-admin">' + events.map(function (e) {
+              return (
+                "<li><div class='fw-semibold'>" + esc(e.label || stages[e.stage] || e.stage) +
+                (e.customerVisible === false ? ' <span class="badge text-bg-secondary">Internal</span>' : "") +
+                "</div><div class='small'>" + esc(e.description || "") + "</div>" +
+                (e.location ? "<div class='small text-muted'>" + esc(e.location) + "</div>" : "") +
+                "<time>" + esc(fmt(e.occurredAt)) + "</time></li>"
+              );
+            }).join("") + "</ul>"
+          : '<p class="small text-muted mb-0">No tracking events yet.</p>';
+
+        var notes = (order.adminNotes || []).slice().reverse();
+        var notesHtml = notes.length
+          ? notes.map(function (n) {
+              return (
+                '<div class="border-bottom py-2"><div class="small">' + esc(n.body) +
+                '</div><div class="text-muted" style="font-size:.75rem;">' +
+                esc(n.adminName || "admin") + " · " + esc(fmt(n.createdAt)) +
+                "</div></div>"
+              );
+            }).join("")
+          : '<p class="small text-muted mb-0">No internal notes.</p>';
+
+        var stageOptions = (stageKeys.length ? stageKeys : Object.keys(stages)).map(function (k) {
+          return '<option value="' + esc(k) + '"' + (k === stage ? " selected" : "") + ">" +
+            esc(stages[k] || k) + "</option>";
+        }).join("");
+
+        document.getElementById("content").innerHTML =
+          '<div class="row g-3">' +
+          '<div class="col-lg-7">' +
+          '<div class="section-card"><h2>Customer information</h2>' +
+          '<div class="d-flex flex-wrap gap-2 mb-2">' +
+          '<button type="button" class="btn btn-outline-secondary copy-btn" data-copy="name">Copy name</button>' +
+          '<button type="button" class="btn btn-outline-secondary copy-btn" data-copy="email">Copy email</button>' +
+          '<button type="button" class="btn btn-outline-secondary copy-btn" data-copy="phone">Copy phone</button>' +
+          '<button type="button" class="btn btn-outline-secondary copy-btn" data-copy="address">Copy address</button>' +
+          '</div>' +
+          '<p class="mb-1"><strong>' + esc(a.fullName) + '</strong></p>' +
+          '<p class="mb-1 small">' + esc(a.email || "") + '</p>' +
+          '<p class="mb-0 small">' + esc(a.phone || "") + '</p></div>' +
+
+          '<div class="section-card"><h2>Shipping information</h2>' +
+          '<p class="mb-1 small">' + esc([a.line1, a.line2].filter(Boolean).join(", ")) + '</p>' +
+          '<p class="mb-1 small">' + esc([a.city, a.state, a.zip].filter(Boolean).join(", ")) + '</p>' +
+          '<p class="mb-1 small">' + esc(a.country || "") + '</p>' +
+          (a.note ? '<p class="mb-2 small text-muted">Note: ' + esc(a.note) + '</p>' : '') +
+          '<button type="button" class="btn btn-primary" id="btnCopySupplier">Copy supplier shipping details</button>' +
+          '</div>' +
+
+          '<div class="section-card"><h2>Ordered products</h2>' + itemsHtml + '</div>' +
+
+          '<div class="section-card"><h2>Payment</h2>' +
+          '<p class="mb-1 small">Status: <strong>' + esc(order.paymentStatus || order.status) + '</strong></p>' +
+          '<p class="mb-1 small">Reference: ' + esc(order.paymentRef || "—") + '</p>' +
+          '<p class="mb-1 small">Subtotal: ' + money(order.subtotalKobo || (order.totalKobo - (order.shippingKobo || 0))) + '</p>' +
+          '<p class="mb-1 small">Shipping: ' + money(order.shippingKobo) + '</p>' +
+          '<p class="mb-0 small">Total: <strong>' + money(order.totalKobo) + '</strong></p></div>' +
+
+          '<div class="section-card"><h2>Supplier / logistics</h2>' +
+          '<p class="mb-1 small">Supplier order ref: ' + esc(order.supplierOrderRef || "—") + '</p>' +
+          '<p class="mb-1 small">Logistics ref: ' + esc(order.logisticsRef || "—") + '</p>' +
+          '<p class="mb-1 small">Carrier: ' + esc((order.tracking && order.tracking.carrier) || "—") + '</p>' +
+          '<p class="mb-0 small">Tracking #: ' + esc((order.tracking && order.tracking.number) || "—") + '</p></div>' +
+          '</div>' +
+
+          '<div class="col-lg-5">' +
+          '<div class="section-card">' +
+          '<h2>Fulfilment status</h2>' +
+          '<p class="mb-2">Current: <strong>' + esc(stages[stage] || stage) + '</strong></p>' +
+          (order.activatedAt ? '<p class="small text-muted">Activated ' + esc(fmt(order.activatedAt)) +
+            (order.activatedByName ? ' by ' + esc(order.activatedByName) : '') + '</p>' : '') +
+          '<label class="form-label small">Update stage</label>' +
+          '<select class="form-select form-select-sm mb-2" id="stageSelect">' + stageOptions + '</select>' +
+          '<label class="form-label small">Shipping method</label>' +
+          '<select class="form-select form-select-sm mb-2" id="shipMethod">' +
+          '<option value="">—</option><option value="air"' + (order.shippingMethod === "air" ? " selected" : "") +
+          '>Air Freight</option><option value="sea"' + (order.shippingMethod === "sea" ? " selected" : "") +
+          '>Sea Freight</option></select>' +
+          '<label class="form-label small">Carrier</label>' +
+          '<input class="form-control form-control-sm mb-2" id="carrier" value="' + esc((order.tracking && order.tracking.carrier) || "") + '">' +
+          '<label class="form-label small">Tracking number</label>' +
+          '<input class="form-control form-control-sm mb-2" id="trackNo" value="' + esc((order.tracking && order.tracking.number) || "") + '">' +
+          '<label class="form-label small">Supplier order number</label>' +
+          '<input class="form-control form-control-sm mb-2" id="supRef" value="' + esc(order.supplierOrderRef || "") + '">' +
+          '<label class="form-label small">Logistics reference</label>' +
+          '<input class="form-control form-control-sm mb-2" id="logRef" value="' + esc(order.logisticsRef || "") + '">' +
+          '<label class="form-label small">Location</label>' +
+          '<input class="form-control form-control-sm mb-2" id="location" placeholder="e.g. Lagos warehouse">' +
+          '<label class="form-label small">Estimated delivery</label>' +
+          '<input type="date" class="form-control form-control-sm mb-2" id="eta">' +
+          '<label class="form-label small">Update description (customer-visible)</label>' +
+          '<textarea class="form-control form-control-sm mb-2" id="desc" rows="2" placeholder="Shown on customer tracking page"></textarea>' +
+          '<label class="form-label small">Internal admin note (optional, not shown to customer)</label>' +
+          '<textarea class="form-control form-control-sm mb-2" id="adminNote" rows="2"></textarea>' +
+          '<button type="button" class="btn btn-primary w-100" id="btnUpdate">Update order status</button>' +
+          '</div>' +
+
+          '<div class="section-card"><h2>Shipping &amp; tracking timeline</h2>' + eventsHtml + '</div>' +
+          '<div class="section-card"><h2>Internal admin notes</h2>' + notesHtml +
+          '<div class="mt-2"><textarea class="form-control form-control-sm mb-2" id="noteOnly" rows="2" placeholder="Add internal note only"></textarea>' +
+          '<button type="button" class="btn btn-outline-secondary btn-sm" id="btnNote">Save note</button></div></div>' +
+          '</div></div>';
+
+        document.getElementById("btnCopySupplier").onclick = function () {
+          copyText(supplierShippingBlock(order));
+        };
+        document.querySelectorAll("[data-copy]").forEach(function (btn) {
+          btn.onclick = function () {
+            var k = btn.getAttribute("data-copy");
+            if (k === "name") copyText(a.fullName || "");
+            else if (k === "email") copyText(a.email || "");
+            else if (k === "phone") copyText(a.phone || "");
+            else if (k === "address") copyText(supplierShippingBlock(order));
+          };
+        });
+        document.querySelectorAll("[data-copy-item]").forEach(function (btn) {
+          btn.onclick = function () {
+            var it = order.items[Number(btn.getAttribute("data-copy-item"))];
+            if (!it) return;
+            copyText(
+              [it.title, "Qty: " + it.qty, it.variantName, "SKU: " + (it.supplierSku || ""),
+                "VID: " + (it.supplierVariantId || ""), "PID: " + (it.supplierProductId || ""),
+                "Price: " + money(it.priceKobo)].filter(Boolean).join("\n")
+            );
+          };
+        });
+        document.getElementById("btnUpdate").onclick = submitUpdate;
+        document.getElementById("btnNote").onclick = submitNoteOnly;
+      }
+
+      async function submitUpdate() {
+        var payload = {
+          stage: document.getElementById("stageSelect").value,
+          shippingMethod: document.getElementById("shipMethod").value,
+          carrier: document.getElementById("carrier").value.trim(),
+          trackingNumber: document.getElementById("trackNo").value.trim(),
+          supplierOrderRef: document.getElementById("supRef").value.trim(),
+          logisticsRef: document.getElementById("logRef").value.trim(),
+          location: document.getElementById("location").value.trim(),
+          description: document.getElementById("desc").value.trim(),
+          adminNote: document.getElementById("adminNote").value.trim(),
+          customerVisible: true,
+        };
+        var eta = document.getElementById("eta").value;
+        if (eta) payload.estimatedDelivery = eta;
+        try {
+          var r = await ShopiLotsAPI.request(
+            "/api/admin/orders/" + encodeURIComponent(id) + "/fulfilment",
+            { method: "PATCH", body: payload }
+          );
+          order = r.order;
+          flash("Order status updated", true);
+          render();
+        } catch (e) {
+          flash(e.message || "Update failed", false);
+        }
+      }
+
+      async function submitNoteOnly() {
+        var body = document.getElementById("noteOnly").value.trim();
+        if (!body) return flash("Enter a note", false);
+        try {
+          var r = await ShopiLotsAPI.request(
+            "/api/admin/orders/" + encodeURIComponent(id) + "/notes",
+            { method: "POST", body: { body: body } }
+          );
+          order = r.order;
+          flash("Note saved", true);
+          render();
+        } catch (e) {
+          flash(e.message || "Could not save note", false);
+        }
+      }
+
+      document.getElementById("btnActivate").onclick = async function () {
+        if (!confirm("Activate this order for fulfilment?")) return;
+        try {
+          var r = await ShopiLotsAPI.request(
+            "/api/admin/orders/" + encodeURIComponent(id) + "/activate",
+            { method: "POST", body: {} }
+          );
+          order = r.order;
+          flash("Order activated", true);
+          render();
+        } catch (e) {
+          flash(e.message || "Activation failed", false);
+        }
+      };
+      document.getElementById("btnCopyAll").onclick = function () {
+        if (order) copyText(fullOrderText(order));
+      };
+      document.getElementById("btnCsv").onclick = function () {
+        if (!order) return;
+        var a = order.address || {};
+        var rows = [
+          ["Field", "Value"],
+          ["Order", order.orderNumber],
+          ["Date", fmt(order.createdAt)],
+          ["Payment", order.paymentStatus || order.status],
+          ["Fulfilment", stages[order.fulfilmentStage] || order.fulfilmentStage],
+          ["Customer", a.fullName],
+          ["Email", a.email],
+          ["Phone", a.phone],
+          ["Address", [a.line1, a.line2, a.city, a.state, a.zip, a.country].filter(Boolean).join(", ")],
+          ["Total NGN", (Number(order.totalKobo || 0) / 100).toFixed(2)],
+        ];
+        (order.items || []).forEach(function (it, i) {
+          rows.push(["Item " + (i + 1), it.title + " x" + it.qty + " " + money(it.priceKobo)]);
+        });
+        var csv = rows.map(function (r) {
+          return r.map(function (c) {
+            return '"' + String(c == null ? "" : c).replace(/"/g, '""') + '"';
+          }).join(",");
+        }).join("\n");
+        var blob = new Blob([csv], { type: "text/csv" });
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement("a");
+        link.href = url;
+        link.download = (order.orderNumber || "order") + ".csv";
+        link.click();
+        URL.revokeObjectURL(url);
+      };
+
+      async function load() {
+        if (!id) {
+          document.getElementById("content").innerHTML = '<p class="text-danger">Missing order id.</p>';
+          return;
+        }
+        try {
+          var r = await ShopiLotsAPI.request("/api/admin/orders/" + encodeURIComponent(id));
+          order = r.order;
+          stages = r.stages || {};
+          stageKeys = r.fulfilmentStages || Object.keys(stages);
+          render();
+        } catch (e) {
+          document.getElementById("content").innerHTML =
+            '<p class="text-danger">' + esc(e.message || "Failed to load") + "</p>";
+        }
+      }
+      load();
+    })();
+  </script>
+</body>
+</html>

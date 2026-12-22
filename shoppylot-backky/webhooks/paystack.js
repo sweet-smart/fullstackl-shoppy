@@ -18,14 +18,41 @@ async function markPaid(payment, rawData) {
   await payment.save();
 
   const newlyPaidOrder = await Order.findOneAndUpdate(
-    { _id: payment.orderId, status: "pending" },
-    { $set: { status: "paid", paymentRef: payment.reference } },
+    {
+      _id: payment.orderId,
+      $or: [{ status: "pending" }, { paymentStatus: "pending" }],
+    },
+    {
+      $set: {
+        status: "paid",
+        paymentStatus: "paid",
+        paymentRef: payment.reference,
+        fulfilmentStage: "awaiting_activation",
+      },
+    },
     { new: true }
   );
-  const order = newlyPaidOrder || await Order.findById(payment.orderId);
+  const order = newlyPaidOrder || (await Order.findById(payment.orderId));
   if (!order) return null;
 
   if (newlyPaidOrder) {
+    // Customer-visible: paid, waiting for manual activation
+    order.trackingEvents = order.trackingEvents || [];
+    order.trackingEvents.push({
+      stage: "awaiting_activation",
+      label: "Awaiting Activation",
+      description:
+        "Payment confirmed. Your order is awaiting activation before fulfilment begins.",
+      customerVisible: true,
+      occurredAt: new Date(),
+      createdBy: "system",
+    });
+    order.tracking = order.tracking || {};
+    order.tracking.lastEvent =
+      "Payment confirmed. Order is awaiting activation.";
+    order.tracking.lastEventAt = new Date();
+    await order.save();
+
     // Decrement product and matching variant stock (never below zero)
     for (const it of order.items) {
       if (!it.productId) continue;

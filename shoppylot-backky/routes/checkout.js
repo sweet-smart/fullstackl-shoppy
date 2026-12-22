@@ -87,6 +87,10 @@ router.post(
           return res.status(409).json({ error: `${p.title} does not have enough stock` });
         }
         totalKobo += selected.priceKobo * qty;
+        const attrs =
+          selected.variantAttributes && typeof selected.variantAttributes === "object"
+            ? selected.variantAttributes
+            : {};
         orderItems.push({
           productId: p._id,
           title: p.title,
@@ -96,11 +100,23 @@ router.post(
           supplierName: p.supplier?.name,
           shopilotsVariantId: selected.variant?.shopilotsVariantId || "",
           variantName: selected.variantName,
-          variantAttributes: selected.variantAttributes,
+          variantAttributes: attrs,
+          size: attrs.size || attrs.Size || selected.variant?.size || "",
+          color: attrs.color || attrs.Color || attrs.colour || selected.variant?.color || "",
           supplierSku: selected.supplierSku,
+          supplierProductId: p.supplier?.productId || "",
           supplierVariantId: selected.supplierVariantId,
-          supplierOriginCountryCode: selected.variant?.originCountryCode || p.supplier?.originCountryCode,
+          supplierOriginCountryCode:
+            selected.variant?.originCountryCode || p.supplier?.originCountryCode,
           supplierSourceUrl: p.supplier?.sourceUrl || "",
+          supplierCost:
+            selected.variant?.supplierCost != null
+              ? selected.variant.supplierCost
+              : p.supplier?.cost != null
+                ? p.supplier.cost
+                : null,
+          supplierCurrency:
+            selected.variant?.supplierCurrency || p.supplier?.currency || "",
         });
       }
 
@@ -144,15 +160,30 @@ router.post(
         note: String(address.note || "").trim(),
       };
 
+      const subtotalKobo = totalKobo - shippingKobo;
       const order = await Order.create({
         userId: req.user._id,
         orderNumber,
         shopilotsTrackingRef,
         items: orderItems,
         totalKobo,
+        subtotalKobo,
         shippingKobo: shippingKobo,
+        discountKobo: 0,
         address: normalizedAddress,
         status: "pending",
+        paymentStatus: "pending",
+        fulfilmentStage: "order_received",
+        trackingEvents: [
+          {
+            stage: "order_received",
+            label: "Order Received",
+            description: "Your order has been received and is awaiting payment.",
+            customerVisible: true,
+            occurredAt: new Date(),
+            createdBy: "system",
+          },
+        ],
       });
 
       const reference = `SL_${order._id}_${Date.now()}`;

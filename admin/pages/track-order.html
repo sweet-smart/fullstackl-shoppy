@@ -48,16 +48,18 @@
   <main class="page-content">
     <div class="container-fluid-custom py-4">
       <h1 class="mb-2">Track your order</h1>
-      <p class="text-muted mb-4">Enter your order number (e.g. SL10248) or ShopiLots tracking reference (SHOP-2026-000001). Guests must also enter the email on the order.</p>
+      <p class="text-muted mb-4">Enter your order number (e.g. SL10248) or ShopiLots tracking reference (SHOP-2026-000001), plus the email <em>or</em> phone number used at checkout.</p>
 
       <div class="card p-4 mb-4" style="max-width:520px;">
         <label class="form-label small" for="orderInput">Order number or tracking reference</label>
         <input type="text" class="form-control mb-2" id="orderInput" placeholder="SL… or SHOP-2026-…" autocomplete="off" />
         <label class="form-label small" for="emailInput">Email on the order</label>
-        <input type="email" class="form-control mb-3" id="emailInput" placeholder="you@example.com" autocomplete="email" />
+        <input type="email" class="form-control mb-2" id="emailInput" placeholder="you@example.com" autocomplete="email" />
+        <label class="form-label small" for="phoneInput">Or phone number on the order</label>
+        <input type="tel" class="form-control mb-3" id="phoneInput" placeholder="Phone number" autocomplete="tel" />
         <button type="button" class="btn btn-primary" id="btnTrack">Track</button>
         <p id="trackError" class="text-danger small mt-2 mb-0" style="display:none;"></p>
-        <p id="trackHint" class="small text-muted mt-2 mb-0">Shows order status, carrier tracking number when available, and shipment timeline.</p>
+        <p id="trackHint" class="small text-muted mt-2 mb-0">Shows payment status, fulfilment progress, products, and the latest shipping update.</p>
       </div>
 
       <div id="trackResult" class="track-result">
@@ -78,11 +80,18 @@
             <div class="card p-3 h-100">
               <h3 class="h6">Shipment</h3>
               <p class="mb-1" id="shipStatus"><strong>—</strong></p>
+              <p class="mb-1 small" id="shipPayment">—</p>
               <p class="mb-1 small" id="shipTracking">—</p>
               <p class="mb-0 small text-muted" id="shipEvent">—</p>
+              <p class="mb-0 small mt-2" id="shipEta"></p>
               <p class="mt-2 mb-0" id="shipLink"></p>
             </div>
           </div>
+        </div>
+
+        <div class="card p-3 mb-3">
+          <h3 class="h6 mb-2">Latest order update</h3>
+          <p class="mb-0" id="latestUpdate"><span class="text-muted">No updates yet.</span></p>
         </div>
 
         <div class="card p-3">
@@ -149,19 +158,36 @@
         renderTimeline(data.timeline, data.progress);
 
         var placed = order.createdAt ? new Date(order.createdAt).toLocaleString() : "—";
+        var stageLabel = order.fulfilmentLabel || order.fulfilmentStage || order.status || "";
         document.getElementById("orderMeta").textContent =
-          "Order " + order.orderNumber + " · " + (order.status || "") + " · Placed " + placed;
+          "Order " + order.orderNumber +
+          (order.shopilotsTrackingRef ? " · " + order.shopilotsTrackingRef : "") +
+          " · " + stageLabel + " · Placed " + placed +
+          " · Total " + formatMoney(order.totalKobo);
 
         var items = order.items || [];
         var itemBox = document.getElementById("orderItems");
         itemBox.replaceChildren();
         if (items.length) {
           items.forEach(function (item) {
-            var line = document.createElement("p");
-            line.className = "mb-1";
-            line.textContent = (item.title || "Item") + " × " + (item.qty || 1) +
+            var wrap = document.createElement("div");
+            wrap.className = "d-flex gap-2 align-items-start mb-2";
+            if (item.imageUrl) {
+              var img = document.createElement("img");
+              img.src = item.imageUrl;
+              img.alt = "";
+              img.style.cssText = "width:48px;height:48px;object-fit:cover;border-radius:8px;";
+              wrap.appendChild(img);
+            }
+            var line = document.createElement("div");
+            line.className = "small";
+            line.textContent =
+              (item.title || "Item") +
+              (item.variantName ? " (" + item.variantName + ")" : "") +
+              " × " + (item.qty || 1) +
               " · " + formatMoney(item.priceKobo);
-            itemBox.appendChild(line);
+            wrap.appendChild(line);
+            itemBox.appendChild(wrap);
           });
         } else {
           var emptyItems = document.createElement("p");
@@ -170,31 +196,36 @@
           itemBox.appendChild(emptyItems);
         }
 
-        var suppliers = items.map(function (i) { return i.supplierName; }).filter(Boolean);
-        var fulfillment = order.cjFulfillment || {};
-        var supplierText = suppliers.length ? "Supplier: " + [...new Set(suppliers)].join(", ") : "";
-        if (fulfillment.status === "submitted") {
-          supplierText += " · CJ order " + (fulfillment.supplierOrderNumber || order.supplierOrderRef || "submitted");
-          if (fulfillment.logisticName) supplierText += " · " + fulfillment.logisticName;
-        } else if (fulfillment.status === "failed") {
-          supplierText += " · Supplier submission needs attention";
-        } else if (fulfillment.status === "submitting") {
-          supplierText += " · Submitting to CJ";
-        }
-        document.getElementById("orderSupplier").textContent = supplierText;
+        document.getElementById("orderSupplier").textContent =
+          order.shippingMethod
+            ? "Shipping method: " + (order.shippingMethod === "air" ? "Air freight" : order.shippingMethod === "sea" ? "Sea freight" : order.shippingMethod)
+            : "";
 
         var shipStatus = document.getElementById("shipStatus");
         shipStatus.replaceChildren();
         var statusStrong = document.createElement("strong");
-        statusStrong.textContent = order.status || "—";
+        statusStrong.textContent = stageLabel || "—";
         shipStatus.appendChild(statusStrong);
+        document.getElementById("shipPayment").textContent =
+          "Payment: " + (order.paymentStatus || "—");
         var tr = order.tracking || {};
         document.getElementById("shipTracking").textContent = tr.number
           ? "Carrier: " + (tr.carrier || "—") + " · " + tr.number
           : "Tracking number not assigned yet";
         document.getElementById("shipEvent").textContent = tr.lastEvent
           ? (tr.lastEventAt ? new Date(tr.lastEventAt).toLocaleString() + " · " : "") + tr.lastEvent
-          : "Waiting for supplier update";
+          : "Waiting for the next update";
+        var etaEl = document.getElementById("shipEta");
+        if (order.estimatedDelivery) {
+          try {
+            etaEl.textContent =
+              "Estimated delivery: " + new Date(order.estimatedDelivery).toLocaleDateString();
+          } catch (_) {
+            etaEl.textContent = "";
+          }
+        } else {
+          etaEl.textContent = "";
+        }
         var linkBox = document.getElementById("shipLink");
         linkBox.replaceChildren();
         if (typeof tr.url === "string" && /^https:\/\/[^\s]+$/i.test(tr.url)) {
@@ -204,6 +235,24 @@
           trackingLink.rel = "noopener";
           trackingLink.textContent = "Open carrier tracking";
           linkBox.appendChild(trackingLink);
+        }
+
+        var latest = document.getElementById("latestUpdate");
+        var events = data.trackingEvents || [];
+        if (events.length) {
+          var last = events[events.length - 1];
+          latest.innerHTML =
+            "<strong>" + (last.label || last.stage || "Update") + "</strong><br>" +
+            (last.description || "") +
+            (last.occurredAt
+              ? '<div class="small text-muted mt-1">' +
+                new Date(last.occurredAt).toLocaleString() +
+                "</div>"
+              : "");
+        } else if (tr.lastEvent) {
+          latest.textContent = tr.lastEvent;
+        } else {
+          latest.innerHTML = '<span class="text-muted">No updates yet.</span>';
         }
 
         var msgs = data.messages || [];
@@ -236,7 +285,9 @@
         hideError();
         var num = (document.getElementById("orderInput").value || "").trim().toUpperCase();
         var emailEl = document.getElementById("emailInput");
+        var phoneEl = document.getElementById("phoneInput");
         var email = emailEl ? (emailEl.value || "").trim().toLowerCase() : "";
+        var phone = phoneEl ? (phoneEl.value || "").trim() : "";
         if (!num) {
           showError("Enter your order number or ShopiLots tracking reference (SHOP-YYYY-######).");
           return;
@@ -249,8 +300,8 @@
           if (window.ShopiLotsAPI && ShopiLotsAPI.isLoggedIn && ShopiLotsAPI.isLoggedIn()) {
             data = await ShopiLotsAPI.trackOrder(num);
           } else {
-            if (!email) {
-              showError("Enter the email used for the order, or log in.");
+            if (!email && !phone) {
+              showError("Enter the email or phone used for the order, or log in.");
               btn.disabled = false;
               btn.textContent = "Track";
               return;
@@ -259,7 +310,7 @@
             var res = await fetch(base + "/api/orders/track-public", {
               method: "POST",
               headers: { "Content-Type": "application/json", Accept: "application/json" },
-              body: JSON.stringify({ orderNumber: num, email: email }),
+              body: JSON.stringify({ orderNumber: num, email: email, phone: phone }),
             });
             data = await res.json().catch(function () { return {}; });
             if (!res.ok) throw new Error(data.error || "Could not find that order");

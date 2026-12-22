@@ -709,22 +709,175 @@ router.post("/products/:id/resync-variants", async (req, res) => {
   }
 });
 
-// Orders
+// ─── Orders management ───────────────────────────────────────────────
+const {
+  activateOrder,
+  applyFulfilmentUpdate,
+  buildTimeline,
+  timelineProgressPercent,
+  STAGE_LABELS,
+  FULFILMENT_STAGES,
+} = require("../services/trackingSync");
+
 router.post("/orders/:id/cj-retry", async (req, res) => {
   const order = await submitPaidOrder(req.params.id, { retryFailed: true });
   if (!order) return res.status(404).json({ error: "Order not found" });
   res.json({ order });
 });
 
+/** Summary cards for orders management */
+router.get("/orders/stats", async (_req, res) => {
+  const [
+    total,
+    pendingPayment,
+    paid,
+    awaitingActivation,
+    activated,
+    processing,
+    inTransit,
+    delivered,
+    cancelled,
+  ] = await Promise.all([
+    Order.countDocuments(),
+    Order.countDocuments({
+      $or: [{ paymentStatus: "pending" }, { status: "pending", paymentStatus: { $ne: "paid" } }],
+    }),
+    Order.countDocuments({
+      $or: [{ paymentStatus: "paid" }, { status: { $in: ["paid", "processing", "shipped", "out_for_delivery", "delivered"] } }],
+    }),
+    Order.countDocuments({ fulfilmentStage: "awaiting_activation" }),
+    Order.countDocuments({ fulfilmentStage: "activated" }),
+    Order.countDocuments({
+      fulfilmentStage: { $in: ["processing_supplier", "warehouse", "consolidation"] },
+    }),
+    Order.countDocuments({
+      fulfilmentStage: {
+        $in: [
+          "handed_to_courier",
+          "shipped_air",
+          "shipped_sea",
+          "in_international_transit",
+          "landed_destination",
+          "customs",
+          "local_dispatch",
+          "out_for_delivery",
+        ],
+      },
+    }),
+    Order.countDocuments({
+      $or: [{ fulfilmentStage: "delivered" }, { status: "delivered" }],
+    }),
+    Order.countDocuments({
+      $or: [
+        { fulfilmentStage: { $in: ["cancelled", "refunded"] } },
+        { status: { $in: ["cancelled", "refunded"] } },
+      ],
+    }),
+  ]);
+  res.json({
+    stats: {
+      total,
+      newOrders: pendingPayment,
+      paid,
+      awaitingActivation,
+      activated,
+      processing,
+      inTransit,
+      delivered,
+      cancelled,
+    },
+  });
+});
+
 router.get("/orders", async (req, res) => {
   const filter = {};
   if (req.query.status) filter.status = req.query.status;
+  if (req.query.paymentStatus) filter.paymentStatus = req.query.paymentStatus;
+  if (req.query.fulfilmentStage) filter.fulfilmentStage = req.query.fulfilmentStage;
+  if (req.query.q) {
+    const q = String(req.query.q).trim();
+    const rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    filter.$or = [
+      { orderNumber: rx },
+      { shopilotsTrackingRef: rx },
+      { "address.fullName": rx },
+      { "address.email": rx },
+      { "address.phone": rx },
+      { paymentRef: rx },
+      { supplierOrderRef: rx },
+    ];
+  }
+  if (req.query.from || req.query.to) {
+    filter.createdAt = {};
+    if (req.query.from) filter.createdAt.$gte = new Date(req.query.from);
+    if (req.query.to) filter.createdAt.$lte = new Date(req.query.to);
+  }
+  const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 100));
   const orders = await Order.find(filter)
-    .populate("userId", "name email")
+    .populate("userId", "name email phone")
     .sort({ createdAt: -1 })
-    .limit(100)
+    .limit(limit)
     .lean();
-  res.json({ orders });
+  res.json({ orders, stages: STAGE_LABELS });
+});
+
+router.get("/orders/:id", async (req, res) => {
+  const order = await Order.findById(req.params.id)
+    .populate("userId", "name email phone")
+    .populate("activatedBy", "name email")
+    .lean();
+  if (!order) return res.status(404).json({ error: "Order not found" });
+  res.json({
+    order,
+    timeline: buildTimeline(order),
+    progress: timelineProgressPercent(order),
+    stages: STAGE_LABELS,
+    fulfilmentStages: FULFILMENT_STAGES,
+  });
+});
+
+router.post("/orders/:id/activate", async (req, res) => {
+  try {
+    const order = await activateOrder(req.params.id, req.user);
+    if (!order) return res.status(404).json({ error: "Order not found" });
+    res.json({
+      order,
+      timeline: buildTimeline(order),
+      progress: timelineProgressPercent(order),
+    });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message || "Activation failed" });
+  }
+});
+
+router.patch("/orders/:id/fulfilment", async (req, res) => {
+  try {
+    const order = await applyFulfilmentUpdate(req.params.id, req.body || {}, req.user);
+    if (!order) return res.status(404).json({ error: "Order not found" });
+    res.json({
+      order,
+      timeline: buildTimeline(order),
+      progress: timelineProgressPercent(order),
+    });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message || "Update failed" });
+  }
+});
+
+router.post("/orders/:id/notes", async (req, res) => {
+  const body = String(req.body?.body || req.body?.note || "").trim();
+  if (!body) return res.status(400).json({ error: "Note text is required" });
+  const order = await Order.findById(req.params.id);
+  if (!order) return res.status(404).json({ error: "Order not found" });
+  order.adminNotes = order.adminNotes || [];
+  order.adminNotes.push({
+    body: body.slice(0, 4000),
+    createdAt: new Date(),
+    adminId: req.user._id,
+    adminName: req.user.name || req.user.email || "admin",
+  });
+  await order.save();
+  res.json({ order });
 });
 
 // Customers

@@ -31,44 +31,101 @@ router.post("/track-public", async (req, res) => {
   try {
     const orderNumber = String(req.body?.orderNumber || "").trim().toUpperCase();
     const email = String(req.body?.email || "").trim().toLowerCase();
-    if (!orderNumber || !email) {
-      return res.status(400).json({ error: "Order number and email are required." });
+    const phone = String(req.body?.phone || "").replace(/\D/g, "");
+    if (!orderNumber || (!email && !phone)) {
+      return res.status(400).json({
+        error: "Order number and email or phone number are required.",
+      });
     }
     const order = await Order.findOne({
       $or: [{ orderNumber }, { shopilotsTrackingRef: orderNumber }],
     }).lean();
     if (!order) return res.status(404).json({ error: "Order not found" });
-    const user = order.userId ? await (require("../models/User")).findById(order.userId).lean() : null;
+    const user = order.userId
+      ? await require("../models/User").findById(order.userId).lean()
+      : null;
     const emails = new Set(
       [order.address?.email, user?.email]
         .filter(Boolean)
         .map((e) => String(e).toLowerCase())
     );
-    // Also allow match on phone? No — email only per privacy rules.
-    // Address schema may not have email — use user email primarily.
-    if (!emails.has(email) && String(order.address?.fullName || "").toLowerCase() !== email) {
-      // If order has no stored email on address, check user only
-      if (!user || String(user.email || "").toLowerCase() !== email) {
-        return res.status(403).json({ error: "Email does not match this order." });
-      }
+    const phones = new Set(
+      [order.address?.phone, user?.phone]
+        .filter(Boolean)
+        .map((p) => String(p).replace(/\D/g, ""))
+        .filter(Boolean)
+    );
+    const emailOk = email && emails.has(email);
+    const phoneOk =
+      phone &&
+      [...phones].some(
+        (p) => p === phone || p.endsWith(phone) || phone.endsWith(p)
+      );
+    if (!emailOk && !phoneOk) {
+      return res
+        .status(403)
+        .json({ error: "Email or phone does not match this order." });
     }
-    const messages = await Message.find({ orderId: order._id }).sort({ createdAt: 1 }).limit(50).lean();
+
+    const messages = await Message.find({ orderId: order._id })
+      .sort({ createdAt: 1 })
+      .limit(50)
+      .lean();
+    const visibleEvents = (order.trackingEvents || [])
+      .filter((e) => e.customerVisible !== false)
+      .map((e) => ({
+        stage: e.stage,
+        label: e.label,
+        description: e.description,
+        location: e.location,
+        carrier: e.carrier,
+        trackingNumber: e.trackingNumber,
+        occurredAt: e.occurredAt,
+      }));
+
+    // Customer-safe product snapshot (no supplier cost)
+    const items = (order.items || []).map((it) => ({
+      title: it.title,
+      imageUrl: it.imageUrl,
+      qty: it.qty,
+      priceKobo: it.priceKobo,
+      variantName: it.variantName,
+      size: it.size,
+      color: it.color,
+      variantAttributes:
+        it.variantAttributes instanceof Map
+          ? Object.fromEntries(it.variantAttributes)
+          : it.variantAttributes || {},
+    }));
+
     res.json({
       order: {
         orderNumber: order.orderNumber,
         shopilotsTrackingRef: order.shopilotsTrackingRef,
         status: order.status,
+        paymentStatus: order.paymentStatus || (order.status === "pending" ? "pending" : "paid"),
+        fulfilmentStage: order.fulfilmentStage || null,
+        fulfilmentLabel:
+          (require("../services/trackingSync").STAGE_LABELS || {})[
+            order.fulfilmentStage
+          ] || order.status,
         createdAt: order.createdAt,
-        items: order.items,
+        totalKobo: order.totalKobo,
+        shippingKobo: order.shippingKobo,
+        items,
         tracking: order.tracking,
+        shippingMethod: order.shippingMethod || "",
+        estimatedDelivery: order.estimatedDelivery || null,
         shipments: order.shipments || [],
         address: {
           city: order.address?.city,
+          state: order.address?.state,
           country: order.address?.country,
         },
       },
       timeline: buildTimeline(order),
       progress: timelineProgressPercent(order),
+      trackingEvents: visibleEvents,
       messages,
     });
   } catch (err) {
