@@ -26,13 +26,49 @@ async function markPaid(payment, rawData) {
   if (!order) return null;
 
   if (newlyPaidOrder) {
-    // Decrement stock (never below zero)
+    // Decrement product and matching variant stock (never below zero)
     for (const it of order.items) {
       if (!it.productId) continue;
+      const qty = Math.max(0, Number(it.qty) || 0);
+      if (!qty) continue;
       await Product.updateOne(
         { _id: it.productId },
-        [{ $set: { stock: { $max: [0, { $subtract: [{ $ifNull: ["$stock", 0] }, it.qty] }] } } }]
+        [{ $set: { stock: { $max: [0, { $subtract: [{ $ifNull: ["$stock", 0] }, qty] }] } } }]
       );
+      const variantId = String(it.shopilotsVariantId || "").trim();
+      if (variantId) {
+        await Product.updateOne(
+          { _id: it.productId, "variants.shopilotsVariantId": variantId },
+          [
+            {
+              $set: {
+                variants: {
+                  $map: {
+                    input: "$variants",
+                    as: "v",
+                    in: {
+                      $cond: [
+                        { $eq: ["$$v.shopilotsVariantId", variantId] },
+                        {
+                          $mergeObjects: [
+                            "$$v",
+                            {
+                              stock: {
+                                $max: [0, { $subtract: [{ $ifNull: ["$$v.stock", 0] }, qty] }],
+                              },
+                            },
+                          ],
+                        },
+                        "$$v",
+                      ],
+                    },
+                  },
+                },
+              },
+            },
+          ]
+        );
+      }
     }
 
     await postTrackingMessage(order, {

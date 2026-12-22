@@ -42,23 +42,47 @@ function selectionError(message) {
  *
  * Never treats a locally generated MongoDB _id or a product-level ID as a variant ID.
  */
+/** Suppliers that can be fulfilled through checkout. */
+const CHECKOUT_SUPPLIERS = ["CJ Dropshipping", "AliExpress", "JTLGO"];
+const MANUAL_SUPPLIERS = ["Manual", "Other", "ShopiLots", ""];
+
+function isManualSupplier(name) {
+  const n = String(name || "").trim();
+  return !n || MANUAL_SUPPLIERS.includes(n);
+}
+
+function isCheckoutSupplier(name) {
+  const n = String(name || "").trim();
+  return CHECKOUT_SUPPLIERS.includes(n) || isManualSupplier(n);
+}
+
 function selectProductOption(product, requestedVariantId, quantity) {
   const variants = Array.isArray(product.variants) ? product.variants : [];
   if (!variants.length) {
-    // Legacy single-variant products that store supplier info only on the product
+    // Legacy / simple products: no variant rows.
+    // Dropship suppliers need a supplier variant ID for fulfilment.
+    // Manual/Other products only need positive ShopiLots stock.
+    const supplierName = product.supplier?.name;
     const supplierVariantId = String(product.supplier?.variantId || "").trim();
-    if (!supplierVariantId) {
+    const stock = Number(product.stock || 0);
+    if (!isManualSupplier(supplierName) && !supplierVariantId) {
       throw selectionError(
         "This product has no identifiable supplier variant. It cannot be purchased until it is re-imported or corrected."
       );
     }
+    if (stock < 1) {
+      throw selectionError("This product is out of stock.");
+    }
     const legacyBase = Number(product.priceKobo);
+    if (!Number.isSafeInteger(legacyBase) || legacyBase < 1) {
+      throw selectionError("This product does not have a valid selling price.");
+    }
     return {
       variant: null,
       priceKobo: applyBulkUnitPrice(product, legacyBase, quantity),
-      stock: Number(product.stock || 0),
+      stock,
       supplierSku: product.supplier?.sku || "",
-      supplierVariantId,
+      supplierVariantId: supplierVariantId || product.supplier?.sku || product.shopilotsId || String(product._id || ""),
       variantName: "",
       variantAttributes: {},
     };
@@ -121,14 +145,20 @@ function selectProductOption(product, requestedVariantId, quantity) {
     );
   }
 
-  // Require a real supplier variant ID for fulfilment
-  const supplierVariantId = String(
+  // Dropship fulfilment needs a supplier variant ID; manual catalogue items do not.
+  const supplierName = product.supplier?.name;
+  let supplierVariantId = String(
     variant.supplierVariantId || variant.vid || ""
   ).trim();
-  if (!supplierVariantId) {
+  if (!supplierVariantId && !isManualSupplier(supplierName)) {
     throw selectionError(
       "This product option is missing a supplier variant ID and cannot be fulfilled. Please contact support or choose another option."
     );
+  }
+  if (!supplierVariantId) {
+    supplierVariantId =
+      String(variant.shopilotsVariantId || variant.shopilotsSku || "").trim() ||
+      String(product.shopilotsId || product._id || "manual");
   }
 
   const attributes =
@@ -149,4 +179,10 @@ function selectProductOption(product, requestedVariantId, quantity) {
   };
 }
 
-module.exports = { selectProductOption, applyBulkUnitPrice };
+module.exports = {
+  selectProductOption,
+  applyBulkUnitPrice,
+  isCheckoutSupplier,
+  isManualSupplier,
+  CHECKOUT_SUPPLIERS,
+};

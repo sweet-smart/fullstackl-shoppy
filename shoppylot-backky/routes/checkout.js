@@ -10,7 +10,11 @@ const { validate } = require("../middleware/validate");
 const { checkoutLimiter } = require("../middleware/rateLimit");
 const { initializePayment, isConfigured: isPaystackConfigured } = require("../services/paymentGateway");
 const { postTrackingMessage } = require("../services/trackingSync");
-const { selectProductOption } = require("../services/productSelection");
+const {
+  selectProductOption,
+  isCheckoutSupplier,
+  isManualSupplier,
+} = require("../services/productSelection");
 const { feeKoboFromProduct } = require("../services/shippingQuote");
 
 const router = express.Router();
@@ -56,15 +60,27 @@ router.post(
         }
         const p = await Product.findById(line.productId);
         if (!p || p.status !== "active") {
-          return res.status(400).json({ error: `Product unavailable: ${line.productId}` });
+          return res.status(400).json({
+            error: "A product in your cart is no longer available",
+            productId: line.productId,
+            reason: !p ? "not_found" : "inactive",
+          });
         }
-        if (!["CJ Dropshipping", "AliExpress"].includes(p.supplier?.name)) {
-          return res.status(400).json({ error: "This product supplier is not supported for checkout." });
+        if (!isCheckoutSupplier(p.supplier?.name)) {
+          return res.status(400).json({
+            error: "This product supplier is not supported for checkout.",
+            productId: line.productId,
+            supplier: p.supplier?.name || null,
+          });
         }
-        suppliers.add(p.supplier.name);
+        // Group only real dropship suppliers for the "one supplier per order" rule.
+        // Manual catalogue items can mix with any single dropship supplier.
+        if (!isManualSupplier(p.supplier?.name)) {
+          suppliers.add(p.supplier.name);
+        }
         const selected = selectProductOption(
           p,
-          line.shopilotsVariantId || line.variantId,
+          line.shopilotsVariantId || line.variantId || line.supplierVariantId,
           qty
         );
         if (qty > selected.stock) {
@@ -90,7 +106,8 @@ router.post(
 
       if (suppliers.size > 1) {
         return res.status(400).json({
-          error: "Please place separate orders for CJ Dropshipping and AliExpress products.",
+          error:
+            "Please place separate orders when your cart mixes different dropshipping suppliers (CJ Dropshipping, AliExpress, or JTLGO).",
         });
       }
 

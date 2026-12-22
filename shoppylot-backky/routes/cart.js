@@ -2,7 +2,10 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const { protect } = require("../middleware/auth");
-const { selectProductOption } = require("../services/productSelection");
+const {
+  selectProductOption,
+  isCheckoutSupplier,
+} = require("../services/productSelection");
 const { feeKoboFromProduct } = require("../services/shippingQuote");
 
 const router = express.Router();
@@ -19,24 +22,35 @@ router.post("/validate", protect, async (req, res) => {
     const result = [];
     let totalKobo = 0;
     for (const line of items) {
-      if (!mongoose.isValidObjectId(line.productId)) {
+      const productId = String(
+        line.productId && line.productId._id ? line.productId._id : line.productId || ""
+      ).trim();
+      if (!mongoose.isValidObjectId(productId)) {
         return res.status(400).json({ error: "Cart contains an invalid product" });
       }
       const qty = Number(line.qty);
       if (!Number.isSafeInteger(qty) || qty < 1 || qty > 100) {
         return res.status(400).json({ error: "Product quantity must be between 1 and 100" });
       }
-      const p = await Product.findById(line.productId).lean();
-      if (
-        !p ||
-        p.status !== "active" ||
-        !["CJ Dropshipping", "AliExpress"].includes(p.supplier?.name)
-      ) {
-        return res.status(409).json({ error: "A product in your cart is no longer available" });
+      const p = await Product.findById(productId).lean();
+      if (!p || p.status !== "active") {
+        return res.status(409).json({
+          error: "A product in your cart is no longer available",
+          productId,
+          reason: !p ? "not_found" : "inactive",
+        });
+      }
+      if (!isCheckoutSupplier(p.supplier?.name)) {
+        return res.status(409).json({
+          error: "A product in your cart is no longer available",
+          productId,
+          reason: "unsupported_supplier",
+          supplier: p.supplier?.name || null,
+        });
       }
       const selected = selectProductOption(
         p,
-        line.shopilotsVariantId || line.variantId,
+        line.shopilotsVariantId || line.variantId || line.supplierVariantId,
         qty
       );
       if (qty > selected.stock) {

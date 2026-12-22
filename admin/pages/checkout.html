@@ -155,6 +155,7 @@
       }
 
       async function loadCheckout() {
+        var placeBtn = document.getElementById("placeOrder");
         try {
           if (!window.ShopiLots || !window.ShopiLotsAPI) {
             throw new Error("Checkout scripts failed to load. Please refresh the page.");
@@ -162,14 +163,15 @@
           var token = ShopiLotsAPI.getToken && ShopiLotsAPI.getToken();
           if (!token) {
             showError("Please log in to complete checkout.");
-            var btn = document.getElementById("placeOrder");
-            if (btn) {
-              btn.disabled = true;
-              btn.textContent = "Log in to continue";
-              btn.onclick = function () {
+            if (placeBtn) {
+              placeBtn.disabled = true;
+              placeBtn.textContent = "Log in to continue";
+              placeBtn.type = "button";
+              placeBtn.onclick = function () {
                 window.location.href = "/pages/login.html?next=" + encodeURIComponent("/pages/checkout.html");
               };
             }
+            return;
           }
           var cart = ShopiLots.getCart();
           if (!cart.length) throw new Error("Your cart is empty.");
@@ -178,12 +180,15 @@
               return {
                 productId: String(item.id || item.productId || ""),
                 shopilotsVariantId: item.shopilotsVariantId || "",
+                supplierVariantId: item.supplierVariantId || item.variantId || "",
                 qty: item.qty || 1
               };
             })
           );
           checkoutItems = result.items || [];
-          if (!checkoutItems.length) throw new Error("Your cart has no available products.");
+          if (!checkoutItems.length) {
+            throw new Error("Your cart has no available products. Remove unavailable items and try again.");
+          }
           document.getElementById("cartSummary").textContent =
             checkoutItems.map(function (item) {
               return item.title + (item.variantName ? " (" + item.variantName + ")" : "") + " × " + item.qty;
@@ -193,6 +198,14 @@
           var shipEl = document.getElementById("shipping");
           if (shipEl) shipEl.textContent = shippingKobo === 0 ? "FREE" : money(shippingKobo);
           document.getElementById("total").textContent = money(Number(result.totalKobo) + shippingKobo);
+          // Cart is valid — ensure the payment button is active
+          if (placeBtn) {
+            placeBtn.disabled = false;
+            placeBtn.textContent = "Continue to Paystack";
+            placeBtn.type = "submit";
+            placeBtn.onclick = null;
+          }
+          if (message) message.hidden = true;
           try {
             var userResult = await ShopiLotsAPI.me();
             var user = userResult.user || {};
@@ -222,10 +235,21 @@
           var msg = (error && error.message) || "Could not load your order.";
           if (error && (error.status === 401 || /not authenticated/i.test(msg))) {
             msg = "Please log in to complete checkout.";
+            if (placeBtn) {
+              placeBtn.disabled = true;
+              placeBtn.textContent = "Log in to continue";
+              placeBtn.type = "button";
+              placeBtn.onclick = function () {
+                window.location.href = "/pages/login.html?next=" + encodeURIComponent("/pages/checkout.html");
+              };
+            }
+          } else if (placeBtn) {
+            // Keep button disabled only while cart validation failed
+            placeBtn.disabled = true;
+            placeBtn.textContent = "Fix cart to continue";
           }
           showError(msg);
-          var btn2 = document.getElementById("placeOrder");
-          if (btn2) btn2.disabled = true;
+          checkoutItems = [];
         }
       }
 
@@ -275,6 +299,7 @@
               return {
                 productId: String(item.productId && item.productId._id ? item.productId._id : item.productId || ""),
                 shopilotsVariantId: item.shopilotsVariantId || "",
+                supplierVariantId: item.supplierVariantId || "",
                 qty: item.qty
               };
             }),
@@ -295,9 +320,16 @@
           var result = await ShopiLotsAPI.checkout(payload);
           var url = result && result.payment && result.payment.authorization_url;
           if (!url) {
-            throw new Error("Paystack did not return a payment link. Check server Paystack configuration.");
+            throw new Error("Paystack did not return a payment link. Check server Paystack configuration (PAYSTACK_SECRET_KEY).");
           }
-          // Hard navigation to Paystack — never reload checkout on success
+          // Clear cart only after we have a payment URL, then hard-navigate to Paystack
+          try {
+            if (window.ShopiLots && typeof ShopiLots.saveCart === "function") {
+              ShopiLots.saveCart([]);
+            } else {
+              localStorage.setItem("shopilots_cart", "[]");
+            }
+          } catch (_) {}
           window.location.replace(url);
         } catch (error) {
           var errMsg = (error && error.message) || "Could not start checkout.";
