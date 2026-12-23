@@ -1,75 +1,211 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Admin sign in – ShopiLots</title>
+
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="icon" href="/images/shopbag.jpeg" type="image/x-icon">
   <link rel="stylesheet" href="/style.css" />
+
+  <script src="https://www.google.com/recaptcha/api.js?onload=onAdminRecaptchaLoad&render=explicit" async defer></script>
 </head>
+
 <body>
   <main class="page-content">
     <div class="container-fluid-custom py-5">
       <div class="auth-card">
         <a href="/index.html" class="logo">Shopi<span>Lots</span></a>
+
         <h1 class="h3 mt-4">Admin sign in</h1>
         <p class="small text-muted">Authorized store administrators only.</p>
+
         <p id="adminLoginError" class="text-danger small" role="alert" hidden></p>
+
         <form id="adminLoginForm">
           <div class="mb-3">
             <label class="form-label" for="adminEmail">Email</label>
             <input class="form-control" id="adminEmail" type="email" autocomplete="username" required />
           </div>
+
           <div class="mb-3">
             <label class="form-label" for="adminPassword">Password</label>
             <input class="form-control" id="adminPassword" type="password" autocomplete="current-password" required />
           </div>
-          <button class="btn btn-primary w-100" type="submit" id="adminLoginButton">Sign in</button>
+
+          <div class="mb-3" id="adminRecaptchaWrap" hidden>
+            <div id="adminLoginRecaptcha"></div>
+          </div>
+
+          <button class="btn btn-primary w-100" type="submit" id="adminLoginButton">
+            Sign in
+          </button>
         </form>
+
         <p class="small text-center mt-3 mb-0">
           Not an admin? <a href="/pages/login.html">Customer sign in</a>
         </p>
       </div>
     </div>
   </main>
+
   <script src="/api.js"></script>
+
   <script>
-    document.getElementById("adminLoginForm").addEventListener("submit", async function (event) {
-      event.preventDefault();
-      var button = document.getElementById("adminLoginButton");
-      var error = document.getElementById("adminLoginError");
-      button.disabled = true;
-      button.textContent = "Signing in…";
-      error.hidden = true;
+    var adminRecaptchaSiteKey = "";
+    var adminRecaptchaWidgetId = null;
+
+    function renderAdminRecaptcha() {
+      var wrap = document.getElementById("adminRecaptchaWrap");
+      var target = document.getElementById("adminLoginRecaptcha");
+
+      if (
+        !adminRecaptchaSiteKey ||
+        !wrap ||
+        !target ||
+        typeof grecaptcha === "undefined" ||
+        typeof grecaptcha.render !== "function" ||
+        adminRecaptchaWidgetId !== null
+      ) return;
 
       try {
-        var result = await ShopiLotsAPI.login({
-          email: document.getElementById("adminEmail").value.trim(),
-          password: document.getElementById("adminPassword").value,
+        adminRecaptchaWidgetId = grecaptcha.render(target, {
+          sitekey: adminRecaptchaSiteKey,
+          theme: "light"
         });
-        ShopiLotsAPI.setAuth(result.token, result.user);
-        if (result.user.role !== "admin") {
-          await ShopiLotsAPI.logout();
-          throw new Error("This account does not have administrator access.");
-        }
-        var requested = new URLSearchParams(window.location.search).get("next");
-        var target = requested ? new URL(requested, window.location.origin) : null;
-        var destination = target &&
-          target.origin === window.location.origin &&
-          target.pathname.startsWith("/admin/") &&
-          !target.pathname.startsWith("/admin/login")
-          ? target.pathname + target.search + target.hash
-          : "/admin/dashboard.html";
-        window.location.replace(destination);
-      } catch (loginError) {
-        error.textContent = loginError.message || "Admin sign in failed.";
-        error.hidden = false;
-        button.disabled = false;
-        button.textContent = "Sign in";
+
+        wrap.hidden = false;
+      } catch (captchaError) {
+        console.error(
+          "[ShopiLots] Could not render admin reCAPTCHA:",
+          captchaError
+        );
       }
-    });
+    }
+
+    window.onAdminRecaptchaLoad = renderAdminRecaptcha;
+
+    (async function loadAdminRecaptchaConfig() {
+      try {
+        var response = await fetch(
+          "https://fullstackl-shoppy.onrender.com/api/auth/public-config",
+          { credentials: "omit" }
+        );
+
+        if (!response.ok) {
+          throw new Error("Could not load security settings.");
+        }
+
+        var config = await response.json();
+
+        adminRecaptchaSiteKey = String(
+          config.recaptchaSiteKey || ""
+        ).trim();
+
+        if (adminRecaptchaSiteKey) {
+          document.getElementById("adminRecaptchaWrap").hidden = false;
+          renderAdminRecaptcha();
+        }
+
+      } catch (configError) {
+        console.error(
+          "[ShopiLots] Could not load reCAPTCHA configuration:",
+          configError
+        );
+      }
+    })();
+
+    document.getElementById("adminLoginForm")
+      .addEventListener("submit", async function (event) {
+
+        event.preventDefault();
+
+        var button = document.getElementById("adminLoginButton");
+        var error = document.getElementById("adminLoginError");
+
+        button.disabled = true;
+        button.textContent = "Signing in…";
+        error.hidden = true;
+
+        try {
+          var recaptchaToken = "";
+
+          if (adminRecaptchaSiteKey) {
+            if (
+              typeof grecaptcha === "undefined" ||
+              adminRecaptchaWidgetId === null
+            ) {
+              throw new Error(
+                "The reCAPTCHA widget is still loading. Please refresh and try again."
+              );
+            }
+
+            recaptchaToken =
+              grecaptcha.getResponse(adminRecaptchaWidgetId) || "";
+
+            if (!recaptchaToken) {
+              throw new Error(
+                "Please complete the reCAPTCHA verification."
+              );
+            }
+          }
+
+          var result = await ShopiLotsAPI.login({
+            email: document.getElementById("adminEmail").value.trim(),
+            password: document.getElementById("adminPassword").value,
+            recaptchaToken: recaptchaToken,
+            "g-recaptcha-response": recaptchaToken
+          });
+
+          ShopiLotsAPI.setAuth(result.token, result.user);
+
+          if (result.user.role !== "admin") {
+            await ShopiLotsAPI.logout();
+
+            throw new Error(
+              "This account does not have administrator access."
+            );
+          }
+
+          var requested = new URLSearchParams(
+            window.location.search
+          ).get("next");
+
+          var target = requested
+            ? new URL(requested, window.location.origin)
+            : null;
+
+          var destination = target &&
+            target.origin === window.location.origin &&
+            target.pathname.startsWith("/admin/") &&
+            !target.pathname.startsWith("/admin/login")
+              ? target.pathname + target.search + target.hash
+              : "/admin/dashboard.html";
+
+          window.location.replace(destination);
+
+        } catch (loginError) {
+          error.textContent =
+            loginError.message || "Admin sign in failed.";
+
+          error.hidden = false;
+
+          if (
+            adminRecaptchaWidgetId !== null &&
+            typeof grecaptcha !== "undefined"
+          ) {
+            try {
+              grecaptcha.reset(adminRecaptchaWidgetId);
+            } catch (_) {}
+          }
+
+          button.disabled = false;
+          button.textContent = "Sign in";
+        }
+      });
   </script>
 </body>
 </html>
