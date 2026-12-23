@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Create account – ShopiLots</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link rel="icon" href="/images/shopbag.jpeg" type="image/x-icon">
   <link rel="stylesheet" href="/style.css" />
-  <script src="https://www.google.com/recaptcha/api.js" async defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -18,19 +18,10 @@
     <div class="container-fluid-custom py-4">
       <div class="auth-card">
         <h1 class="h3">Create account</h1>
-        <p class="text-muted small mb-3">Register with your email. We’ll send a one-time code to verify it.</p>
         <p id="authError" class="text-danger small" role="alert" hidden></p>
-        <p id="authInfo" class="text-success small" role="status" hidden></p>
-
-        <div id="googleSignInWrap" class="mb-3">
-          <a class="btn btn-google w-100" href="/api/auth/google">
-            <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.1 8 3l5.7-5.7C34.2 6.1 29.4 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.5-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 16 19 12 24 12c3.1 0 5.8 1.1 8 3l5.7-5.7C34.2 6.1 29.4 4 24 4 16.1 4 9.2 8.5 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.3 35.3 26.8 36 24 36c-5.3 0-9.7-3.3-11.3-8l-6.5 5C9.1 39.5 16 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-1.1 3.2-3.5 5.7-6.5 7.1l.1.1 6.2 5.2C36.8 41.3 44 36 44 24c0-1.3-.1-2.5-.4-3.5z"/></svg>
-            Continue with Google
-          </a>
-          <div class="auth-divider text-center small text-muted my-2" role="separator">or</div>
-        </div>
-
-        <form id="registerForm" novalidate>
+        <button class="btn btn-outline-dark w-100 mb-3" type="button" id="googleRegisterButton" hidden><strong>G</strong> Continue with Google</button>
+        <div id="registerDivider" class="text-center text-muted small mb-3" hidden>OR REGISTER WITH EMAIL</div>
+        <form id="registerForm">
           <div class="mb-3">
             <label class="form-label" for="name">Full name</label>
             <input class="form-control" id="name" autocomplete="name" required />
@@ -40,25 +31,14 @@
             <input class="form-control" id="email" type="email" autocomplete="email" required />
           </div>
           <div class="mb-3">
-            <label class="form-label" for="phone">Phone number (optional)</label>
-            <input class="form-control" id="phone" type="tel" autocomplete="tel" placeholder="+234 or international format" />
+            <label class="form-label" for="phone">Phone number</label>
+            <input class="form-control" id="phone" type="tel" autocomplete="tel" />
           </div>
           <div class="mb-3">
             <label class="form-label" for="password">Password</label>
             <input class="form-control" id="password" type="password" autocomplete="new-password" minlength="8" required />
-            <div class="form-text">At least 8 characters.</div>
           </div>
-          <div class="mb-3">
-            <label class="form-label" for="password2">Confirm password</label>
-            <input class="form-control" id="password2" type="password" autocomplete="new-password" minlength="8" required />
-          </div>
-          <div class="mb-3" id="recaptchaWrap">
-            <div id="registerRecaptcha" class="shopilots-recaptcha"></div>
-          </div>
-          <div class="form-check mb-3">
-            <input class="form-check-input" type="checkbox" id="marketingOptIn" />
-            <label class="form-check-label small" for="marketingOptIn">Email me about deals and new arrivals (optional)</label>
-          </div>
+          <div class="mb-3"><div id="registerRecaptcha"></div><p id="registerCaptchaError" class="text-danger small mt-1" role="alert" hidden></p></div>
           <button class="btn btn-primary w-100 mb-3" type="submit" id="registerButton">Create account</button>
           <p class="text-center small mb-0">Already registered? <a href="/pages/login.html">Log in</a></p>
         </form>
@@ -68,117 +48,53 @@
   <script src="/api.js"></script>
   <script>
     (function () {
-      var recaptchaWidgetId = null;
-      var recaptchaSiteKey = "";
-
-      function getRecaptchaToken() {
-        if (!recaptchaSiteKey || typeof grecaptcha === "undefined") return "";
-        try {
-          return grecaptcha.getResponse(recaptchaWidgetId) || grecaptcha.getResponse() || "";
-        } catch (_) {
-          return grecaptcha.getResponse() || "";
-        }
+      var config = null, captchaWidgetId = null;
+      var button = document.getElementById("registerButton");
+      var error = document.getElementById("authError");
+      var captchaError = document.getElementById("registerCaptchaError");
+      function renderCaptcha() {
+        if (!config || !config.recaptchaEnabled || !config.recaptchaSiteKey || !window.grecaptcha || captchaWidgetId !== null) return;
+        captchaWidgetId = window.grecaptcha.render("registerRecaptcha", { sitekey: config.recaptchaSiteKey,
+          callback: function () { captchaError.hidden = true; },
+          "expired-callback": function () { captchaError.textContent = "Your CAPTCHA expired. Please verify again."; captchaError.hidden = false; },
+          "error-callback": function () { captchaError.textContent = "CAPTCHA could not load. Please refresh."; captchaError.hidden = false; }
+        });
       }
-
-      async function loadPublicConfig() {
-        var googleWrap = document.getElementById("googleSignInWrap");
-        var captchaWrap = document.getElementById("recaptchaWrap");
-        if (googleWrap) googleWrap.hidden = false;
+      async function initializeAuth() {
         try {
-          var res = await fetch("/api/auth/public-config", { credentials: "same-origin" });
-          var cfg = await res.json();
-          // Google: show unless server explicitly disables
-          if (googleWrap) {
-            // Always show Google button; server returns a clear error if OAuth is not configured
-            googleWrap.hidden = false;
+          config = await ShopiLotsAPI.request("/api/auth/public-config");
+          if (config.googleEnabled) { document.getElementById("googleRegisterButton").hidden = false; document.getElementById("registerDivider").hidden = false; }
+          if (config.recaptchaEnabled && config.recaptchaSiteKey) {
+            window.shopilotsRegisterCaptchaReady = renderCaptcha;
+            var script = document.createElement("script");
+            script.src = "https://www.google.com/recaptcha/api.js?onload=shopilotsRegisterCaptchaReady&render=explicit";
+            script.async = true; script.defer = true;
+            script.onerror = function () { captchaError.textContent = "Google reCAPTCHA could not load. Check your connection."; captchaError.hidden = false; };
+            document.head.appendChild(script);
           }
-          if (cfg.recaptchaSiteKey) {
-            recaptchaSiteKey = String(cfg.recaptchaSiteKey);
-            if (captchaWrap) captchaWrap.hidden = false;
-            var targetId = document.getElementById("loginRecaptcha") ? "loginRecaptcha" : "registerRecaptcha";
-            var tries = 0;
-            var render = function () {
-              tries += 1;
-              if (typeof grecaptcha === "undefined" || typeof grecaptcha.render !== "function") {
-                if (tries < 40) return setTimeout(render, 150);
-                console.warn("[ShopiLots] reCAPTCHA script did not load");
-                return;
-              }
-              if (recaptchaWidgetId !== null) return;
-              try {
-                recaptchaWidgetId = grecaptcha.render(targetId, { sitekey: recaptchaSiteKey, theme: "light" });
-              } catch (e) {
-                // Already rendered
-                console.warn("[ShopiLots] recaptcha render:", e.message || e);
-              }
-            };
-            render();
-          } else if (captchaWrap) {
-            // No site key configured — hide empty box so layout stays clean
-            captchaWrap.hidden = true;
-          }
-        } catch (e) {
-          console.warn("[ShopiLots] public-config failed", e);
-          // Keep Google visible so the button still works if OAuth is up
-          if (googleWrap) googleWrap.hidden = false;
-          if (captchaWrap) captchaWrap.hidden = true;
-        }
+        } catch (err) { error.textContent = "Could not load registration security settings. Please refresh and try again."; error.hidden = false; }
       }
-
-      loadPublicConfig();
-
+      document.getElementById("googleRegisterButton").addEventListener("click", function () { window.location.assign(ShopiLotsAPI.base + "/api/auth/google"); });
       document.getElementById("registerForm").addEventListener("submit", async function (event) {
-        event.preventDefault();
-        var button = document.getElementById("registerButton");
-        var error = document.getElementById("authError");
-        var info = document.getElementById("authInfo");
-        error.hidden = true;
-        info.hidden = true;
-        var password = document.getElementById("password").value;
-        var password2 = document.getElementById("password2").value;
-        if (password !== password2) {
-          error.textContent = "Passwords do not match.";
-          error.hidden = false;
-          return;
-        }
-        if (password.length < 8) {
-          error.textContent = "Password must be at least 8 characters.";
-          error.hidden = false;
-          return;
-        }
-        var captcha = getRecaptchaToken();
-        if (recaptchaSiteKey && !captcha) {
-          error.textContent = "Please complete the reCAPTCHA.";
-          error.hidden = false;
-          return;
-        }
-        button.disabled = true;
+        event.preventDefault(); button.disabled = true; error.hidden = true; captchaError.hidden = true;
         try {
-          var body = {
-            name: document.getElementById("name").value.trim(),
-            email: document.getElementById("email").value.trim(),
-            phone: document.getElementById("phone").value.trim(),
-            password: password,
-            marketingOptIn: document.getElementById("marketingOptIn").checked
-          };
-          if (captcha) {
-            body.recaptchaToken = captcha;
-            body["g-recaptcha-response"] = captcha;
+          if (!config) throw new Error("Registration settings are still loading. Please try again.");
+          var token = "";
+          if (config.recaptchaEnabled) {
+            if (captchaWidgetId === null || !window.grecaptcha) throw new Error("CAPTCHA is not ready. Please refresh and try again.");
+            token = window.grecaptcha.getResponse(captchaWidgetId);
+            if (!token) { captchaError.textContent = "Please complete the reCAPTCHA verification."; captchaError.hidden = false; button.disabled = false; return; }
           }
-          var result = await ShopiLotsAPI.register(body);
+          var result = await ShopiLotsAPI.register({ name: document.getElementById("name").value.trim(), email: document.getElementById("email").value.trim(), phone: document.getElementById("phone").value.trim(), password: document.getElementById("password").value, recaptchaToken: token });
           ShopiLotsAPI.setAuth(result.token, result.user);
-          if (result.requiresEmailVerification) {
-            window.location.assign("/pages/verify-email.html");
-          } else {
-            window.location.assign("/pages/account.html");
-          }
+          window.location.assign("/pages/account.html");
         } catch (err) {
-          error.textContent = err.message || "Account creation failed. Please try again.";
-          error.hidden = false;
+          error.textContent = err.message || "Account creation failed. Please try again."; error.hidden = false;
+          if (window.grecaptcha && captchaWidgetId !== null) { try { window.grecaptcha.reset(captchaWidgetId); } catch (_) {} }
           button.disabled = false;
-          try { if (typeof grecaptcha !== "undefined") grecaptcha.reset(recaptchaWidgetId); } catch (_) {}
         }
       });
+      initializeAuth();
     })();
   </script>
 </body>
