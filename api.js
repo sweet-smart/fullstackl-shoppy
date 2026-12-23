@@ -412,6 +412,31 @@ function getApiBase() {
 
   global.ShopiLotsAPI = api;
 
+  // Complete Google OAuth on the storefront home page.
+  (function consumeGoogleLoginToken() {
+    try {
+      var params = new URLSearchParams(global.location.search);
+      var googleToken = params.get("google_token");
+      if (!googleToken) return;
+      setAuth(googleToken, null);
+      request("/api/auth/me").then(function (result) {
+        var user = result && (result.user || result);
+        if (user) setAuth(googleToken, user);
+      }).catch(function (error) {
+        console.error("[ShopiLots] Google sign-in session could not be loaded:", error);
+        clearAuth();
+      }).finally(function () {
+        params.delete("google_token");
+        var clean = global.location.pathname +
+          (params.toString() ? "?" + params.toString() : "") +
+          global.location.hash;
+        global.history.replaceState({}, "", clean);
+      });
+    } catch (error) {
+      console.error("[ShopiLots] Google sign-in handoff failed:", error);
+    }
+  })();
+
   function initializePageExperience() {
     const doc = global.document;
     if (!doc || !doc.body) return;

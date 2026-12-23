@@ -819,7 +819,7 @@ router.get(
       const frontendBase = String(process.env.CLIENT_URL || "").trim().replace(/\/$/, "");
       const destination = frontendBase || (req.get("origin") || "");
       if (!destination) return res.redirect("/pages/login.html?error=google_failed");
-      const dest = destination + "/pages/account.html?google=1&token=" + encodeURIComponent(token);
+      const dest = destination + "/index.html?google_token=" + encodeURIComponent(token);
       return res.redirect(dest);
     } catch (err) {
       console.error("[auth/google/callback]", err);
