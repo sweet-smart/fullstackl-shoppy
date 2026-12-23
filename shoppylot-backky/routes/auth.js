@@ -25,7 +25,18 @@ const jwt = require("jsonwebtoken");
 let authenticator = null;
 let qrcode = null;
 try {
-  authenticator = require("otplib").authenticator;
+  // otplib v13 removed the legacy authenticator export. Wrap its async TOTP API
+  // so existing routes can generate QR codes and verify authenticator codes.
+  const otplib = require("otplib");
+  authenticator = {
+    generateSecret: () => otplib.generateSecret(),
+    keyuri: (label, issuer, secret) =>
+      otplib.generateURI({ label, issuer, secret }),
+    check: async (code, secret) => {
+      const result = await otplib.verify({ token: String(code), secret });
+      return !!(result && result.valid);
+    },
+  };
   qrcode = require("qrcode");
 } catch (e) {
   console.warn("[auth] otplib/qrcode not installed — 2FA disabled until npm install:", e.message);
@@ -662,7 +673,7 @@ router.post("/2fa/verify-login", loginLimiter, async (req, res) => {
     if (!user.twoFA || !user.twoFA.enabled || !user.twoFA.secret) {
       return res.status(400).json({ error: "2FA is not enabled for this account" });
     }
-    const ok = authenticator.check(code, user.twoFA.secret);
+    const ok = await authenticator.check(code, user.twoFA.secret);
     if (!ok) {
       return res.status(401).json({ error: "Invalid authentication code" });
     }
@@ -731,7 +742,7 @@ router.post("/2fa/enable", protect, async (req, res) => {
     if (!user || !user.twoFA || !user.twoFA.tempSecret) {
       return res.status(400).json({ error: "Start 2FA setup first" });
     }
-    const ok = authenticator.check(code, user.twoFA.tempSecret);
+    const ok = await authenticator.check(code, user.twoFA.tempSecret);
     if (!ok) return res.status(401).json({ error: "Invalid authentication code" });
     user.twoFA.enabled = true;
     user.twoFA.secret = user.twoFA.tempSecret;
@@ -756,7 +767,7 @@ router.post("/2fa/disable", protect, async (req, res) => {
       return res.status(401).json({ error: "Incorrect password" });
     }
     if (user.twoFA && user.twoFA.enabled && user.twoFA.secret && authenticator) {
-      if (!code || !authenticator.check(code, user.twoFA.secret)) {
+      if (!code || !(await authenticator.check(code, user.twoFA.secret))) {
         return res.status(401).json({ error: "Invalid authentication code" });
       }
     }
