@@ -783,7 +783,8 @@ router.get("/public-config", (req, res) => {
 // Google OAuth start
 router.get("/google", (req, res, next) => {
   if (!isGoogleConfigured()) {
-    return res.status(503).send("Google sign-in is not configured on this server.");
+    const frontendBase = String(process.env.CLIENT_URL || "").trim().replace(/\/$/, "");
+    return res.redirect((frontendBase || "") + "/pages/login.html?error=google_disabled");
   }
   return googlePassport.authenticate("google", {
     scope: ["profile", "email"],
@@ -797,27 +798,33 @@ router.get(
   "/google/callback",
   (req, res, next) => {
     if (!isGoogleConfigured()) {
-      return res.redirect("/pages/login.html?error=google_disabled");
+      const frontendBase = String(process.env.CLIENT_URL || "").trim().replace(/\/$/, "");
+      return res.redirect((frontendBase || "") + "/pages/login.html?error=google_disabled");
     }
     googlePassport.authenticate("google", {
       session: false,
-      failureRedirect: "/pages/login.html?error=google_failed",
+      failureRedirect: (String(process.env.CLIENT_URL || "").trim().replace(/\/$/, "") || "") + "/pages/login.html?error=google_failed",
     })(req, res, next);
   },
   (req, res) => {
     try {
       const user = req.user;
       if (!user) {
-        return res.redirect("/pages/login.html?error=google_failed");
+        const frontendBase = String(process.env.CLIENT_URL || "").trim().replace(/\/$/, "");
+        return res.redirect((frontendBase || "") + "/pages/login.html?error=google_failed");
       }
       const token = signToken(user);
       res.cookie("token", token, SESSION_COOKIE_OPTIONS);
       // Hand token to frontend via short-lived query (also set cookie for same-origin API)
-      const dest = "/pages/account.html?google=1&token=" + encodeURIComponent(token);
+      const frontendBase = String(process.env.CLIENT_URL || "").trim().replace(/\/$/, "");
+      const destination = frontendBase || (req.get("origin") || "");
+      if (!destination) return res.redirect("/pages/login.html?error=google_failed");
+      const dest = destination + "/pages/account.html?google=1&token=" + encodeURIComponent(token);
       return res.redirect(dest);
     } catch (err) {
       console.error("[auth/google/callback]", err);
-      return res.redirect("/pages/login.html?error=google_failed");
+      const frontendBase = String(process.env.CLIENT_URL || "").trim().replace(/\/$/, "");
+      return res.redirect((frontendBase || "") + "/pages/login.html?error=google_failed");
     }
   }
 );

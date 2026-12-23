@@ -99,6 +99,21 @@
     (function () {
       var errorBox = document.getElementById("pageError");
       var successBox = document.getElementById("pageSuccess");
+      // Google OAuth returns a short-lived JWT in the callback URL; store it, then remove it from the address bar.
+      var callbackParams = new URLSearchParams(window.location.search);
+      var callbackToken = callbackParams.get("token");
+      var googleCallbackSuccess = callbackParams.get("google") === "1";
+      if (callbackToken) {
+        window.ShopiLotsAPI.setAuth(callbackToken, window.ShopiLotsAPI.getUser());
+        callbackParams.delete("token");
+        callbackParams.delete("google");
+        var cleanQuery = callbackParams.toString();
+        window.history.replaceState({}, document.title, window.location.pathname + (cleanQuery ? "?" + cleanQuery : "") + window.location.hash);
+      }
+      if (googleCallbackSuccess) {
+        successBox.textContent = "You signed in successfully with Google.";
+        successBox.hidden = false;
+      }
 
       function showError(message) {
         errorBox.textContent = message;
