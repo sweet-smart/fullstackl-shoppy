@@ -2198,23 +2198,17 @@ p { margin-bottom: 0.75rem; }
 
 /* Password controls are added by the shared API bootstrap. */
 .password-field {
-  display: block;
-}
-
-.password-input-wrap {
   position: relative;
-  display: block;
 }
 
-.password-field .form-control,
-.password-input-wrap .form-control {
-  padding-right: 2.85rem;
+.password-field .form-control {
+  padding-right: 2.8rem;
 }
 
 .password-toggle {
   position: absolute;
   top: 50%;
-  right: 0.55rem;
+  right: 0.6rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2227,7 +2221,6 @@ p { margin-bottom: 0.75rem; }
   border-radius: 6px;
   cursor: pointer;
   transform: translateY(-50%);
-  z-index: 2;
 }
 
 .password-toggle:hover,
@@ -3736,17 +3729,7 @@ body.visual-search-open {
   border-radius: 4px;
   vertical-align: middle;
 }
-#productSaleBadge, .pdp-sale-badge {
-  display: inline-block;
-  background: #e6007e;
-  color: #fff;
-  font-size: 0.8rem;
-  font-weight: 700;
-  padding: 3px 8px;
-  border-radius: 6px;
-  margin-left: 6px;
-  vertical-align: middle;
-}
+/* sale badge styles moved to .pdp-sale-badge block below */
 
 /* Vertical colour swatches on product cards (lower-left) */
 .card-colour-swatches {
@@ -4018,4 +4001,112 @@ body.has-hero-campaign .site-header .header-bar {
   gap: 2px;
   margin: 0 0 0.5rem;
   max-width: 100%;
+}
+
+
+/* ---------- PDP highlighted discount price bar ---------- */
+.pdp-price-bar {
+  display: block;
+  border-radius: 14px;
+  padding: 0.85rem 1rem;
+  background: linear-gradient(135deg, #fff0f7 0%, #ffe4f1 45%, #ffd6ea 100%);
+  background-size: 200% 200%;
+  border: 1px solid rgba(230, 0, 126, 0.18);
+  box-shadow: 0 6px 18px rgba(230, 0, 126, 0.08);
+  animation: pdpPriceBarIn 0.45s ease-out both, pdpPriceBarShift 8s ease-in-out infinite;
+}
+.pdp-price-bar[data-on-sale="0"] {
+  background: #f8f8f8;
+  border-color: rgba(0, 0, 0, 0.06);
+  box-shadow: none;
+  animation: pdpPriceBarIn 0.35s ease-out both;
+}
+.pdp-price-bar-inner {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 0.55rem 0.85rem;
+  position: relative;
+}
+.pdp-price-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+.pdp-old-price,
+.product-old-price {
+  display: inline-block;
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: #8a8a8a;
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: #9a9a9a;
+}
+.pdp-current-price,
+#productPrice.pdp-current-price {
+  font-size: 1.55rem;
+  font-weight: 800;
+  color: #111;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.pdp-price-bar[data-on-sale="1"] .pdp-current-price {
+  color: #c4006a;
+}
+.pdp-sale-badge,
+#productSaleBadge.pdp-sale-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  top: -0.15rem;
+  margin-left: 0;
+  padding: 0.28rem 0.55rem;
+  border-radius: 999px;
+  background: #e6007e;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  box-shadow: 0 4px 12px rgba(230, 0, 126, 0.35);
+  animation: pdpBadgeFloat 2.8s ease-in-out infinite;
+  white-space: nowrap;
+}
+.pdp-sale-badge[hidden],
+#productSaleBadge[hidden] {
+  display: none !important;
+}
+
+@keyframes pdpPriceBarIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes pdpPriceBarShift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+@keyframes pdpBadgeFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pdp-price-bar,
+  .pdp-sale-badge,
+  #productSaleBadge.pdp-sale-badge {
+    animation: none !important;
+  }
+}
+
+@media (max-width: 576px) {
+  .pdp-current-price,
+  #productPrice.pdp-current-price {
+    font-size: 1.35rem;
+  }
+  .pdp-price-bar {
+    padding: 0.75rem 0.85rem;
+  }
 }

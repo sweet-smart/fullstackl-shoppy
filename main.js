@@ -508,25 +508,54 @@
       document.getElementById("productTitle").textContent = product.title;
       const priceEl = document.getElementById("productPrice");
       const nairaPrice = Number(product.priceKobo) / 100;
-      priceEl.dataset.naira = String(nairaPrice);
-      priceEl.textContent = ShopiLotsAPI.formatNaira(nairaPrice);
-
-      const oldPrice = document.getElementById("productOldPrice");
-      const saleBadge = document.getElementById("productSaleBadge");
-      if (product.oldPriceKobo && Number(product.oldPriceKobo) > Number(product.priceKobo)) {
-        oldPrice.textContent = ShopiLotsAPI.formatNaira(Number(product.oldPriceKobo) / 100);
-        oldPrice.hidden = false;
-        const pct = Math.round(
-          ((Number(product.oldPriceKobo) - Number(product.priceKobo)) / Number(product.oldPriceKobo)) * 100
-        );
-        if (saleBadge && pct > 0) {
-          saleBadge.textContent = "-" + pct + "%";
-          saleBadge.hidden = false;
-        }
-      } else if (oldPrice) {
-        oldPrice.textContent = "";
-        oldPrice.hidden = true;
+      if (priceEl) {
+        priceEl.dataset.naira = String(nairaPrice);
+        priceEl.textContent = ShopiLotsAPI.formatNaira(nairaPrice);
       }
+
+      /** Update PDP price bar: current, strikethrough original, % OFF badge */
+      const updatePdpPricing = (priceKobo, oldPriceKobo) => {
+        const priceNode = document.getElementById("productPrice");
+        const oldNode = document.getElementById("productOldPrice");
+        const badgeNode = document.getElementById("productSaleBadge");
+        const bar = document.getElementById("productPriceBar");
+        const current = Number(priceKobo) || 0;
+        const original = Number(oldPriceKobo) || 0;
+        if (priceNode) {
+          priceNode.dataset.naira = String(current / 100);
+          priceNode.textContent = ShopiLotsAPI.formatNaira(current / 100);
+        }
+        const onSale = original > current && original > 0 && current >= 0;
+        if (onSale) {
+          const pct = Math.round(((original - current) / original) * 100);
+          if (oldNode) {
+            oldNode.textContent = ShopiLotsAPI.formatNaira(original / 100);
+            oldNode.hidden = false;
+          }
+          if (badgeNode) {
+            if (pct > 0) {
+              badgeNode.textContent = "-" + pct + "% OFF";
+              badgeNode.hidden = false;
+            } else {
+              badgeNode.textContent = "";
+              badgeNode.hidden = true;
+            }
+          }
+          if (bar) bar.setAttribute("data-on-sale", "1");
+        } else {
+          if (oldNode) {
+            oldNode.textContent = "";
+            oldNode.hidden = true;
+          }
+          if (badgeNode) {
+            badgeNode.textContent = "";
+            badgeNode.hidden = true;
+          }
+          if (bar) bar.setAttribute("data-on-sale", "0");
+        }
+      };
+      window.__shopilotsUpdatePdpPricing = updatePdpPricing;
+      updatePdpPricing(product.priceKobo, product.oldPriceKobo);
 
       // Shipping info badge (product-specific from admin) — #productShipping on PDP
       const shipEl = document.getElementById("productShipping") || document.getElementById("productShippingInfo");
@@ -560,14 +589,8 @@
           shipEl.textContent = "Shipping information currently unavailable.";
         }
       }
-      // Ensure sale badge uses % OFF wording
-      const saleBadgeEl = document.getElementById("productSaleBadge");
-      if (saleBadgeEl && !saleBadgeEl.hidden && saleBadgeEl.textContent && !/OFF/i.test(saleBadgeEl.textContent)) {
-        saleBadgeEl.textContent = saleBadgeEl.textContent.replace(/%.*/, "% OFF").replace(/^([0-9]+)$/, "$1% OFF");
-        if (!/%/.test(saleBadgeEl.textContent)) {
-          /* keep */
-        }
-      }
+      // Sale badge wording handled by updatePdpPricing
+
 
       // Gallery — horizontal track slider (native-style swipe)
       let activeImageIndex = 0;
@@ -969,8 +992,19 @@
         addButton.dataset.shopilotsVariantId = variant.shopilotsVariantId || "";
         addButton.dataset.variantName = variant.variantName || variant.variantKey || "";
         addButton.dataset.image = isProductImage(variant.imageUrl) ? variant.imageUrl : images[0];
-        document.getElementById("productPrice").textContent =
-          ShopiLotsAPI.formatNaira(priceKobo / 100);
+        // Prefer variant-specific compare-at when present; else product-level oldPriceKobo
+        const variantOld =
+          variant.oldPriceKobo != null
+            ? Number(variant.oldPriceKobo)
+            : product.oldPriceKobo != null
+              ? Number(product.oldPriceKobo)
+              : null;
+        if (typeof window.__shopilotsUpdatePdpPricing === "function") {
+          window.__shopilotsUpdatePdpPricing(priceKobo, variantOld);
+        } else {
+          const pe = document.getElementById("productPrice");
+          if (pe) pe.textContent = ShopiLotsAPI.formatNaira(priceKobo / 100);
+        }
         if (isProductImage(variant.imageUrl)) {
           const idx = images.indexOf(variant.imageUrl);
           setMainImage(variant.imageUrl, idx >= 0 ? idx : activeImageIndex);

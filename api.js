@@ -325,6 +325,14 @@ function getApiBase() {
       request("/api/auth/reset-password", { method: "POST", body }),
 
     login: (body) => request("/api/auth/login", { method: "POST", body }),
+    verify2FALogin: (body) =>
+      request("/api/auth/2fa/verify-login", { method: "POST", body }),
+    get2FAStatus: () => request("/api/auth/2fa/status"),
+    setup2FA: () => request("/api/auth/2fa/setup", { method: "POST", body: {} }),
+    enable2FA: (code) =>
+      request("/api/auth/2fa/enable", { method: "POST", body: { code } }),
+    disable2FA: (body) =>
+      request("/api/auth/2fa/disable", { method: "POST", body }),
     me: () => request("/api/auth/me"),
     updateProfile: (body) => request("/api/auth/profile", { method: "PATCH", body }),
     addAddress: (body) => request("/api/auth/addresses", { method: "POST", body }),

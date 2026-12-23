@@ -5,6 +5,15 @@ const { signToken, protect } = require("../middleware/auth");
 const { validate } = require("../middleware/validate");
 const { loginLimiter } = require("../middleware/rateLimit");
 const crypto = require("crypto");
+const jwt = require("jsonwebtoken");
+let authenticator = null;
+let qrcode = null;
+try {
+  authenticator = require("otplib").authenticator;
+  qrcode = require("qrcode");
+} catch (e) {
+  console.warn("[auth] otplib/qrcode not installed — 2FA disabled until npm install:", e.message);
+}
 
 let sendVerificationCodeEmail = async () => {};
 let sendWelcomeEmail = async () => {};
@@ -450,6 +459,21 @@ router.post(
       const needsPhone =
         user.role === "customer" && user.phone && !user.phoneVerified && !user.email;
 
+      // TOTP 2FA challenge before issuing a full session
+      if (user.twoFA && user.twoFA.enabled && user.twoFA.secret) {
+        const pendingToken = jwt.sign(
+          { sub: user._id.toString(), purpose: "2fa_pending" },
+          process.env.JWT_SECRET || "dev_secret_change_me",
+          { expiresIn: "5m" }
+        );
+        return res.json({
+          requires2FA: true,
+          pendingToken,
+          requiresEmailVerification: !!needsEmail,
+          requiresPhoneVerification: !!needsPhone,
+        });
+      }
+
       const token = signToken(user);
       res.cookie("token", token, SESSION_COOKIE_OPTIONS);
       res.json({
@@ -568,5 +592,157 @@ router.get("/unsubscribe", async (req, res) => {
   }
 });
 
+
+// ---------- TOTP 2FA (Authenticator apps) ----------
+
+function signPending2FA(userId) {
+  return jwt.sign(
+    { sub: String(userId), purpose: "2fa_pending" },
+    process.env.JWT_SECRET || "dev_secret_change_me",
+    { expiresIn: "5m" }
+  );
+}
+
+function verifyPending2FA(token) {
+  const payload = jwt.verify(token, process.env.JWT_SECRET || "dev_secret_change_me");
+  if (!payload || payload.purpose !== "2fa_pending" || !payload.sub) {
+    throw new Error("Invalid pending token");
+  }
+  return payload;
+}
+
+// POST /api/auth/2fa/verify-login  { pendingToken, code }
+router.post("/2fa/verify-login", loginLimiter, async (req, res) => {
+  try {
+    if (!authenticator) {
+      return res.status(503).json({ error: "2FA is not available on this server (otplib missing)." });
+    }
+    const pendingToken = String(req.body.pendingToken || "").trim();
+    const code = String(req.body.code || "").trim().replace(/\s/g, "");
+    if (!pendingToken || !code) {
+      return res.status(400).json({ error: "pendingToken and code are required" });
+    }
+    let payload;
+    try {
+      payload = verifyPending2FA(pendingToken);
+    } catch (_) {
+      return res.status(401).json({ error: "2FA session expired. Please log in again." });
+    }
+    const user = await User.findById(payload.sub);
+    if (!user || !user.isActive) {
+      return res.status(401).json({ error: "User not found or inactive" });
+    }
+    if (!user.twoFA || !user.twoFA.enabled || !user.twoFA.secret) {
+      return res.status(400).json({ error: "2FA is not enabled for this account" });
+    }
+    const ok = authenticator.check(code, user.twoFA.secret);
+    if (!ok) {
+      return res.status(401).json({ error: "Invalid authentication code" });
+    }
+    const needsEmail =
+      user.role === "customer" && user.email && !user.emailVerified;
+    const token = signToken(user);
+    res.cookie("token", token, SESSION_COOKIE_OPTIONS);
+    res.json({
+      token,
+      user: user.toSafeJSON(),
+      requiresEmailVerification: !!needsEmail,
+    });
+  } catch (err) {
+    console.error("[auth/2fa/verify-login]", err);
+    res.status(500).json({ error: "2FA verification failed" });
+  }
+});
+
+// GET /api/auth/2fa/status
+router.get("/2fa/status", protect, async (req, res) => {
+  const enabled = !!(req.user.twoFA && req.user.twoFA.enabled);
+  res.json({ enabled, available: !!authenticator });
+});
+
+// POST /api/auth/2fa/setup — generate QR + temp secret (must be logged in)
+router.post("/2fa/setup", protect, async (req, res) => {
+  try {
+    if (!authenticator || !qrcode) {
+      return res.status(503).json({
+        error: "2FA packages not installed. Run: npm install otplib qrcode",
+      });
+    }
+    const user = await User.findById(req.user._id);
+    if (!user) return res.status(404).json({ error: "User not found" });
+    const secret = authenticator.generateSecret();
+    const label = user.email || user.phone || user.name || String(user._id);
+    const uri = authenticator.keyuri(label, "ShopiLots", secret);
+    const image = await qrcode.toDataURL(uri);
+    user.twoFA = user.twoFA || {};
+    user.twoFA.tempSecret = secret;
+    // keep existing enabled/secret until confirmed
+    await user.save();
+    res.json({
+      success: true,
+      image,
+      // Manual entry fallback (not the final secret until confirmed)
+      manualEntryKey: secret,
+      issuer: "ShopiLots",
+      account: label,
+    });
+  } catch (err) {
+    console.error("[auth/2fa/setup]", err);
+    res.status(500).json({ error: "Could not start 2FA setup" });
+  }
+});
+
+// POST /api/auth/2fa/enable  { code } — confirm temp secret
+router.post("/2fa/enable", protect, async (req, res) => {
+  try {
+    if (!authenticator) {
+      return res.status(503).json({ error: "2FA is not available on this server" });
+    }
+    const code = String(req.body.code || "").trim().replace(/\s/g, "");
+    if (!code) return res.status(400).json({ error: "Authentication code required" });
+    const user = await User.findById(req.user._id);
+    if (!user || !user.twoFA || !user.twoFA.tempSecret) {
+      return res.status(400).json({ error: "Start 2FA setup first" });
+    }
+    const ok = authenticator.check(code, user.twoFA.tempSecret);
+    if (!ok) return res.status(401).json({ error: "Invalid authentication code" });
+    user.twoFA.enabled = true;
+    user.twoFA.secret = user.twoFA.tempSecret;
+    user.twoFA.tempSecret = null;
+    user.twoFA.enabledAt = new Date();
+    await user.save();
+    res.json({ success: true, user: user.toSafeJSON() });
+  } catch (err) {
+    console.error("[auth/2fa/enable]", err);
+    res.status(500).json({ error: "Could not enable 2FA" });
+  }
+});
+
+// POST /api/auth/2fa/disable  { password, code? }
+router.post("/2fa/disable", protect, async (req, res) => {
+  try {
+    const password = String(req.body.password || "");
+    const code = String(req.body.code || "").trim().replace(/\s/g, "");
+    const user = await User.findById(req.user._id);
+    if (!user) return res.status(404).json({ error: "User not found" });
+    if (!(await user.comparePassword(password))) {
+      return res.status(401).json({ error: "Incorrect password" });
+    }
+    if (user.twoFA && user.twoFA.enabled && user.twoFA.secret && authenticator) {
+      if (!code || !authenticator.check(code, user.twoFA.secret)) {
+        return res.status(401).json({ error: "Invalid authentication code" });
+      }
+    }
+    user.twoFA = { enabled: false, secret: null, tempSecret: null };
+    await user.save();
+    res.json({ success: true, user: user.toSafeJSON() });
+  } catch (err) {
+    console.error("[auth/2fa/disable]", err);
+    res.status(500).json({ error: "Could not disable 2FA" });
+  }
+});
+
+
 module.exports = router;
+
 

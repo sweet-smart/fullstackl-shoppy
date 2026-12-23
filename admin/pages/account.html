@@ -83,6 +83,52 @@
             </div>
           </div>
         </section>
+
+        <section class="col-12" aria-labelledby="securityHeading">
+          <div class="card p-4">
+            <h2 class="h5 mb-2" id="securityHeading">Security · Two-factor authentication</h2>
+            <p class="text-muted small mb-3">
+              Protect your account with an authenticator app (Google Authenticator, Authy, Microsoft Authenticator, etc.).
+            </p>
+            <p id="twoFAStatus" class="small mb-3">Checking status…</p>
+            <p id="twoFAMsg" class="small" role="status" hidden></p>
+            <div id="twoFAActions" class="d-flex flex-wrap gap-2 mb-3">
+              <button type="button" class="btn btn-primary btn-sm" id="twoFASetupBtn">Enable 2FA</button>
+              <button type="button" class="btn btn-outline btn-sm" id="twoFADisableBtn" hidden>Disable 2FA</button>
+            </div>
+            <div id="twoFASetupPanel" hidden>
+              <p class="small">Scan this QR code with your authenticator app, then enter the 6-digit code to confirm.</p>
+              <div class="mb-3 text-center">
+                <img id="twoFAQR" alt="2FA QR code" style="max-width:200px;height:auto;border-radius:8px;background:#fff;padding:8px;" />
+              </div>
+              <p class="small text-muted">Or enter this key manually: <code id="twoFAManual"></code></p>
+              <div class="row g-2 align-items-end mb-2">
+                <div class="col-sm-6">
+                  <label class="form-label" for="twoFAEnableCode">Confirmation code</label>
+                  <input class="form-control" id="twoFAEnableCode" inputmode="numeric" maxlength="8" autocomplete="one-time-code" />
+                </div>
+                <div class="col-sm-auto">
+                  <button type="button" class="btn btn-primary" id="twoFAConfirmBtn">Confirm &amp; enable</button>
+                </div>
+              </div>
+            </div>
+            <div id="twoFADisablePanel" hidden class="mt-2">
+              <div class="row g-2">
+                <div class="col-sm-4">
+                  <label class="form-label" for="twoFADisablePassword">Password</label>
+                  <input class="form-control" type="password" id="twoFADisablePassword" autocomplete="current-password" />
+                </div>
+                <div class="col-sm-4">
+                  <label class="form-label" for="twoFADisableCode">Authenticator code</label>
+                  <input class="form-control" id="twoFADisableCode" inputmode="numeric" maxlength="8" />
+                </div>
+                <div class="col-sm-auto align-self-end">
+                  <button type="button" class="btn btn-outline text-danger" id="twoFADisableConfirm">Confirm disable</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
   </main>
@@ -207,7 +253,102 @@
         }
       });
 
-      loadProfile();
+      function setTwoFAMessage(text, isError) {
+        var el = document.getElementById("twoFAMsg");
+        if (!text) {
+          el.hidden = true;
+          el.textContent = "";
+          return;
+        }
+        el.textContent = text;
+        el.className = "small " + (isError ? "text-danger" : "text-success");
+        el.hidden = false;
+      }
+
+      async function refreshTwoFAStatus() {
+        var statusEl = document.getElementById("twoFAStatus");
+        var setupBtn = document.getElementById("twoFASetupBtn");
+        var disableBtn = document.getElementById("twoFADisableBtn");
+        try {
+          var st = await ShopiLotsAPI.get2FAStatus();
+          if (!st.available) {
+            statusEl.textContent =
+              "2FA packages are not installed on the server yet. Ask the admin to run npm install otplib qrcode.";
+            setupBtn.disabled = true;
+            return;
+          }
+          if (st.enabled) {
+            statusEl.textContent = "Status: Enabled — you will be asked for a code at login.";
+            setupBtn.hidden = true;
+            disableBtn.hidden = false;
+          } else {
+            statusEl.textContent = "Status: Off — enable 2FA for stronger account protection.";
+            setupBtn.hidden = false;
+            setupBtn.disabled = false;
+            disableBtn.hidden = true;
+          }
+        } catch (e) {
+          statusEl.textContent = e.message || "Could not load 2FA status.";
+        }
+      }
+
+      document.getElementById("twoFASetupBtn").addEventListener("click", async function () {
+        setTwoFAMessage("");
+        this.disabled = true;
+        try {
+          var result = await ShopiLotsAPI.setup2FA();
+          document.getElementById("twoFAQR").src = result.image;
+          document.getElementById("twoFAManual").textContent = result.manualEntryKey || "";
+          document.getElementById("twoFASetupPanel").hidden = false;
+          document.getElementById("twoFADisablePanel").hidden = true;
+          setTwoFAMessage("Scan the QR code, then enter the code from your app.");
+        } catch (e) {
+          setTwoFAMessage(e.message || "Could not start 2FA setup.", true);
+          this.disabled = false;
+        }
+      });
+
+      document.getElementById("twoFAConfirmBtn").addEventListener("click", async function () {
+        setTwoFAMessage("");
+        this.disabled = true;
+        try {
+          await ShopiLotsAPI.enable2FA(document.getElementById("twoFAEnableCode").value.trim());
+          document.getElementById("twoFASetupPanel").hidden = true;
+          setTwoFAMessage("Two-factor authentication is now enabled.");
+          await refreshTwoFAStatus();
+        } catch (e) {
+          setTwoFAMessage(e.message || "Invalid code.", true);
+        } finally {
+          this.disabled = false;
+        }
+      });
+
+      document.getElementById("twoFADisableBtn").addEventListener("click", function () {
+        document.getElementById("twoFADisablePanel").hidden = false;
+        document.getElementById("twoFASetupPanel").hidden = true;
+      });
+
+      document.getElementById("twoFADisableConfirm").addEventListener("click", async function () {
+        setTwoFAMessage("");
+        this.disabled = true;
+        try {
+          await ShopiLotsAPI.disable2FA({
+            password: document.getElementById("twoFADisablePassword").value,
+            code: document.getElementById("twoFADisableCode").value.trim()
+          });
+          document.getElementById("twoFADisablePanel").hidden = true;
+          setTwoFAMessage("Two-factor authentication has been disabled.");
+          await refreshTwoFAStatus();
+        } catch (e) {
+          setTwoFAMessage(e.message || "Could not disable 2FA.", true);
+        } finally {
+          this.disabled = false;
+        }
+      });
+
+      loadProfile().then(function () {
+        refreshTwoFAStatus();
+      });
     })();
   </script>
 </body>

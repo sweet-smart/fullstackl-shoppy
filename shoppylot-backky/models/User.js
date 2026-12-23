@@ -64,6 +64,14 @@ const userSchema = new mongoose.Schema(
     passwordResetExpires: Date,
     passwordResetVia: { type: String, enum: ["email", "phone", null], default: null },
 
+    // TOTP 2FA (authenticator apps — Google Authenticator, Authy, etc.)
+    twoFA: {
+      enabled: { type: Boolean, default: false },
+      secret: { type: String, default: null }, // confirmed secret
+      tempSecret: { type: String, default: null }, // pending setup
+      enabledAt: Date,
+    },
+
     // Marketing (opt-in only)
     marketingOptIn: { type: Boolean, default: false },
     marketingOptInAt: Date,
@@ -100,6 +108,7 @@ userSchema.methods.toSafeJSON = function () {
     wishlist: this.wishlist,
     emailVerified: !!this.emailVerified,
     phoneVerified: !!this.phoneVerified,
+    twoFAEnabled: !!(this.twoFA && this.twoFA.enabled),
     marketingOptIn: !!this.marketingOptIn,
     createdAt: this.createdAt,
   };

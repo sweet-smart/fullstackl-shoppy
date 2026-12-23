@@ -16,7 +16,7 @@ function formatNaira(kobo) {
 }
 
 async function sendVerificationCodeEmail(user, code) {
-  const subject = "Your ShopiLots verification code";
+  const subject = "Verify Your ShopiLots Account";
   const text = `Hi ${user.name || "there"},\n\nYour verification code is: ${code}\n\nIt expires in 10 minutes.\n\n— ShopiLots`;
   const html = wrapHtml(
     "Verify your email",
@@ -29,7 +29,7 @@ async function sendVerificationCodeEmail(user, code) {
 }
 
 async function sendWelcomeEmail(user) {
-  const subject = "Welcome to ShopiLots";
+  const subject = "Welcome to ShopiLots!";
   const name = user.name || "there";
   const text =
     `Hi ${name},\n\n` +

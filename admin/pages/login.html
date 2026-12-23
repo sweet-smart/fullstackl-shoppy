@@ -16,9 +16,10 @@
   <main class="page-content">
     <div class="container-fluid-custom py-4">
       <div class="auth-card">
-        <h1 class="h3">Welcome back</h1>
-        <p class="text-muted small mb-3">Log in with your email or phone number and password.</p>
+        <h1 class="h3" id="loginTitle">Welcome back</h1>
+        <p class="text-muted small mb-3" id="loginSubtitle">Log in with your email or phone number and password.</p>
         <p id="authError" class="text-danger small" role="alert" hidden></p>
+
         <form id="loginForm" novalidate>
           <div class="mb-3">
             <label class="form-label" for="identifier">Email or phone</label>
@@ -38,6 +39,17 @@
           <button class="btn btn-primary w-100 mb-3" type="submit" id="loginButton">Log in</button>
           <p class="text-center small mb-0">New here? <a href="/pages/register.html">Create an account</a></p>
         </form>
+
+        <form id="twoFAForm" novalidate hidden>
+          <p class="small text-muted">Enter the 6-digit code from your authenticator app.</p>
+          <div class="mb-3">
+            <label class="form-label" for="twoFACode">Authentication code</label>
+            <input class="form-control" id="twoFACode" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required placeholder="000000" />
+          </div>
+          <button class="btn btn-primary w-100 mb-2" type="submit" id="twoFAButton">Verify &amp; continue</button>
+          <button class="btn btn-outline w-100" type="button" id="twoFABack">Back to login</button>
+        </form>
+
         <p class="text-center small mt-3 mb-0">Store administrator? <a href="/admin/login.html">Admin sign in</a></p>
       </div>
     </div>
@@ -45,6 +57,8 @@
   <script src="/api.js"></script>
   <script>
     (function () {
+      var pendingToken = "";
+
       function getNextPage() {
         var next = new URLSearchParams(window.location.search).get("next");
         if (!next) return null;
@@ -52,6 +66,19 @@
         return target.origin === window.location.origin
           ? target.pathname + target.search + target.hash
           : null;
+      }
+
+      function finishLogin(result) {
+        ShopiLotsAPI.setAuth(result.token, result.user);
+        if (result.requiresEmailVerification) {
+          window.location.assign("/pages/verify-email.html");
+          return;
+        }
+        var destination = getNextPage();
+        window.location.assign(
+          destination ||
+            (result.user.role === "admin" ? "/admin/dashboard.html" : "/pages/account.html")
+        );
       }
 
       document.getElementById("loginForm").addEventListener("submit", async function (event) {
@@ -63,26 +90,56 @@
         var id = document.getElementById("identifier").value.trim();
         var password = document.getElementById("password").value;
         try {
-          var payload = { password: password };
+          var payload = { password: password, identifier: id };
           if (id.indexOf("@") >= 0) payload.email = id;
           else payload.phone = id;
-          payload.identifier = id;
           var result = await ShopiLotsAPI.login(payload);
-          ShopiLotsAPI.setAuth(result.token, result.user);
-          if (result.requiresEmailVerification) {
-            window.location.assign("/pages/verify-email.html");
+          if (result.requires2FA && result.pendingToken) {
+            pendingToken = result.pendingToken;
+            document.getElementById("loginForm").hidden = true;
+            document.getElementById("twoFAForm").hidden = false;
+            document.getElementById("loginTitle").textContent = "Two-factor authentication";
+            document.getElementById("loginSubtitle").textContent =
+              "Your account is protected with an authenticator app.";
+            document.getElementById("twoFACode").focus();
+            button.disabled = false;
             return;
           }
-          var destination = getNextPage();
-          window.location.assign(
-            destination ||
-              (result.user.role === "admin" ? "/admin/dashboard.html" : "/pages/account.html")
-          );
+          finishLogin(result);
         } catch (err) {
           error.textContent = err.message || "Login failed. Please try again.";
           error.hidden = false;
           button.disabled = false;
         }
+      });
+
+      document.getElementById("twoFAForm").addEventListener("submit", async function (event) {
+        event.preventDefault();
+        var button = document.getElementById("twoFAButton");
+        var error = document.getElementById("authError");
+        button.disabled = true;
+        error.hidden = true;
+        try {
+          var result = await ShopiLotsAPI.verify2FALogin({
+            pendingToken: pendingToken,
+            code: document.getElementById("twoFACode").value.trim()
+          });
+          finishLogin(result);
+        } catch (err) {
+          error.textContent = err.message || "Invalid code. Try again.";
+          error.hidden = false;
+          button.disabled = false;
+        }
+      });
+
+      document.getElementById("twoFABack").addEventListener("click", function () {
+        pendingToken = "";
+        document.getElementById("twoFAForm").hidden = true;
+        document.getElementById("loginForm").hidden = false;
+        document.getElementById("loginTitle").textContent = "Welcome back";
+        document.getElementById("loginSubtitle").textContent =
+          "Log in with your email or phone number and password.";
+        document.getElementById("authError").hidden = true;
       });
     })();
   </script>

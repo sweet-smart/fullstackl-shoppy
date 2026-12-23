@@ -53,9 +53,14 @@
         </div>
         <div class="col-lg-6">
           <h1 class="h3" id="productTitle"></h1>
-          <div class="d-flex align-items-center gap-2 mb-3">
-            <span class="product-price fs-4" id="productPrice"></span>
-            <span class="product-old-price" id="productOldPrice"></span>
+          <div class="pdp-price-bar mb-3" id="productPriceBar" data-on-sale="0">
+            <div class="pdp-price-bar-inner">
+              <div class="pdp-price-main">
+                <span class="product-old-price pdp-old-price" id="productOldPrice" hidden></span>
+                <span class="product-price pdp-current-price" id="productPrice"></span>
+              </div>
+              <span class="pdp-sale-badge" id="productSaleBadge" hidden aria-label="Discount"></span>
+            </div>
           </div>
           <p class="text-muted small mb-3" id="productSupplier" hidden></p>
 <!-- Colour thumbnails -->
