@@ -29,7 +29,8 @@ const userSchema = new mongoose.Schema(
       trim: true,
       default: undefined,
     },
-    passwordHash: { type: String, required: true },
+    passwordHash: { type: String, required: false },
+    googleId: { type: String, unique: true, sparse: true, trim: true },
     role: { type: String, enum: ["customer", "admin"], default: "customer" },
     // E.164 phone e.g. +2348012345678 — unique sparse
     phone: {
@@ -81,6 +82,7 @@ const userSchema = new mongoose.Schema(
 );
 
 userSchema.methods.comparePassword = async function (plain) {
+  if (!this.passwordHash) return false;
   return bcrypt.compare(plain, this.passwordHash);
 };
 
@@ -109,6 +111,7 @@ userSchema.methods.toSafeJSON = function () {
     emailVerified: !!this.emailVerified,
     phoneVerified: !!this.phoneVerified,
     twoFAEnabled: !!(this.twoFA && this.twoFA.enabled),
+    hasGoogle: !!this.googleId,
     marketingOptIn: !!this.marketingOptIn,
     createdAt: this.createdAt,
   };

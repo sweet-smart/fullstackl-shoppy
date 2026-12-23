@@ -190,6 +190,21 @@
         table.hidden = false;
       }
 
+      // Capture Google OAuth token from redirect query
+      (function captureGoogleToken() {
+        try {
+          var params = new URLSearchParams(window.location.search);
+          var token = params.get("token");
+          if (token) {
+            ShopiLotsAPI.setAuth(token, null);
+            params.delete("token");
+            params.delete("google");
+            var clean = window.location.pathname + (params.toString() ? "?" + params.toString() : "");
+            window.history.replaceState({}, "", clean);
+          }
+        } catch (_) {}
+      })();
+
       async function loadProfile() {
         try {
           var result = await ShopiLotsAPI.me();

@@ -113,6 +113,14 @@ app.use(
 
 app.use(cookieParser());
 
+// Passport (Google OAuth) — no server session required when using JWT cookies
+try {
+  const { passport } = require("./services/googleAuth");
+  app.use(passport.initialize());
+} catch (e) {
+  console.warn("[app] passport not available:", e.message);
+}
+
 // ==========================================
 // PAYSTACK WEBHOOK
 // ==========================================

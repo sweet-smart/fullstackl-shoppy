@@ -3,6 +3,22 @@ const { body } = require("express-validator");
 const User = require("../models/User");
 const { signToken, protect } = require("../middleware/auth");
 const { validate } = require("../middleware/validate");
+const {
+  requireRecaptcha,
+  isRecaptchaConfigured,
+  getSiteKey,
+} = require("../services/recaptcha");
+const {
+  isGoogleConfigured,
+  configureGoogleStrategy,
+  passport: googlePassport,
+} = require("../services/googleAuth");
+// Initialize Google strategy once when routes load
+try {
+  configureGoogleStrategy();
+} catch (e) {
+  console.warn("[auth] Google strategy init failed:", e.message);
+}
 const { loginLimiter } = require("../middleware/rateLimit");
 const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
@@ -76,6 +92,7 @@ router.post(
     body("marketingOptIn").optional({ nullable: true, checkFalsy: true }),
   ],
   validate,
+  requireRecaptcha,
   async (req, res) => {
     try {
       const name = String(req.body.name || "").trim();
@@ -426,6 +443,7 @@ router.post(
     body("phone").optional({ checkFalsy: true }).isString(),
   ],
   validate,
+  requireRecaptcha,
   async (req, res) => {
     try {
       const password = String(req.body.password || "");
@@ -449,7 +467,16 @@ router.post(
         }
       }
 
-      if (!user || !(await user.comparePassword(password))) {
+      if (!user) {
+        return res.status(401).json({ error: "Invalid email, phone or password" });
+      }
+      if (!user.passwordHash && user.googleId) {
+        return res.status(401).json({
+          error: "This account uses Google sign-in. Please continue with Google.",
+          code: "GOOGLE_ONLY",
+        });
+      }
+      if (!(await user.comparePassword(password))) {
         return res.status(401).json({ error: "Invalid email, phone or password" });
       }
       if (!user.isActive) return res.status(403).json({ error: "Account disabled" });
@@ -743,6 +770,60 @@ router.post("/2fa/disable", protect, async (req, res) => {
 });
 
 
+
+// GET /api/auth/public-config — site keys safe for the browser
+router.get("/public-config", (req, res) => {
+  res.json({
+    recaptchaEnabled: isRecaptchaConfigured(),
+    recaptchaSiteKey: getSiteKey() || "",
+    googleEnabled: isGoogleConfigured(),
+  });
+});
+
+// Google OAuth start
+router.get("/google", (req, res, next) => {
+  if (!isGoogleConfigured()) {
+    return res.status(503).send("Google sign-in is not configured on this server.");
+  }
+  return googlePassport.authenticate("google", {
+    scope: ["profile", "email"],
+    session: false,
+    prompt: "select_account",
+  })(req, res, next);
+});
+
+// Google OAuth callback → JWT cookie + redirect to storefront
+router.get(
+  "/google/callback",
+  (req, res, next) => {
+    if (!isGoogleConfigured()) {
+      return res.redirect("/pages/login.html?error=google_disabled");
+    }
+    googlePassport.authenticate("google", {
+      session: false,
+      failureRedirect: "/pages/login.html?error=google_failed",
+    })(req, res, next);
+  },
+  (req, res) => {
+    try {
+      const user = req.user;
+      if (!user) {
+        return res.redirect("/pages/login.html?error=google_failed");
+      }
+      const token = signToken(user);
+      res.cookie("token", token, SESSION_COOKIE_OPTIONS);
+      // Hand token to frontend via short-lived query (also set cookie for same-origin API)
+      const dest = "/pages/account.html?google=1&token=" + encodeURIComponent(token);
+      return res.redirect(dest);
+    } catch (err) {
+      console.error("[auth/google/callback]", err);
+      return res.redirect("/pages/login.html?error=google_failed");
+    }
+  }
+);
+
+
 module.exports = router;
+
 
 
