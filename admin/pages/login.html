@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -11,44 +12,78 @@
 <body>
   <header class="site-header">
     <div class="container-fluid-custom">
-      <div class="header-top"><a href="/index.html" class="logo">Shopi<span>Lots</span></a></div>
+      <div class="header-top">
+        <a href="/index.html" class="logo">Shopi<span>Lots</span></a>
+      </div>
     </div>
   </header>
+
   <main class="page-content">
     <div class="container-fluid-custom py-4">
       <div class="auth-card">
         <h1 class="h3">Welcome back</h1>
+
         <p id="authError" class="text-danger small" role="alert" hidden></p>
-        <button class="btn btn-outline-dark w-100 mb-3" type="button" id="googleLoginButton" hidden>
+
+        <button class="btn btn-outline-dark w-100 mb-3"
+          type="button" id="googleLoginButton" hidden>
           <strong>G</strong> Continue with Google
         </button>
-        <div id="authDivider" class="text-center text-muted small mb-3" hidden>OR CONTINUE WITH EMAIL</div>
-        <div id="googleUnavailable" class="text-muted small mb-3" hidden>Google sign-in is currently unavailable.</div>
+
+        <div id="authDivider"
+          class="text-center text-muted small mb-3" hidden>
+          OR CONTINUE WITH EMAIL
+        </div>
+
+        <div id="googleUnavailable"
+          class="text-muted small mb-3" hidden>
+          Google sign-in is currently unavailable.
+        </div>
+
         <form id="loginForm">
           <div class="mb-3">
             <label class="form-label" for="email">Email</label>
-            <input class="form-control" id="email" type="email" autocomplete="email" required />
+            <input class="form-control" id="email"
+              type="email" autocomplete="email" required />
           </div>
+
           <div class="mb-3">
             <label class="form-label" for="password">Password</label>
-            <input class="form-control" id="password" type="password" autocomplete="current-password" required />
+            <input class="form-control" id="password"
+              type="password" autocomplete="current-password" required />
           </div>
+
           <div class="mb-3">
             <div id="loginRecaptcha"></div>
-            <div id="loginCaptchaError" class="text-danger small mt-1" role="alert" hidden></div>
+            <div id="loginCaptchaError"
+              class="text-danger small mt-1" role="alert" hidden></div>
           </div>
-          <button class="btn btn-primary w-100 mb-3" type="submit" id="loginButton">Log in</button>
-          <p class="text-center small mb-0">New here? <a href="/pages/register.html">Create an account</a></p>
+
+          <button class="btn btn-primary w-100 mb-3"
+            type="submit" id="loginButton">
+            Log in
+          </button>
+
+          <p class="text-center small mb-0">
+            New here? <a href="/pages/register.html">Create an account</a>
+          </p>
         </form>
-        <p class="text-center small mt-3 mb-0">Store administrator? <a href="/admin/login.html">Admin sign in</a></p>
+
+        <p class="text-center small mt-3 mb-0">
+          Store administrator?
+          <a href="/admin/login.html">Admin sign in</a>
+        </p>
       </div>
     </div>
   </main>
+
   <script src="/api.js"></script>
+
   <script>
     (function () {
       let config = null;
       let captchaWidgetId = null;
+
       const error = document.getElementById("authError");
       const captchaError = document.getElementById("loginCaptchaError");
       const button = document.getElementById("loginButton");
@@ -59,17 +94,30 @@
       }
 
       function renderCaptcha() {
-        if (!config || !config.recaptchaEnabled || !config.recaptchaSiteKey ||
-            !window.grecaptcha || captchaWidgetId !== null) return;
+        if (
+          !config ||
+          !config.recaptchaEnabled ||
+          !config.recaptchaSiteKey ||
+          !window.grecaptcha ||
+          captchaWidgetId !== null
+        ) return;
+
         captchaWidgetId = window.grecaptcha.render("loginRecaptcha", {
           sitekey: config.recaptchaSiteKey,
-          callback: function () { captchaError.hidden = true; },
+
+          callback: function () {
+            captchaError.hidden = true;
+          },
+
           "expired-callback": function () {
-            captchaError.textContent = "Your CAPTCHA expired. Please verify again.";
+            captchaError.textContent =
+              "Your CAPTCHA expired. Please verify again.";
             captchaError.hidden = false;
           },
+
           "error-callback": function () {
-            captchaError.textContent = "CAPTCHA could not load. Please refresh.";
+            captchaError.textContent =
+              "CAPTCHA could not load. Please refresh.";
             captchaError.hidden = false;
           }
         });
@@ -77,55 +125,104 @@
 
       async function initialize() {
         try {
-          config = await ShopiLotsAPI.request("/api/auth/public-config");
+          config = await ShopiLotsAPI.request(
+            "/api/auth/public-config"
+          );
+
           if (config.googleEnabled) {
-            document.getElementById("googleLoginButton").hidden = false;
-            document.getElementById("authDivider").hidden = false;
+            document.getElementById(
+              "googleLoginButton"
+            ).hidden = false;
+
+            document.getElementById(
+              "authDivider"
+            ).hidden = false;
           } else {
-            document.getElementById("googleUnavailable").hidden = false;
+            document.getElementById(
+              "googleUnavailable"
+            ).hidden = false;
           }
 
-          if (config.recaptchaEnabled && config.recaptchaSiteKey) {
+          if (
+            config.recaptchaEnabled &&
+            config.recaptchaSiteKey
+          ) {
             window.shopilotsCustomerCaptchaReady = renderCaptcha;
+
             const script = document.createElement("script");
-            script.src = "https://www.google.com/recaptcha/api.js?onload=shopilotsCustomerCaptchaReady&render=explicit";
+
+            script.src =
+              "https://www.google.com/recaptcha/api.js" +
+              "?onload=shopilotsCustomerCaptchaReady&render=explicit";
+
             script.async = true;
             script.defer = true;
+
             script.onerror = function () {
-              captchaError.textContent = "Google reCAPTCHA could not load. Check your connection.";
+              captchaError.textContent =
+                "Google reCAPTCHA could not load. Check your connection.";
+
               captchaError.hidden = false;
             };
+
             document.head.appendChild(script);
           }
         } catch (err) {
-          showError("Could not load sign-in options. Please refresh and try again.");
+          showError(
+            "Could not load sign-in options. Please refresh and try again."
+          );
         }
       }
 
-      document.getElementById("googleLoginButton").addEventListener("click", function () {
-        window.location.assign(ShopiLotsAPI.base + "/api/auth/google");
+      document.getElementById(
+        "googleLoginButton"
+      ).addEventListener("click", function () {
+        window.location.assign(
+          ShopiLotsAPI.base + "/api/auth/google"
+        );
       });
 
-      document.getElementById("loginForm").addEventListener("submit", async function (event) {
+      document.getElementById(
+        "loginForm"
+      ).addEventListener("submit", async function (event) {
         event.preventDefault();
+
         button.disabled = true;
         error.hidden = true;
         captchaError.hidden = true;
+
         try {
-          if (!config) throw new Error("Authentication settings are still loading.");
+          if (!config) {
+            throw new Error(
+              "Authentication settings are still loading."
+            );
+          }
+
           let recaptchaToken = "";
+
           if (config.recaptchaEnabled) {
-            if (captchaWidgetId === null || !window.grecaptcha) {
-              throw new Error("CAPTCHA is not ready. Please refresh.");
+            if (
+              captchaWidgetId === null ||
+              !window.grecaptcha
+            ) {
+              throw new Error(
+                "CAPTCHA is not ready. Please refresh."
+              );
             }
-            recaptchaToken = window.grecaptcha.getResponse(captchaWidgetId);
+
+            recaptchaToken =
+              window.grecaptcha.getResponse(captchaWidgetId);
+
             if (!recaptchaToken) {
-              captchaError.textContent = "Please complete the reCAPTCHA verification.";
+              captchaError.textContent =
+                "Please complete the reCAPTCHA verification.";
+
               captchaError.hidden = false;
               button.disabled = false;
               return;
             }
           }
+
           let result = await ShopiLotsAPI.login({
             email: document.getElementById("email").value.trim(),
             password: document.getElementById("password").value,
@@ -133,30 +230,60 @@
           });
 
           if (result.requires2FA) {
-            const code = window.prompt("Enter the 6-digit code from your authenticator app:");
-            if (!code) throw new Error("Two-factor authentication is required to continue.");
+            const code = window.prompt(
+              "Enter the 6-digit code from your authenticator app:"
+            );
+
+            if (!code) {
+              throw new Error(
+                "Two-factor authentication is required to continue."
+              );
+            }
+
             result = await ShopiLotsAPI.verify2FALogin({
               pendingToken: result.pendingToken,
               code: code.trim()
             });
           }
 
-          if (!result.token || !result.user) throw new Error("The server did not return a valid login session.");
+          if (!result.token || !result.user) {
+            throw new Error(
+              "The server did not return a valid login session."
+            );
+          }
+
           ShopiLotsAPI.setAuth(result.token, result.user);
+
           window.location.assign("/index.html");
+
         } catch (err) {
-          showError(err.message || "Login failed. Please try again.");
-          if (err.data && err.data.code === "RECAPTCHA_FAILED" &&
-              window.grecaptcha && captchaWidgetId !== null) {
+          showError(
+            err.message || "Login failed. Please try again."
+          );
+
+          if (
+            err.data &&
+            err.data.code === "RECAPTCHA_FAILED" &&
+            window.grecaptcha &&
+            captchaWidgetId !== null
+          ) {
             window.grecaptcha.reset(captchaWidgetId);
           }
+
           button.disabled = false;
         }
       });
 
       const params = new URLSearchParams(window.location.search);
-      if (params.get("error") === "google_failed") showError("Google sign-in failed. Please try again.");
-      if (params.get("error") === "google_disabled") showError("Google sign-in is not configured yet.");
+
+      if (params.get("error") === "google_failed") {
+        showError("Google sign-in failed. Please try again.");
+      }
+
+      if (params.get("error") === "google_disabled") {
+        showError("Google sign-in is not configured yet.");
+      }
+
       initialize();
     })();
   </script>
