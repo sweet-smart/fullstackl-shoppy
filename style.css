@@ -4242,3 +4242,13 @@ body.has-hero-campaign .site-header .header-bar {
     transform: scale(0.85);
   }
 }
+
+
+.auth-card .shopilots-recaptcha {
+  display: flex;
+  justify-content: center;
+  min-height: 78px;
+}
+.auth-card .shopilots-recaptcha > div {
+  margin: 0 auto;
+}

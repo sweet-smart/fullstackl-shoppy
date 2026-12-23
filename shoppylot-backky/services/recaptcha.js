@@ -38,6 +38,11 @@ async function verifyRecaptchaToken(token, remoteip) {
 }
 
 function isRecaptchaConfigured() {
+  // Full verification needs both keys; UI can show with site key alone
+  return Boolean(String(process.env.RECAPTCHA_SITE_KEY || "").trim());
+}
+
+function isRecaptchaVerifyReady() {
   return Boolean(
     String(process.env.RECAPTCHA_SECRET_KEY || "").trim() &&
       String(process.env.RECAPTCHA_SITE_KEY || "").trim()
@@ -53,7 +58,7 @@ function getSiteKey() {
  * Expects body.recaptchaToken or body["g-recaptcha-response"].
  */
 async function requireRecaptcha(req, res, next) {
-  if (!isRecaptchaConfigured()) {
+  if (!isRecaptchaVerifyReady()) {
     // Dev / not configured: do not block, but log once per process
     if (!requireRecaptcha._warned) {
       console.warn("[recaptcha] Keys not set — captcha checks skipped");
@@ -78,6 +83,7 @@ async function requireRecaptcha(req, res, next) {
 module.exports = {
   verifyRecaptchaToken,
   isRecaptchaConfigured,
+  isRecaptchaVerifyReady,
   getSiteKey,
   requireRecaptcha,
 };
