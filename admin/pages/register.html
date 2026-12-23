@@ -138,15 +138,15 @@
           });
           ShopiLotsAPI.setAuth(result.token, result.user);
           if (result.requiresEmailVerification) {
-            window.location.assign("/pages/account.html?verify-email=1");
+            window.location.assign("/pages/verify-email.html");
           } else {
             window.location.assign("/index.html");
           }
         } catch (err) {
           error.textContent = err.message || "Account creation failed. Please try again.";
           error.hidden = false;
-          if (err.data && err.data.code === "RECAPTCHA_FAILED" &&
-              window.grecaptcha && captchaWidgetId !== null) {
+          // A CAPTCHA token works only once, so reset after any failed attempt.
+          if (window.grecaptcha && captchaWidgetId !== null) {
             window.grecaptcha.reset(captchaWidgetId);
           }
           button.disabled = false;

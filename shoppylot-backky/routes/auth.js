@@ -33,7 +33,9 @@ try {
     keyuri: (label, issuer, secret) =>
       otplib.generateURI({ label, issuer, secret }),
     check: async (code, secret) => {
-      const result = await otplib.verify({ token: String(code), secret });
+      if (!/^\d{6}$/.test(String(code))) return false;
+      // Accept the previous/next 30s code to allow for phone clock drift.
+      const result = await otplib.verify({ token: String(code), secret, epochTolerance: 30 });
       return !!(result && result.valid);
     },
   };
@@ -763,10 +765,13 @@ router.post("/2fa/disable", protect, async (req, res) => {
     const code = String(req.body.code || "").trim().replace(/\s/g, "");
     const user = await User.findById(req.user._id);
     if (!user) return res.status(404).json({ error: "User not found" });
-    if (!(await user.comparePassword(password))) {
+    // Google users may never have set a password; they still need a valid code.
+    const googleWithoutPassword = !password && user.googleId && user.twoFA && user.twoFA.enabled;
+    if (!googleWithoutPassword && !(await user.comparePassword(password))) {
       return res.status(401).json({ error: "Incorrect password" });
     }
-    if (user.twoFA && user.twoFA.enabled && user.twoFA.secret && authenticator) {
+    if (user.twoFA && user.twoFA.enabled && user.twoFA.secret) {
+      if (!authenticator) return res.status(503).json({ error: "2FA is not available on this server" });
       if (!code || !(await authenticator.check(code, user.twoFA.secret))) {
         return res.status(401).json({ error: "Invalid authentication code" });
       }
@@ -823,6 +828,11 @@ router.get(
       if (!user) {
         const frontendBase = String(process.env.CLIENT_URL || "").trim().replace(/\/$/, "");
         return res.redirect((frontendBase || "") + "/pages/login.html?error=google_failed");
+      }
+      // Google sign-in must not skip the authenticator step.
+      if (user.twoFA && user.twoFA.enabled && user.twoFA.secret) {
+        const base = String(process.env.CLIENT_URL || "").trim().replace(/\/$/, "");
+        return res.redirect(base + "/pages/login.html#2fa=" + encodeURIComponent(signPending2FA(user._id)));
       }
       const token = signToken(user);
       res.cookie("token", token, SESSION_COOKIE_OPTIONS);

@@ -39,11 +39,12 @@ function resolveFrontendPath(env, backendDirectory) {
   // 4) frontend copied into backend/public
   candidates.push(path.resolve(backendDirectory, "public"));
 
-  for (const candidate of candidates) {
-    if (looksLikeFrontendRoot(candidate)) {
-      return candidate;
-    }
-  }
+  const found = candidates.filter(looksLikeFrontendRoot);
+  // An explicit FRONTEND_PATH wins. Otherwise prefer the folder with style.css,
+  // so old page copies inside the backend folder are not served by mistake.
+  if (env.FRONTEND_PATH && found[0] === candidates[0]) return found[0];
+  const styled = found.find((dir) => fs.existsSync(path.join(dir, "style.css")));
+  if (styled || found[0]) return styled || found[0];
 
   // Fallback: previous behaviour
   const configuredPath = env.FRONTEND_PATH || (isHosted(env) ? "." : "..");

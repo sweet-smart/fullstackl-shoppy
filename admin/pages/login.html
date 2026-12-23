@@ -24,6 +24,12 @@
         </button>
         <div id="authDivider" class="text-center text-muted small mb-3" hidden>OR CONTINUE WITH EMAIL</div>
         <div id="googleUnavailable" class="text-muted small mb-3" hidden>Google sign-in is currently unavailable.</div>
+        <form id="twoFAForm" hidden>
+          <label class="form-label" for="twoFACode">6-digit code from your authenticator app</label>
+          <input class="form-control mb-3" id="twoFACode" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" required />
+          <button class="btn btn-primary w-100 mb-2" type="submit" id="twoFAButton">Verify code</button>
+          <p class="text-center small mb-0"><a href="/pages/login.html">Start again</a></p>
+        </form>
         <form id="loginForm">
           <div class="mb-3">
             <label class="form-label" for="email">Email</label>
@@ -133,26 +139,68 @@
           });
 
           if (result.requires2FA) {
-            const code = window.prompt("Enter the 6-digit code from your authenticator app:");
-            if (!code) throw new Error("Two-factor authentication is required to continue.");
-            result = await ShopiLotsAPI.verify2FALogin({
-              pendingToken: result.pendingToken,
-              code: code.trim()
-            });
+            showTwoFA(result.pendingToken);
+            return;
           }
-
-          if (!result.token || !result.user) throw new Error("The server did not return a valid login session.");
-          ShopiLotsAPI.setAuth(result.token, result.user);
-          window.location.assign("/index.html");
+          finishLogin(result);
         } catch (err) {
           showError(err.message || "Login failed. Please try again.");
-          if (err.data && err.data.code === "RECAPTCHA_FAILED" &&
-              window.grecaptcha && captchaWidgetId !== null) {
+          // A CAPTCHA token works only once, so reset after any failed attempt.
+          if (window.grecaptcha && captchaWidgetId !== null) {
             window.grecaptcha.reset(captchaWidgetId);
           }
           button.disabled = false;
         }
       });
+
+      let pendingToken = "";
+
+      function showTwoFA(token) {
+        pendingToken = token;
+        document.getElementById("loginForm").hidden = true;
+        ["googleLoginButton", "authDivider", "googleUnavailable"].forEach(function (id) {
+          document.getElementById(id).style.display = "none";
+        });
+        document.getElementById("twoFAForm").hidden = false;
+        document.getElementById("twoFACode").focus();
+      }
+
+      function finishLogin(result) {
+        if (!result.token || !result.user) throw new Error("The server did not return a valid login session.");
+        ShopiLotsAPI.setAuth(result.token, result.user);
+        const next = new URLSearchParams(window.location.search).get("next");
+        const target = next ? new URL(next, window.location.origin) : null;
+        if (target && target.origin === window.location.origin) {
+          window.location.assign(target.pathname + target.search + target.hash);
+        } else if (result.requiresEmailVerification) {
+          window.location.assign("/pages/verify-email.html");
+        } else {
+          window.location.assign(result.user.role === "admin" ? "/admin/dashboard.html" : "/pages/account.html");
+        }
+      }
+
+      document.getElementById("twoFAForm").addEventListener("submit", async function (event) {
+        event.preventDefault();
+        const verify = document.getElementById("twoFAButton");
+        verify.disabled = true;
+        error.hidden = true;
+        try {
+          finishLogin(await ShopiLotsAPI.verify2FALogin({
+            pendingToken: pendingToken,
+            code: document.getElementById("twoFACode").value.replace(/\s/g, "")
+          }));
+        } catch (err) {
+          showError(err.message || "Could not verify the code.");
+          verify.disabled = false;
+        }
+      });
+
+      // Google sign-in for an account with 2FA returns here to ask for the code.
+      const hash = new URLSearchParams(window.location.hash.slice(1));
+      if (hash.get("2fa")) {
+        showTwoFA(hash.get("2fa"));
+        window.history.replaceState({}, "", window.location.pathname);
+      }
 
       const params = new URLSearchParams(window.location.search);
       if (params.get("error") === "google_failed") showError("Google sign-in failed. Please try again.");

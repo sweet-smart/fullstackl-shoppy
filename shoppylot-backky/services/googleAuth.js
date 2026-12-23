@@ -17,12 +17,12 @@ function isGoogleConfigured() {
 function callbackURL() {
   const explicit = String(process.env.GOOGLE_CALLBACK_URL || "").trim();
   if (explicit) return explicit;
-  const base = String(process.env.API_PUBLIC_URL || process.env.CLIENT_URL || "")
+  const base = String(process.env.API_PUBLIC_URL || process.env.CLIENT_URL || process.env.RENDER_EXTERNAL_URL || "")
     .split(",")[0]
     .trim()
     .replace(/\/$/, "");
   if (base) return `${base}/api/auth/google/callback`;
-  return "http://localhost:4000/api/auth/google/callback";
+  return "http://localhost:4100/api/auth/google/callback";
 }
 
 function configureGoogleStrategy() {
