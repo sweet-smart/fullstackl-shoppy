@@ -4110,3 +4110,135 @@ body.has-hero-campaign .site-header .header-bar {
     padding: 0.75rem 0.85rem;
   }
 }
+
+
+/* ---------- Google Sign-In + reCAPTCHA (auth pages) ---------- */
+.auth-card #googleSignInWrap,
+.auth-card #recaptchaWrap {
+  display: block;
+  width: 100%;
+}
+
+.auth-card #googleSignInWrap[hidden],
+.auth-card #recaptchaWrap[hidden] {
+  display: none !important;
+}
+
+.auth-card .btn-google,
+.auth-card #googleSignInBtn,
+.auth-card #googleSignInWrap > a.btn {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.65rem 1rem;
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: #1f1f1f !important;
+  background: #fff !important;
+  border: 1.5px solid rgba(0, 0, 0, 0.12) !important;
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  text-decoration: none !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.auth-card .btn-google:hover,
+.auth-card #googleSignInBtn:hover,
+.auth-card #googleSignInWrap > a.btn:hover {
+  background: #fafafa !important;
+  border-color: rgba(230, 0, 126, 0.35) !important;
+  box-shadow: 0 4px 12px rgba(230, 0, 126, 0.1);
+  color: #111 !important;
+}
+
+.auth-card .btn-google:focus-visible,
+.auth-card #googleSignInBtn:focus-visible {
+  outline: 2px solid #e6007e;
+  outline-offset: 2px;
+}
+
+.auth-card #googleSignInWrap svg {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+}
+
+/* “or” divider between Google and email form */
+.auth-card #googleSignInWrap .text-muted.my-2,
+.auth-card .auth-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  margin: 0.85rem 0 0.35rem;
+  color: #8a8a8a;
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: lowercase;
+}
+
+.auth-card #googleSignInWrap .text-muted.my-2::before,
+.auth-card #googleSignInWrap .text-muted.my-2::after,
+.auth-card .auth-divider::before,
+.auth-card .auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.12), transparent);
+  max-width: 40%;
+}
+
+/* reCAPTCHA v2 widget container */
+.auth-card #recaptchaWrap {
+  margin: 0.25rem 0 0.75rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
+  background: rgba(255, 240, 247, 0.55);
+  border: 1px solid rgba(230, 0, 126, 0.12);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: auto;
+  min-height: 78px;
+}
+
+.auth-card #recaptchaWrap[hidden] {
+  display: none !important;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+
+.auth-card .g-recaptcha {
+  display: inline-block;
+  transform-origin: center center;
+}
+
+/* Scale slightly on narrow screens so the widget fits the card */
+@media (max-width: 420px) {
+  .auth-card {
+    margin-left: 12px;
+    margin-right: 12px;
+    padding: 24px 18px;
+  }
+
+  .auth-card #recaptchaWrap {
+    padding: 0.5rem;
+  }
+
+  .auth-card .g-recaptcha {
+    transform: scale(0.92);
+    transform-origin: center center;
+  }
+}
+
+@media (max-width: 360px) {
+  .auth-card .g-recaptcha {
+    transform: scale(0.85);
+  }
+}
