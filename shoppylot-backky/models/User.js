@@ -20,10 +20,31 @@ const addressSchema = new mongoose.Schema(
 const userSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
-    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    // Email is optional for phone-only accounts; unique sparse so multiple nulls allowed
+    email: {
+      type: String,
+      unique: true,
+      sparse: true,
+      lowercase: true,
+      trim: true,
+      default: undefined,
+    },
     passwordHash: { type: String, required: true },
     role: { type: String, enum: ["customer", "admin"], default: "customer" },
-    phone: String,
+    // E.164 phone e.g. +2348012345678 — unique sparse
+    phone: {
+      type: String,
+      unique: true,
+      sparse: true,
+      trim: true,
+      default: undefined,
+    },
+    phoneVerified: { type: Boolean, default: false },
+    phoneVerifiedAt: Date,
+    phoneVerifyCodeHash: String,
+    phoneVerifyExpires: Date,
+    phoneVerifyAttempts: { type: Number, default: 0 },
+    phoneVerifyLastSentAt: Date,
     avatarUrl: String,
     addresses: [addressSchema],
     wishlist: [{ type: mongoose.Schema.Types.ObjectId, ref: "Product" }],
@@ -36,10 +57,12 @@ const userSchema = new mongoose.Schema(
     emailVerifyExpires: Date,
     emailVerifyAttempts: { type: Number, default: 0 },
     emailVerifyLastSentAt: Date,
+    welcomeEmailSentAt: Date,
 
-    // Password reset
+    // Password reset (email token or phone OTP)
     passwordResetTokenHash: String,
     passwordResetExpires: Date,
+    passwordResetVia: { type: String, enum: ["email", "phone", null], default: null },
 
     // Marketing (opt-in only)
     marketingOptIn: { type: Boolean, default: false },
@@ -69,16 +92,33 @@ userSchema.methods.toSafeJSON = function () {
   return {
     id: this._id,
     name: this.name,
-    email: this.email,
+    email: this.email || "",
     role: this.role,
-    phone: this.phone,
+    phone: this.phone || "",
     avatarUrl: this.avatarUrl,
     addresses: this.addresses,
     wishlist: this.wishlist,
     emailVerified: !!this.emailVerified,
+    phoneVerified: !!this.phoneVerified,
     marketingOptIn: !!this.marketingOptIn,
     createdAt: this.createdAt,
   };
+};
+
+/** Consistent email key: lowercase + trim only (no Gmail-dot collapsing). */
+userSchema.statics.normalizeEmail = function (email) {
+  return String(email || "")
+    .trim()
+    .toLowerCase();
+};
+
+/** Digits-only compare helper; storage should be E.164 with +. */
+userSchema.statics.normalizePhone = function (phone) {
+  const raw = String(phone || "").trim();
+  if (!raw) return "";
+  const digits = raw.replace(/[^\d+]/g, "");
+  if (digits.startsWith("+")) return "+" + digits.slice(1).replace(/\D/g, "");
+  return digits.replace(/\D/g, "");
 };
 
 module.exports = mongoose.model("User", userSchema);

@@ -33,27 +33,117 @@ const SESSION_COOKIE_OPTIONS = {
   maxAge: 7 * 24 * 60 * 60 * 1000,
 };
 
+function normalizeEmailInput(value) {
+  return User.normalizeEmail
+    ? User.normalizeEmail(value)
+    : String(value || "")
+        .trim()
+        .toLowerCase();
+}
+
+function issueEmailVerification(user) {
+  const code =
+    typeof User.generateSixDigitCode === "function"
+      ? User.generateSixDigitCode()
+      : String(crypto.randomInt(100000, 1000000));
+  const codeHash =
+    typeof User.hashToken === "function"
+      ? User.hashToken(code)
+      : crypto.createHash("sha256").update(String(code)).digest("hex");
+  user.emailVerifyCodeHash = codeHash;
+  user.emailVerifyExpires = new Date(Date.now() + 10 * 60 * 1000);
+  user.emailVerifyAttempts = 0;
+  user.emailVerifyLastSentAt = new Date();
+  return code;
+}
+
 // POST /api/auth/register — creates account, sends 6-digit email verification code
 router.post(
   "/register",
   [
     body("name").trim().notEmpty().withMessage("Name required"),
-    body("email").isEmail().normalizeEmail(),
+    body("email").isEmail().withMessage("Valid email required"),
     body("password").isLength({ min: 8 }).withMessage("Password min 8 characters"),
     body("marketingOptIn").optional({ nullable: true, checkFalsy: true }),
   ],
   validate,
   async (req, res) => {
     try {
-      const { name, email, password, phone, marketingOptIn } = req.body;
-      const exists = await User.findOne({ email });
-      if (exists) {
-        // Do not reveal verification state in detail
-        return res.status(409).json({ error: "Email already registered" });
+      const name = String(req.body.name || "").trim();
+      const email = normalizeEmailInput(req.body.email);
+      const password = String(req.body.password || "");
+      const phoneRaw = String(req.body.phone || "").trim();
+      const phone = phoneRaw
+        ? User.normalizePhone
+          ? User.normalizePhone(phoneRaw)
+          : phoneRaw
+        : undefined;
+      const marketingOptIn =
+        req.body.marketingOptIn === true || req.body.marketingOptIn === "true";
+
+      if (!email) {
+        return res.status(400).json({ error: "Valid email required" });
+      }
+
+      const existing = await User.findOne({ email });
+      if (existing) {
+        // Verified account → must log in
+        if (existing.emailVerified) {
+          return res.status(409).json({
+            error: "Email already registered. Please log in instead.",
+            code: "EMAIL_EXISTS",
+          });
+        }
+        // Unverified: allow resume only when the password matches the pending account
+        const passwordMatches = await existing.comparePassword(password);
+        if (!passwordMatches) {
+          return res.status(409).json({
+            error:
+              "An account with this email was started but not verified. Log in with the password you used, or use Forgot password.",
+            code: "EMAIL_PENDING",
+            requiresEmailVerification: true,
+          });
+        }
+        // Same password — refresh OTP and sign in so they can verify
+        existing.name = name || existing.name;
+        if (phone) existing.phone = phone;
+        const code = issueEmailVerification(existing);
+        await existing.save();
+        const token = signToken(existing);
+        res.cookie("token", token, SESSION_COOKIE_OPTIONS);
+        res.status(200).json({
+          token,
+          user: existing.toSafeJSON(),
+          requiresEmailVerification: true,
+          resumed: true,
+          emailQueued: isEmailConfigured(),
+          emailError: isEmailConfigured()
+            ? ""
+            : "Email service is not configured on the server",
+        });
+        if (isEmailConfigured()) {
+          setImmediate(() => {
+            sendVerificationCodeEmail(existing, code).catch((e) =>
+              console.error("[auth/register] resume verify email failed:", e.message || e)
+            );
+          });
+        }
+        return;
       }
 
       const passwordHash = await User.hashPassword(password);
-      // Prefer model helpers; fall back if an older User model is deployed
+      const userPayload = {
+        name,
+        email,
+        passwordHash,
+        role: "customer",
+        emailVerified: false,
+        marketingOptIn,
+      };
+      if (phone) userPayload.phone = phone;
+      if (marketingOptIn) userPayload.marketingOptInAt = new Date();
+
+      // Attach OTP fields before create
       const code =
         typeof User.generateSixDigitCode === "function"
           ? User.generateSixDigitCode()
@@ -62,42 +152,32 @@ router.post(
         typeof User.hashToken === "function"
           ? User.hashToken(code)
           : crypto.createHash("sha256").update(String(code)).digest("hex");
-      const expires = new Date(Date.now() + 10 * 60 * 1000);
-
-      const userPayload = {
-        name,
-        email,
-        passwordHash,
-        phone: phone || "",
-        role: "customer",
-        emailVerified: false,
-        emailVerifyCodeHash: codeHash,
-        emailVerifyExpires: expires,
-        emailVerifyAttempts: 0,
-        emailVerifyLastSentAt: new Date(),
-        marketingOptIn: marketingOptIn === true || marketingOptIn === "true",
-      };
-      if (userPayload.marketingOptIn) {
-        userPayload.marketingOptInAt = new Date();
-      }
+      userPayload.emailVerifyCodeHash = codeHash;
+      userPayload.emailVerifyExpires = new Date(Date.now() + 10 * 60 * 1000);
+      userPayload.emailVerifyAttempts = 0;
+      userPayload.emailVerifyLastSentAt = new Date();
 
       let user;
       try {
         user = await User.create(userPayload);
       } catch (createErr) {
-        // Duplicate key
         if (createErr && createErr.code === 11000) {
-          return res.status(409).json({ error: "Email already registered" });
+          // Race: another request created the same email
+          return res.status(409).json({
+            error: "Email already registered. Please log in instead.",
+            code: "EMAIL_EXISTS",
+          });
         }
         console.error("[auth/register] User.create failed:", createErr);
         return res.status(500).json({
           error: "Registration failed while saving account",
-          detail: process.env.NODE_ENV === "production" ? undefined : String(createErr.message || createErr),
+          detail:
+            process.env.NODE_ENV === "production"
+              ? undefined
+              : String(createErr.message || createErr),
         });
       }
 
-      // Respond immediately so the client does not time out while SMTP runs.
-      // Email is sent in the background after the account is stored.
       const token = signToken(user);
       res.cookie("token", token, SESSION_COOKIE_OPTIONS);
       res.status(201).json({
@@ -113,9 +193,14 @@ router.post(
       if (isEmailConfigured()) {
         setImmediate(() => {
           sendVerificationCodeEmail(user, code)
-            .then(() => console.log("[auth/register] verification email sent to", user.email))
+            .then(() =>
+              console.log("[auth/register] verification email sent to", user.email)
+            )
             .catch((e) =>
-              console.error("[auth/register] verification email failed:", e.message || e)
+              console.error(
+                "[auth/register] verification email failed:",
+                e.message || e
+              )
             );
           sendAdminNewRegistration(user).catch((e) =>
             console.warn("[auth/register] admin notification failed:", e.message || e)
@@ -128,7 +213,10 @@ router.post(
       console.error("[auth/register]", err);
       res.status(500).json({
         error: "Registration failed",
-        detail: process.env.NODE_ENV === "production" ? undefined : String(err.message || err),
+        detail:
+          process.env.NODE_ENV === "production"
+            ? undefined
+            : String(err.message || err),
       });
     }
   }
@@ -164,14 +252,20 @@ router.post(
       user.emailVerifyCodeHash = undefined;
       user.emailVerifyExpires = undefined;
       user.emailVerifyAttempts = 0;
+      const shouldWelcome = !user.welcomeEmailSentAt;
+      if (shouldWelcome) user.welcomeEmailSentAt = new Date();
       await user.save();
 
       res.json({ user: user.toSafeJSON(), verified: true });
-      if (isEmailConfigured()) {
+      if (isEmailConfigured() && shouldWelcome) {
         setImmediate(() => {
           sendWelcomeEmail(user)
-            .then(() => console.log("[auth/verify-email] welcome sent to", user.email))
-            .catch((e) => console.warn("[auth/verify-email] welcome failed:", e.message));
+            .then(() =>
+              console.log("[auth/verify-email] welcome sent to", user.email)
+            )
+            .catch((e) =>
+              console.warn("[auth/verify-email] welcome failed:", e.message)
+            );
         });
       }
     } catch (err) {
@@ -216,19 +310,27 @@ router.post("/resend-verification", protect, async (req, res) => {
 router.post(
   "/forgot-password",
   loginLimiter,
-  [body("email").isEmail().normalizeEmail()],
+  [body("email").isEmail().withMessage("Valid email required")],
   validate,
   async (req, res) => {
     // Always return generic success to avoid account enumeration
-    const generic = { message: "If that email is registered, a reset link has been sent." };
+    const generic = {
+      message: "If that email is registered, a reset link has been sent.",
+    };
     try {
-      const user = await User.findOne({ email: req.body.email });
+      const email = normalizeEmailInput(req.body.email);
+      const user = await User.findOne({ email });
       if (!user || !isEmailConfigured()) return res.json(generic);
       const raw = crypto.randomBytes(32).toString("hex");
       user.passwordResetTokenHash = User.hashToken(raw);
       user.passwordResetExpires = new Date(Date.now() + 60 * 60 * 1000);
+      user.passwordResetVia = "email";
       await user.save();
-      const base = String(process.env.CLIENT_URL || "").split(",")[0].trim().replace(/\/$/, "") || "";
+      const base =
+        String(process.env.CLIENT_URL || "")
+          .split(",")[0]
+          .trim()
+          .replace(/\/$/, "") || "";
       const resetUrl = `${base}/pages/reset-password.html?token=${encodeURIComponent(raw)}&email=${encodeURIComponent(user.email)}`;
       try {
         await sendPasswordResetEmail(user, resetUrl);
@@ -247,14 +349,15 @@ router.post(
 router.post(
   "/reset-password",
   [
-    body("email").isEmail().normalizeEmail(),
+    body("email").isEmail().withMessage("Valid email required"),
     body("token").trim().notEmpty(),
     body("newPassword").isLength({ min: 8 }),
   ],
   validate,
   async (req, res) => {
     try {
-      const user = await User.findOne({ email: req.body.email });
+      const email = normalizeEmailInput(req.body.email);
+      const user = await User.findOne({ email });
       if (
         !user ||
         !user.passwordResetTokenHash ||
@@ -267,13 +370,16 @@ router.post(
       user.passwordHash = await User.hashPassword(req.body.newPassword);
       user.passwordResetTokenHash = undefined;
       user.passwordResetExpires = undefined;
+      user.passwordResetVia = undefined;
       await user.save();
       if (isEmailConfigured()) {
         try {
           await sendPasswordChangedEmail(user);
         } catch (_) {}
       }
-      res.json({ message: "Password updated. You can log in with your new password." });
+      res.json({
+        message: "Password updated. You can log in with your new password.",
+      });
     } catch (err) {
       console.error(err);
       res.status(500).json({ error: "Password reset failed" });
@@ -300,29 +406,57 @@ router.post("/marketing-opt-in", protect, async (req, res) => {
 });
 
 
-// POST /api/auth/login
+// POST /api/auth/login — email OR phone + password
 router.post(
   "/login",
   loginLimiter,
   [
-    body("email").isEmail().normalizeEmail(),
-    body("password").notEmpty(),
+    body("password").notEmpty().withMessage("Password is required"),
+    // email optional if phone provided — validated in handler
+    body("email").optional({ checkFalsy: true }).isString(),
+    body("phone").optional({ checkFalsy: true }).isString(),
   ],
   validate,
   async (req, res) => {
     try {
-      const { email, password } = req.body;
-      const user = await User.findOne({ email });
+      const password = String(req.body.password || "");
+      const emailRaw = String(req.body.email || "").trim();
+      const phoneRaw = String(req.body.phone || "").trim();
+      // Support single "identifier" field from UI (email or phone)
+      const identifier = String(req.body.identifier || emailRaw || phoneRaw || "").trim();
+
+      let user = null;
+      if (identifier.includes("@") || emailRaw.includes("@")) {
+        const email = normalizeEmailInput(identifier.includes("@") ? identifier : emailRaw);
+        user = await User.findOne({ email });
+      } else {
+        const phone = User.normalizePhone
+          ? User.normalizePhone(identifier || phoneRaw)
+          : identifier || phoneRaw;
+        if (phone) {
+          user = await User.findOne({
+            $or: [{ phone }, { phone: phone.replace(/^\+/, "") }],
+          });
+        }
+      }
+
       if (!user || !(await user.comparePassword(password))) {
-        return res.status(401).json({ error: "Invalid email or password" });
+        return res.status(401).json({ error: "Invalid email, phone or password" });
       }
       if (!user.isActive) return res.status(403).json({ error: "Account disabled" });
+
+      const needsEmail =
+        user.role === "customer" && user.email && !user.emailVerified;
+      const needsPhone =
+        user.role === "customer" && user.phone && !user.phoneVerified && !user.email;
+
       const token = signToken(user);
       res.cookie("token", token, SESSION_COOKIE_OPTIONS);
       res.json({
         token,
         user: user.toSafeJSON(),
-        requiresEmailVerification: !user.emailVerified && user.role === "customer",
+        requiresEmailVerification: !!needsEmail,
+        requiresPhoneVerification: !!needsPhone,
       });
     } catch (err) {
       console.error(err);

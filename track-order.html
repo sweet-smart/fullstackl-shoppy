@@ -3,227 +3,271 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Track Order – ShopiLots</title>
+  <title>Track Your Order – ShopiLots</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="icon" href="/images/shopbag.jpeg" type="image/x-icon">
   <link rel="stylesheet" href="/style.css" />
   <style>
-    .track-result { display: none; }
-    .track-result.show { display: block; }
-    .msg-item {
-      border-left: 3px solid var(--p, #e6007e);
-      padding: 10px 12px;
-      margin-bottom: 10px;
-      background: var(--card, #fff);
-      border-radius: 0 8px 8px 0;
-    }
-    .msg-item time { font-size: 0.75rem; color: var(--mut, #6b7280); }
-    .timeline-step.skipped { opacity: 0.4; }
+    :root { --track-pink:#e6007e; --track-pink-soft:#fce7f3; --track-line:#e5e7eb; --track-muted:#6b7280; }
+    .track-hero { text-align:center; padding:1.5rem 0 1rem; }
+    .track-hero h1 { font-weight:800; font-size:clamp(1.5rem,4vw,2rem); margin-bottom:.35rem; }
+    .track-hero p.lead { color:var(--track-muted); font-size:1rem; margin-bottom:1.25rem; }
+    .track-search-card { max-width:520px; margin:0 auto 2rem; background:#fff; border-radius:16px; border:1px solid rgba(0,0,0,.06); box-shadow:0 8px 30px rgba(230,0,126,.06); padding:1.5rem; }
+    .track-result { display:none; }
+    .track-result.show { display:block; animation:fadeIn .35s ease; }
+    @keyframes fadeIn { from { opacity:0; transform:translateY(8px);} to { opacity:1; transform:none;} }
+    .v-timeline { list-style:none; margin:0; padding:0; position:relative; }
+    .v-timeline::before { content:""; position:absolute; left:19px; top:12px; bottom:12px; width:3px; background:var(--track-line); border-radius:2px; }
+    .v-step { display:flex; gap:14px; padding:0 0 1.35rem; position:relative; }
+    .v-step:last-child { padding-bottom:0; }
+    .v-icon { width:40px; height:40px; border-radius:50%; background:#f3f4f6; color:#9ca3af; display:flex; align-items:center; justify-content:center; flex-shrink:0; z-index:1; border:3px solid #fff; box-shadow:0 0 0 2px var(--track-line); font-size:1rem; }
+    .v-step.done .v-icon { background:var(--track-pink); color:#fff; box-shadow:0 0 0 2px var(--track-pink); }
+    .v-step.active .v-icon { background:#fff; color:var(--track-pink); box-shadow:0 0 0 3px var(--track-pink); animation:pulse 1.6s ease-in-out infinite; }
+    @keyframes pulse { 0%,100%{box-shadow:0 0 0 3px var(--track-pink);} 50%{box-shadow:0 0 0 6px rgba(230,0,126,.25);} }
+    .v-step.pending .v-icon { opacity:.55; }
+    .v-body { flex:1; padding-top:4px; min-width:0; }
+    .v-title { font-weight:700; font-size:.95rem; margin:0 0 2px; }
+    .v-step.pending .v-title { color:#9ca3af; }
+    .v-step.active .v-title { color:var(--track-pink); }
+    .v-desc { font-size:.85rem; color:var(--track-muted); margin:0; }
+    .v-time { font-size:.75rem; color:#9ca3af; margin-top:4px; }
+    .summary-strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:10px; margin-bottom:1.25rem; }
+    .summary-chip { background:#fff; border:1px solid rgba(0,0,0,.06); border-radius:12px; padding:12px 14px; }
+    .summary-chip .l { font-size:.7rem; text-transform:uppercase; letter-spacing:.04em; color:var(--track-muted); }
+    .summary-chip .v { font-weight:700; font-size:.95rem; margin-top:2px; word-break:break-word; }
+    .item-card { display:flex; gap:12px; padding:12px; border:1px solid rgba(0,0,0,.06); border-radius:12px; background:#fff; margin-bottom:10px; }
+    .item-card img { width:72px; height:72px; object-fit:cover; border-radius:10px; background:#f3f4f6; flex-shrink:0; }
+    .item-card .meta { font-size:.85rem; color:var(--track-muted); }
+    .item-card .price { font-weight:600; }
+    .section-card { background:#fff; border:1px solid rgba(0,0,0,.06); border-radius:16px; padding:1.25rem; margin-bottom:1rem; }
+    .section-card h2 { font-size:1rem; font-weight:700; margin-bottom:.85rem; }
+    .latest-banner { background:linear-gradient(135deg,#fff 40%,var(--track-pink-soft)); border:1px solid #f9a8d4; border-radius:14px; padding:1rem 1.15rem; margin-bottom:1rem; }
+    .last-updated { font-size:.8rem; color:var(--track-muted); text-align:right; margin-bottom:.75rem; }
+    #trackError { display:none; color:#b91c1c; font-size:.875rem; margin-top:.75rem; }
+    #trackError.show { display:block; }
   </style>
 </head>
 <body>
   <header class="site-header">
     <div class="container-fluid-custom">
       <div class="header-top">
-        <a href="../index.html" class="logo">Shopi<span>Lots</span></a>
+        <a href="/index.html" class="logo">Shopi<span>Lots</span></a>
         <div class="header-actions">
-          <a href="login.html" class="header-action" title="Account"><i class="bi bi-person fs-5"></i></a>
-          <a href="cart.html" class="header-action"><i class="bi bi-bag fs-5"></i><span class="cart-badge" style="display:none;">0</span></a>
+          <a href="/pages/login.html" class="header-action" title="Account"><i class="bi bi-person fs-5"></i></a>
+          <a href="/pages/cart.html" class="header-action"><i class="bi bi-bag fs-5"></i><span class="cart-badge" style="display:none;">0</span></a>
         </div>
       </div>
     </div>
-    <nav class="nav-bar">
-      <div class="container-fluid-custom">
-        <ul class="navbar-nav flex-row flex-wrap">
-          <li class="nav-item"><a class="nav-link" href="../index.html">Home</a></li>
-          <li class="nav-item"><a class="nav-link active" href="track-order.html">Track Order</a></li>
-          <li class="nav-item"><a class="nav-link" href="help.html">Help</a></li>
-          <li class="nav-item"><a class="nav-link" href="login.html">Log in</a></li>
-        </ul>
-      </div>
-    </nav>
   </header>
-
   <main class="page-content">
-    <div class="container-fluid-custom py-4">
-      <h1 class="mb-2">Track your order</h1>
-      <p class="text-muted mb-4">Enter your ShopiLots order number (e.g. SL10248). You must be logged in with the account that placed the order.</p>
-
-      <div class="card p-4 mb-4">
-        <div class="input-group" style="max-width:520px;">
-          <input type="text" class="form-control" id="orderInput" placeholder="Order number (SL…)" autocomplete="off" />
-          <button type="button" class="btn btn-primary" id="btnTrack">Track</button>
-        </div>
-        <p id="trackError" class="text-danger small mt-2 mb-0" style="display:none;"></p>
-        <p id="trackHint" class="small text-muted mt-2 mb-0">Linked to your account · status updates from payment &amp; supplier fulfilment</p>
+    <div class="container-fluid-custom py-3 py-md-4">
+      <div class="track-hero">
+        <h1>Track Your Order</h1>
+        <p class="lead">Your order journey, all in one place.</p>
       </div>
-
+      <div class="track-search-card">
+        <label class="form-label small fw-semibold" for="orderInput">ShopiLots order reference</label>
+        <input type="text" class="form-control form-control-lg mb-2" id="orderInput" placeholder="e.g. SL10248 or SHOP-20261222-0001" autocomplete="off" />
+        <label class="form-label small fw-semibold" for="emailInput">Email used at checkout</label>
+        <input type="email" class="form-control mb-2" id="emailInput" placeholder="you@example.com" autocomplete="email" />
+        <label class="form-label small fw-semibold" for="phoneInput">Or phone number used at checkout</label>
+        <input type="tel" class="form-control mb-3" id="phoneInput" placeholder="Phone number" autocomplete="tel" />
+        <button type="button" class="btn btn-primary w-100 btn-lg" id="btnTrack">Track Order</button>
+        <p id="trackError"></p>
+        <p class="small text-muted mt-3 mb-1">Find your reference in your confirmation email or payment success page (<strong>SL…</strong> or <strong>SHOP-…</strong>).</p>
+        <p class="small mb-0"><a href="/pages/help.html">Need help?</a> · Logged-in customers can track with the reference alone.</p>
+      </div>
       <div id="trackResult" class="track-result">
-        <div class="timeline mb-4" id="timeline">
-          <div class="timeline-fill" id="timelineFill" style="width:0%;"></div>
-        </div>
-
-        <div class="row g-3 mb-4">
-          <div class="col-md-6">
-            <div class="card p-3 h-100">
-              <h3 class="h6">Order details</h3>
-              <p class="mb-1 small" id="orderMeta">—</p>
-              <div id="orderItems"></div>
-              <p class="small text-muted mb-0 mt-2" id="orderSupplier"></p>
+        <p class="last-updated" id="lastUpdated"></p>
+        <div class="summary-strip" id="summaryStrip"></div>
+        <div class="latest-banner"><div class="small text-muted mb-1">Latest update</div><div id="latestUpdateText">—</div></div>
+        <div class="row g-3">
+          <div class="col-lg-5 order-lg-2"><div class="section-card"><h2>Order progress</h2><ul class="v-timeline" id="vTimeline"></ul></div></div>
+          <div class="col-lg-7 order-lg-1">
+            <div class="section-card"><h2>Items in Your Order</h2><div id="orderItems"></div></div>
+            <div class="section-card"><h2>Shipping Information</h2><div id="shipInfo" class="small"></div></div>
+            <div class="d-flex flex-wrap gap-2 mb-4">
+              <a class="btn btn-outline-secondary" id="helpLink" href="/pages/help.html">Need Help With Your Order?</a>
+              <a class="btn btn-outline-secondary" href="/pages/account.html">View account orders</a>
             </div>
           </div>
-          <div class="col-md-6">
-            <div class="card p-3 h-100">
-              <h3 class="h6">Shipment</h3>
-              <p class="mb-1" id="shipStatus"><strong>—</strong></p>
-              <p class="mb-1 small" id="shipTracking">—</p>
-              <p class="mb-0 small text-muted" id="shipEvent">—</p>
-              <p class="mt-2 mb-0" id="shipLink"></p>
-            </div>
-          </div>
-        </div>
-
-        <div class="card p-3">
-          <h3 class="h6 mb-3">Updates</h3>
-          <div id="messageList"><p class="small text-muted mb-0">No updates yet.</p></div>
         </div>
       </div>
     </div>
   </main>
-
-  <footer class="site-footer">
-    <div class="container-fluid-custom">
-      <div class="footer-bottom"><span>&copy; 2026 ShopiLots · Track order</span></div>
-    </div>
-  </footer>
-
+  <footer class="site-footer"><div class="container-fluid-custom"><div class="footer-bottom"><span>&copy; 2026 ShopiLots · Track order</span></div></div></footer>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="/api.js"></script>
   <script src="/main.js"></script>
-  <script src="/auth-gate.js"></script>
   <script>
-    (function () {
-      var params = new URLSearchParams(window.location.search);
-      var preset = params.get("order") || params.get("orderNumber") || "";
-      if (preset) document.getElementById("orderInput").value = preset;
-
-      function showError(msg) {
-        var el = document.getElementById("trackError");
-        el.textContent = msg;
-        el.style.display = "block";
+  (function () {
+    var ICON = { order_received:"bi-bag-check", awaiting_activation:"bi-hourglass-split", activated:"bi-clipboard-check", processing_supplier:"bi-box-seam", warehouse:"bi-building", consolidation:"bi-boxes", handed_to_courier:"bi-truck", shipped_air:"bi-airplane", shipped_sea:"bi-water", in_international_transit:"bi-globe2", landed_destination:"bi-geo-alt", customs:"bi-file-earmark-text", local_dispatch:"bi-truck", out_for_delivery:"bi-bicycle", delivered:"bi-check-circle", on_hold:"bi-pause-circle", cancelled:"bi-x-circle", refunded:"bi-arrow-counterclockwise" };
+    var DESC = { order_received:"We've successfully received your order.", awaiting_activation:"Payment confirmed. ShopiLots is preparing the next stage of processing.", activated:"Your order has been confirmed and activated for processing.", processing_supplier:"We're preparing your items for the next stage.", warehouse:"Your items are being processed and prepared at the warehouse.", consolidation:"Your items are being organized and consolidated for international shipping.", handed_to_courier:"Your order has been handed over to the logistics provider.", shipped_air:"Your order is on its way by air.", shipped_sea:"Your order is on its way by sea.", in_international_transit:"Your order is in international transit.", landed_destination:"Your shipment has arrived at its destination.", customs:"Your shipment is undergoing local processing or clearance.", local_dispatch:"Your order is moving towards its final delivery destination.", out_for_delivery:"Your order is out for delivery.", delivered:"Your order has been successfully delivered. Thank you for shopping with ShopiLots!" };
+    var params = new URLSearchParams(window.location.search);
+    var preset = params.get("order") || params.get("orderNumber") || params.get("ref") || "";
+    if (preset) document.getElementById("orderInput").value = preset;
+    function money(kobo) {
+      var n = Number(kobo || 0) / 100;
+      if (window.ShopiLotsAPI && typeof ShopiLotsAPI.formatNaira === "function") return ShopiLotsAPI.formatNaira(n);
+      return new Intl.NumberFormat(undefined, { style: "currency", currency: "NGN" }).format(n);
+    }
+    function fmt(d) { if (!d) return ""; try { return new Date(d).toLocaleString(); } catch (_) { return ""; } }
+    function showError(msg) { var el = document.getElementById("trackError"); el.textContent = msg || "Something went wrong."; el.classList.add("show"); }
+    function hideError() { document.getElementById("trackError").classList.remove("show"); }
+    function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+    function iconFor(key, method) {
+      if (key === "in_international_transit" || key === "shipped_air" || key === "shipped_sea") {
+        if (method === "air") return ICON.shipped_air;
+        if (method === "sea") return ICON.shipped_sea;
       }
-      function hideError() {
-        document.getElementById("trackError").style.display = "none";
-      }
-
-      function formatMoney(kobo) {
-        return "NGN " + Math.round((Number(kobo) || 0) / 100).toLocaleString("en-NG");
-      }
-
-      function renderTimeline(timeline, progress) {
-        var root = document.getElementById("timeline");
-        var fill = document.getElementById("timelineFill");
-        fill.style.width = (progress || 0) + "%";
-        var steps = (timeline || []).map(function (s) {
-          var cls = "timeline-step";
-          if (s.state === "done") cls += " done";
-          if (s.state === "active") cls += " active";
-          if (s.state === "skipped") cls += " skipped";
-          return '<div class="' + cls + '"><div class="dot"></div><span>' + (s.label || s.key) + "</span></div>";
-        }).join("");
-        // keep fill as first child
-        root.innerHTML = "";
-        root.appendChild(fill);
-        root.insertAdjacentHTML("beforeend", steps);
-      }
-
-      function renderResult(data) {
-        var order = data.order;
-        document.getElementById("trackResult").classList.add("show");
-        renderTimeline(data.timeline, data.progress);
-
-        var placed = order.createdAt ? new Date(order.createdAt).toLocaleString() : "—";
-        document.getElementById("orderMeta").textContent =
-          "Order " + order.orderNumber + " · " + (order.status || "") + " · Placed " + placed;
-
-        var items = order.items || [];
-        document.getElementById("orderItems").innerHTML = items.length
-          ? items.map(function (it) {
-              return "<p class='mb-1'>" + (it.title || "Item") + " × " + (it.qty || 1) +
-                " · " + formatMoney(it.priceKobo) + "</p>";
-            }).join("")
-          : "<p class='mb-0 text-muted small'>No line items</p>";
-
-        var suppliers = items.map(function (i) { return i.supplierName; }).filter(Boolean);
-        document.getElementById("orderSupplier").textContent = suppliers.length
-          ? "Supplier: " + [...new Set(suppliers)].join(", ")
-          : "";
-
-        document.getElementById("shipStatus").innerHTML = "<strong>" + (order.status || "—") + "</strong>";
-        var tr = order.tracking || {};
-        document.getElementById("shipTracking").textContent = tr.number
-          ? "Carrier: " + (tr.carrier || "—") + " · " + tr.number
-          : "Tracking number not assigned yet";
-        document.getElementById("shipEvent").textContent = tr.lastEvent
-          ? (tr.lastEventAt ? new Date(tr.lastEventAt).toLocaleString() + " · " : "") + tr.lastEvent
-          : "Waiting for supplier update";
-        var linkBox = document.getElementById("shipLink");
-        if (tr.url) {
-          linkBox.innerHTML = '<a href="' + tr.url + '" target="_blank" rel="noopener">Open carrier tracking</a>';
-        } else {
-          linkBox.innerHTML = "";
+      return ICON[key] || "bi-circle";
+    }
+    function renderTimeline(timeline, order) {
+      var root = document.getElementById("vTimeline"); root.innerHTML = "";
+      var method = order.shippingMethod || "";
+      (timeline || []).forEach(function (s) {
+        var key = s.key;
+        if (key === "in_international_transit" || key === "shipped_air" || key === "shipped_sea") {
+          if (method === "air") key = "shipped_air";
+          else if (method === "sea") key = "shipped_sea";
         }
-
-        var msgs = data.messages || [];
-        var list = document.getElementById("messageList");
-        if (!msgs.length) {
-          list.innerHTML = "<p class='small text-muted mb-0'>No updates yet. You will see payment and shipping messages here.</p>";
-        } else {
-          list.innerHTML = msgs.map(function (m) {
-            var when = m.createdAt ? new Date(m.createdAt).toLocaleString() : "";
-            return '<div class="msg-item"><strong>' + (m.title || "Update") + "</strong>" +
-              "<div class='small'>" + (m.body || "") + "</div>" +
-              "<time>" + when + "</time></div>";
-          }).join("");
+        var li = document.createElement("li");
+        li.className = "v-step " + (s.state || "pending");
+        var icon = document.createElement("div"); icon.className = "v-icon";
+        icon.innerHTML = '<i class="bi ' + iconFor(key, method) + '"></i>';
+        var body = document.createElement("div"); body.className = "v-body";
+        var title = document.createElement("p"); title.className = "v-title"; title.textContent = s.label || key;
+        var desc = document.createElement("p"); desc.className = "v-desc";
+        desc.textContent = s.description || DESC[key] || DESC[s.key] || "";
+        body.appendChild(title); body.appendChild(desc);
+        if (s.occurredAt && (s.state === "done" || s.state === "active")) {
+          var t = document.createElement("div"); t.className = "v-time"; t.textContent = fmt(s.occurredAt); body.appendChild(t);
         }
-      }
-
-      async function track() {
-        hideError();
-        var num = (document.getElementById("orderInput").value || "").trim().toUpperCase();
-        if (!num) {
-          showError("Enter your order number.");
-          return;
-        }
-        if (!window.ShopiLotsAPI || !ShopiLotsAPI.isLoggedIn()) {
-          showError("Please log in first to track your order.");
-          setTimeout(function () {
-            location.href = "login.html?next=" + encodeURIComponent("track-order.html?order=" + num);
-          }, 1200);
-          return;
-        }
-        var btn = document.getElementById("btnTrack");
-        btn.disabled = true;
-        btn.textContent = "Loading…";
-        try {
-          var data = await ShopiLotsAPI.trackOrder(num);
-          renderResult(data);
-        } catch (err) {
-          document.getElementById("trackResult").classList.remove("show");
-          showError(err.message || "Could not find that order");
-        }
-        btn.disabled = false;
-        btn.textContent = "Track";
-      }
-
-      document.getElementById("btnTrack").addEventListener("click", track);
-      document.getElementById("orderInput").addEventListener("keydown", function (e) {
-        if (e.key === "Enter") track();
+        li.append(icon, body); root.appendChild(li);
       });
-      if (preset) track();
-    })();
+    }
+    function renderItems(items) {
+      var box = document.getElementById("orderItems"); box.innerHTML = "";
+      if (!items || !items.length) { box.innerHTML = '<p class="small text-muted mb-0">No items listed.</p>'; return; }
+      items.forEach(function (it) {
+        var card = document.createElement("div"); card.className = "item-card";
+        if (it.imageUrl) {
+          var img = document.createElement("img"); img.src = it.imageUrl; img.alt = it.title || "";
+          img.onerror = function () { this.style.display = "none"; }; card.appendChild(img);
+        } else {
+          var ph = document.createElement("div"); ph.style.cssText = "width:72px;height:72px;border-radius:10px;background:#f3f4f6;flex-shrink:0;"; card.appendChild(ph);
+        }
+        var info = document.createElement("div"); info.className = "flex-grow-1";
+        var name = document.createElement("div"); name.className = "fw-semibold"; name.textContent = it.title || "Product";
+        var meta = document.createElement("div"); meta.className = "meta";
+        var parts = [];
+        if (it.variantName) parts.push(it.variantName);
+        if (it.color) parts.push("Colour: " + it.color);
+        if (it.size) parts.push("Size: " + it.size);
+        parts.push("Qty: " + (it.qty || 1));
+        meta.textContent = parts.join(" · ");
+        var price = document.createElement("div"); price.className = "price mt-1";
+        price.textContent = money(it.priceKobo) + (it.qty > 1 ? " each · " + money(it.lineTotalKobo || it.priceKobo * it.qty) + " subtotal" : "");
+        info.append(name, meta, price); card.appendChild(info); box.appendChild(card);
+      });
+    }
+    function renderShip(order) {
+      var el = document.getElementById("shipInfo"); var rows = [];
+      rows.push("<p class='mb-1'><strong>Status:</strong> " + esc(order.fulfilmentLabel || order.status || "—") + "</p>");
+      rows.push("<p class='mb-1'><strong>Payment:</strong> " + esc(order.paymentStatus || "—") + "</p>");
+      if (order.shippingMethod === "air") rows.push("<p class='mb-1'><strong>Shipping method:</strong> Air freight <i class='bi bi-airplane'></i></p>");
+      else if (order.shippingMethod === "sea") rows.push("<p class='mb-1'><strong>Shipping method:</strong> Sea freight <i class='bi bi-water'></i></p>");
+      var tr = order.tracking || {};
+      if (tr.carrier || tr.number) {
+        rows.push("<p class='mb-1'><strong>Courier:</strong> " + esc(tr.carrier || "—") + (tr.number ? " · " + esc(tr.number) : "") + "</p>");
+      } else {
+        rows.push("<p class='mb-1 text-muted'>Your ShopiLots order reference is active. Carrier tracking will appear when the shipment is assigned.</p>");
+      }
+      if (tr.lastEvent) rows.push("<p class='mb-1'><strong>Latest logistics note:</strong> " + esc(tr.lastEvent) + "</p>");
+      if (order.estimatedDelivery) {
+        try {
+          rows.push("<p class='mb-1'><strong>Estimated delivery:</strong> " + new Date(order.estimatedDelivery).toLocaleDateString(undefined,{day:"numeric",month:"long",year:"numeric"}) + "</p>");
+        } catch(_){}
+      }
+      if (tr.url && /^https:\/\//i.test(tr.url)) {
+        rows.push('<p class="mb-0 mt-2"><a href="' + esc(tr.url) + '" target="_blank" rel="noopener">Open carrier tracking</a></p>');
+      }
+      el.innerHTML = rows.join("");
+    }
+    function renderResult(data) {
+      var order = data.order;
+      document.getElementById("trackResult").classList.add("show");
+      var lastAt = (data.latestUpdate && data.latestUpdate.occurredAt) || (order.tracking && order.tracking.lastEventAt) || order.updatedAt || order.createdAt;
+      document.getElementById("lastUpdated").textContent = lastAt ? "Last updated: " + fmt(lastAt) : "";
+      function chip(l, v) { return '<div class="summary-chip"><div class="l">' + esc(l) + '</div><div class="v">' + esc(v) + "</div></div>"; }
+      document.getElementById("summaryStrip").innerHTML =
+        chip("Reference", order.orderNumber) +
+        (order.shopilotsTrackingRef ? chip("Tracking ref", order.shopilotsTrackingRef) : "") +
+        chip("Items", String(order.itemCount || (order.items || []).length)) +
+        chip("Total", money(order.totalKobo)) +
+        chip("Payment", order.paymentStatus || "—") +
+        chip("Status", order.fulfilmentLabel || order.status || "—");
+      var latest = data.latestUpdate;
+      var latestEl = document.getElementById("latestUpdateText");
+      if (latest && (latest.description || latest.label)) {
+        latestEl.innerHTML = "<strong>" + esc(latest.label || "Update") + "</strong><br>" + esc(latest.description || "") +
+          (latest.occurredAt ? '<div class="small text-muted mt-1">' + esc(fmt(latest.occurredAt)) + "</div>" : "");
+      } else if (order.paymentStatus === "paid" || order.status === "paid") {
+        latestEl.innerHTML = "<strong>Order received</strong><br>We've received your order. ShopiLots is preparing the next stage of processing.";
+      } else {
+        latestEl.innerHTML = '<span class="text-muted">Status updates will appear here as your order progresses.</span>';
+      }
+      renderTimeline(data.timeline, order);
+      renderItems(order.items);
+      renderShip(order);
+      document.getElementById("helpLink").href = "/pages/help.html?order=" + encodeURIComponent(order.orderNumber || "");
+    }
+    async function track() {
+      hideError();
+      var num = (document.getElementById("orderInput").value || "").trim();
+      var email = (document.getElementById("emailInput").value || "").trim().toLowerCase();
+      var phone = (document.getElementById("phoneInput").value || "").trim();
+      if (!num) { showError("Enter your ShopiLots order reference (for example SL10248 or SHOP-20261222-0001)."); return; }
+      var btn = document.getElementById("btnTrack");
+      btn.disabled = true; btn.textContent = "Looking up…";
+      try {
+        var data;
+        var loggedIn = window.ShopiLotsAPI && ShopiLotsAPI.isLoggedIn && ShopiLotsAPI.isLoggedIn();
+        if (loggedIn) {
+          data = await ShopiLotsAPI.trackOrder(num);
+        } else {
+          if (!email && !phone) {
+            showError("Enter the email or phone used at checkout to verify your order, or log in.");
+            btn.disabled = false; btn.textContent = "Track Order"; return;
+          }
+          var base = (ShopiLotsAPI && (ShopiLotsAPI.API_BASE || ShopiLotsAPI.base)) || "";
+          var res = await fetch(base + "/api/orders/track-public", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            credentials: "include",
+            body: JSON.stringify({ orderNumber: num, email: email, phone: phone }),
+          });
+          data = await res.json().catch(function () { return {}; });
+          if (!res.ok) throw new Error(data.error || "We couldn't find an order with that reference. Please check your order number and try again.");
+        }
+        renderResult(data);
+        try { document.getElementById("trackResult").scrollIntoView({ behavior: "smooth", block: "start" }); } catch (_) {}
+      } catch (err) {
+        document.getElementById("trackResult").classList.remove("show");
+        var msg = (err && err.message) || "Could not find that order.";
+        if (/not found|does not exist|couldn.t find/i.test(msg)) {
+          msg = "We couldn't find an order with that reference. Please check your order number and try again.";
+        }
+        showError(msg);
+      }
+      btn.disabled = false; btn.textContent = "Track Order";
+    }
+    document.getElementById("btnTrack").addEventListener("click", track);
+    document.getElementById("orderInput").addEventListener("keydown", function (e) { if (e.key === "Enter") track(); });
+    document.getElementById("emailInput").addEventListener("keydown", function (e) { if (e.key === "Enter") track(); });
+    if (preset && window.ShopiLotsAPI && ShopiLotsAPI.isLoggedIn && ShopiLotsAPI.isLoggedIn()) track();
+  })();
   </script>
 </body>
 </html>

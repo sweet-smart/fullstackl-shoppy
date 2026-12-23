@@ -19,8 +19,10 @@
         <h1 class="h3 mb-2" id="statusTitle">Checking your order…</h1>
         <p id="orderMessage" class="text-muted mb-4">Please wait while we confirm payment.</p>
         <p id="orderNumber" class="fw-semibold"></p>
+        <p id="trackRef" class="small text-muted"></p>
         <div class="d-flex flex-column gap-2">
-          <a href="/pages/account.html" class="btn btn-primary">View your profile and orders</a>
+          <a href="/pages/track-order.html" class="btn btn-primary" id="btnTrackOrder">Track this order</a>
+          <a href="/pages/account.html" class="btn btn-outline">View your profile and orders</a>
           <a href="/index.html" class="btn btn-outline">Continue shopping</a>
         </div>
       </div>
@@ -52,10 +54,20 @@
         }
         var result = await ShopiLotsAPI.trackOrder(number);
         var order = result.order;
-        if (order.status === "paid" || order.status === "processing") {
+        document.getElementById("btnTrackOrder").href =
+          "/pages/track-order.html?order=" + encodeURIComponent(order.orderNumber || number);
+        if (order.shopilotsTrackingRef) {
+          document.getElementById("trackRef").textContent =
+            "Tracking reference: " + order.shopilotsTrackingRef;
+        }
+        var paid =
+          order.paymentStatus === "paid" ||
+          ["paid", "processing", "shipped", "out_for_delivery", "delivered"].indexOf(order.status) >= 0;
+        if (paid) {
           title.textContent = "Payment confirmed";
-          message.textContent = "Your order is being prepared. A receipt will be sent to your email.";
-          ShopiLots.saveCart([]);
+          message.textContent =
+            "Your order has been received. Use your order number to track progress any time.";
+          try { ShopiLots.saveCart([]); } catch (_) {}
         } else {
           title.textContent = "Order received";
           message.textContent = "Payment is still being verified. Check your profile for updates.";
@@ -63,6 +75,8 @@
       } catch (error) {
         title.textContent = "Order status unavailable";
         message.textContent = error.message || "We couldn't load this order yet.";
+        document.getElementById("btnTrackOrder").href =
+          "/pages/track-order.html?order=" + encodeURIComponent(number || "");
       }
     })();
   </script>

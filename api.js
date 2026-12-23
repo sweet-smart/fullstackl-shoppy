@@ -573,15 +573,24 @@ function getApiBase() {
     api.forceHidePreloader = forceHidePreloader;
 
     doc.querySelectorAll('input[type="password"]').forEach((input) => {
-      let wrapper = input.parentElement;
-      if (!wrapper || !wrapper.classList.contains("password-field")) {
+      // Outer field + inner wrap so the eye icon centers on the input only
+      let wrapper = input.closest(".password-field");
+      if (!wrapper) {
         wrapper = doc.createElement("div");
         wrapper.className = "password-field";
         input.parentNode.insertBefore(wrapper, input);
-        wrapper.appendChild(input);
+      }
+      let inputWrap = wrapper.querySelector(".password-input-wrap");
+      if (!inputWrap) {
+        inputWrap = doc.createElement("div");
+        inputWrap.className = "password-input-wrap";
+        wrapper.insertBefore(inputWrap, wrapper.firstChild);
+      }
+      if (input.parentElement !== inputWrap) {
+        inputWrap.appendChild(input);
       }
 
-      if (!wrapper.querySelector(".password-toggle")) {
+      if (!inputWrap.querySelector(".password-toggle")) {
         const toggle = doc.createElement("button");
         toggle.type = "button";
         toggle.className = "password-toggle";
@@ -601,7 +610,7 @@ function getApiBase() {
             : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m3 3 18 18M10.6 6.2A10.7 10.7 0 0 1 12 6c6.2 0 9.5 6 9.5 6a16.5 16.5 0 0 1-3.1 3.7M6.2 6.2C3.8 7.8 2.5 12 2.5 12s3.3 6 9.5 6c1.1 0 2.1-.2 3-.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
           input.focus();
         });
-        wrapper.appendChild(toggle);
+        inputWrap.appendChild(toggle);
       }
 
       const autocomplete = input.getAttribute("autocomplete");

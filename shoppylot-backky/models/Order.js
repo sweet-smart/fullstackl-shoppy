@@ -285,10 +285,17 @@ orderSchema.statics.generateOrderNumber = function () {
   return "SL" + n;
 };
 
+/** Customer-facing reference: SHOP-YYYYMMDD-XXXX (one per checkout) */
 orderSchema.statics.generateTrackingRef = async function () {
-  const year = new Date().getFullYear();
-  const prefix = `SHOP-${year}-`;
-  const latest = await this.findOne({ shopilotsTrackingRef: new RegExp("^" + prefix) })
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  const dayPrefix = `SHOP-${y}${m}${d}-`;
+  // Also accept legacy SHOP-YYYY-###### when counting is not required
+  const latest = await this.findOne({
+    shopilotsTrackingRef: new RegExp("^" + dayPrefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+  })
     .sort({ shopilotsTrackingRef: -1 })
     .select("shopilotsTrackingRef")
     .lean();
@@ -298,7 +305,7 @@ orderSchema.statics.generateTrackingRef = async function () {
     const parsed = parseInt(part, 10);
     if (Number.isFinite(parsed)) n = parsed + 1;
   }
-  return prefix + String(n).padStart(6, "0");
+  return dayPrefix + String(n).padStart(4, "0");
 };
 
 module.exports = mongoose.model("Order", orderSchema);

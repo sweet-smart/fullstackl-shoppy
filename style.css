@@ -2198,17 +2198,23 @@ p { margin-bottom: 0.75rem; }
 
 /* Password controls are added by the shared API bootstrap. */
 .password-field {
-  position: relative;
+  display: block;
 }
 
-.password-field .form-control {
-  padding-right: 2.8rem;
+.password-input-wrap {
+  position: relative;
+  display: block;
+}
+
+.password-field .form-control,
+.password-input-wrap .form-control {
+  padding-right: 2.85rem;
 }
 
 .password-toggle {
   position: absolute;
   top: 50%;
-  right: 0.6rem;
+  right: 0.55rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2221,6 +2227,7 @@ p { margin-bottom: 0.75rem; }
   border-radius: 6px;
   cursor: pointer;
   transform: translateY(-50%);
+  z-index: 2;
 }
 
 .password-toggle:hover,

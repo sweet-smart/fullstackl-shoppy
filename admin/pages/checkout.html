@@ -175,6 +175,28 @@
           }
           var cart = ShopiLots.getCart();
           if (!cart.length) throw new Error("Your cart is empty.");
+          // Prefer items the customer selected on the cart page
+          try {
+            var selRaw = sessionStorage.getItem("shopilots_checkout_selection");
+            if (selRaw) {
+              var selList = JSON.parse(selRaw);
+              if (Array.isArray(selList) && selList.length) {
+                var selKeys = {};
+                selList.forEach(function (s) {
+                  selKeys[String(s.id || "") + "::" + String(s.shopilotsVariantId || "")] = true;
+                });
+                var filtered = cart.filter(function (item) {
+                  var k =
+                    String(item.id || item.productId || "") +
+                    "::" +
+                    String(item.shopilotsVariantId || "");
+                  return !!selKeys[k];
+                });
+                if (filtered.length) cart = filtered;
+              }
+            }
+          } catch (_) {}
+          if (!cart.length) throw new Error("Select at least one product in your cart to checkout.");
           var result = await ShopiLotsAPI.validateCart(
             cart.map(function (item) {
               return {

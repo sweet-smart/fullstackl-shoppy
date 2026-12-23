@@ -17,8 +17,10 @@
     <div class="container-fluid-custom py-4">
       <div class="auth-card">
         <h1 class="h3">Create account</h1>
+        <p class="text-muted small mb-3">Register with your email. We’ll send a one-time code to verify it.</p>
         <p id="authError" class="text-danger small" role="alert" hidden></p>
-        <form id="registerForm">
+        <p id="authInfo" class="text-success small" role="status" hidden></p>
+        <form id="registerForm" novalidate>
           <div class="mb-3">
             <label class="form-label" for="name">Full name</label>
             <input class="form-control" id="name" autocomplete="name" required />
@@ -29,11 +31,17 @@
           </div>
           <div class="mb-3">
             <label class="form-label" for="phone">Phone number (optional)</label>
-            <input class="form-control" id="phone" type="tel" autocomplete="tel" />
+            <input class="form-control" id="phone" type="tel" autocomplete="tel" placeholder="+234 or international format" />
+            <div class="form-text">Include country code for international numbers.</div>
           </div>
           <div class="mb-3">
             <label class="form-label" for="password">Password</label>
             <input class="form-control" id="password" type="password" autocomplete="new-password" minlength="8" required />
+            <div class="form-text">At least 8 characters.</div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="password2">Confirm password</label>
+            <input class="form-control" id="password2" type="password" autocomplete="new-password" minlength="8" required />
           </div>
           <div class="form-check mb-3">
             <input class="form-check-input" type="checkbox" id="marketingOptIn" />
@@ -51,25 +59,55 @@
       event.preventDefault();
       var button = document.getElementById("registerButton");
       var error = document.getElementById("authError");
-      button.disabled = true;
+      var info = document.getElementById("authInfo");
       error.hidden = true;
+      info.hidden = true;
+      var password = document.getElementById("password").value;
+      var password2 = document.getElementById("password2").value;
+      if (password !== password2) {
+        error.textContent = "Passwords do not match.";
+        error.hidden = false;
+        return;
+      }
+      if (password.length < 8) {
+        error.textContent = "Password must be at least 8 characters.";
+        error.hidden = false;
+        return;
+      }
+      button.disabled = true;
       try {
         var result = await ShopiLotsAPI.register({
           name: document.getElementById("name").value.trim(),
           email: document.getElementById("email").value.trim(),
           phone: document.getElementById("phone").value.trim(),
-          password: document.getElementById("password").value,
+          password: password,
           marketingOptIn: document.getElementById("marketingOptIn").checked
         });
         ShopiLotsAPI.setAuth(result.token, result.user);
         if (result.requiresEmailVerification) {
+          if (result.resumed) {
+            info.textContent = "We found your pending account and sent a new verification code.";
+            info.hidden = false;
+          }
           window.location.assign("/pages/verify-email.html");
         } else {
           window.location.assign("/pages/account.html");
         }
       } catch (err) {
-        error.textContent = err.message || "Account creation failed. Please try again.";
-        error.hidden = false;
+        var msg = err.message || "Account creation failed. Please try again.";
+        if (err.code === "EMAIL_EXISTS" || /already registered/i.test(msg)) {
+          msg = msg + " ";
+          error.innerHTML = "";
+          error.appendChild(document.createTextNode(msg));
+          var a = document.createElement("a");
+          a.href = "/pages/login.html";
+          a.textContent = "Go to log in";
+          error.appendChild(a);
+          error.hidden = false;
+        } else {
+          error.textContent = msg;
+          error.hidden = false;
+        }
         button.disabled = false;
       }
     });

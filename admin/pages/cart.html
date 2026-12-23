@@ -8,6 +8,14 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/style.css" />
+  <style>
+    #selectAllCart:indeterminate {
+      accent-color: #e6007e;
+    }
+    .cart-item[data-selected="0"] {
+      opacity: 0.72;
+    }
+  </style>
 </head>
 <body>
   <header class="site-header">
@@ -48,15 +56,14 @@
       <h1 class="mb-4">Your cart <span class="text-muted fs-5" id="cartCountLabel">(0 items)</span></h1>
       <div class="cart-item-select mb-3" id="cartSelectBar">
         <label class="d-flex align-items-center gap-2 mb-0">
-          <input type="checkbox" id="selectAllCart" checked />
-          <span>Select all</span>
+          <input type="checkbox" id="selectAllCart" />
+          <span id="selectAllLabel">Select all</span>
         </label>
         <span class="small text-muted" id="selectedCartCount"></span>
       </div>
 
       <div class="row g-4">
         <div class="col-lg-8" id="cartItems">
-          <!-- Items injected by JS -->
           <div class="empty-state" id="emptyCart">
             <div class="icon"><i class="bi bi-bag"></i></div>
             <h3>Your cart is empty</h3>
@@ -69,7 +76,7 @@
           <div class="order-summary sticky-summary" id="orderSummary" style="display:none;">
             <h3>Order summary</h3>
             <div class="summary-row">
-              <span>Subtotal</span>
+              <span>Subtotal <span class="small text-muted" id="selectedHint"></span></span>
               <span id="subtotal">NGN 0</span>
             </div>
             <div class="summary-row">
@@ -80,7 +87,7 @@
               <span>Total</span>
               <span id="total">NGN 0</span>
             </div>
-            <a href="checkout.html" class="btn btn-primary w-100 mt-3">Checkout</a>
+            <a href="checkout.html" class="btn btn-primary w-100 mt-3" id="checkoutBtn">Checkout</a>
             <a href="../index.html" class="btn btn-outline w-100 mt-2">Continue shopping</a>
           </div>
         </div>
@@ -101,6 +108,8 @@
   <script src="/main.js"></script>
   <script src="/auth-gate.js"></script>
   <script>
+    var SELECTION_KEY = "shopilots_cart_selection";
+
     function formatNGN(n) {
       if (window.ShopiLotsAPI && typeof ShopiLotsAPI.formatNaira === "function") {
         return ShopiLotsAPI.formatNaira(n);
@@ -114,81 +123,285 @@
       });
     }
 
+    /** Stable key for a cart line (product + variant) */
+    function itemKey(item) {
+      return String(item.id || "") + "::" + String(item.shopilotsVariantId || item.variantId || "");
+    }
+
+    function loadSelectionSet() {
+      try {
+        var raw = sessionStorage.getItem(SELECTION_KEY);
+        if (!raw) return null;
+        var arr = JSON.parse(raw);
+        if (!Array.isArray(arr)) return null;
+        return new Set(arr.map(String));
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function saveSelectionSet(set) {
+      try {
+        sessionStorage.setItem(SELECTION_KEY, JSON.stringify(Array.from(set)));
+      } catch (_) {}
+    }
+
+    /**
+     * Selection set for current cart lines.
+     * Stored set = selected keys only.
+     * First visit / no store → all selected.
+     * New cart lines (not in known) → selected by default.
+     * Previously deselected lines stay deselected.
+     */
+    function getSelectionForCart(cart) {
+      var keys = cart.map(itemKey);
+      var stored = loadSelectionSet();
+      var known = loadKnownKeys();
+      var set = new Set();
+      if (!stored) {
+        set = new Set(keys);
+      } else {
+        keys.forEach(function (k) {
+          if (stored.has(k)) set.add(k);
+          else if (!known.has(k)) set.add(k);
+        });
+      }
+      saveSelectionSet(set);
+      saveKnownKeys(new Set(keys));
+      return set;
+    }
+
+    function loadKnownKeys() {
+      try {
+        var raw = sessionStorage.getItem(SELECTION_KEY + "_known");
+        if (!raw) return new Set();
+        return new Set(JSON.parse(raw).map(String));
+      } catch (_) {
+        return new Set();
+      }
+    }
+    function saveKnownKeys(set) {
+      try {
+        sessionStorage.setItem(SELECTION_KEY + "_known", JSON.stringify(Array.from(set)));
+      } catch (_) {}
+    }
+
+    function getSelectedCartItems() {
+      var cart = window.ShopiLots.getCart();
+      var sel = getSelectionForCart(cart);
+      return cart.filter(function (i) {
+        return sel.has(itemKey(i));
+      });
+    }
+
+    function setItemSelected(key, selected) {
+      var cart = window.ShopiLots.getCart();
+      var sel = getSelectionForCart(cart);
+      if (selected) sel.add(key);
+      else sel.delete(key);
+      saveSelectionSet(sel);
+      saveKnownKeys(new Set(cart.map(itemKey)));
+    }
+
+    function setAllSelected(selected) {
+      var cart = window.ShopiLots.getCart();
+      var keys = cart.map(itemKey);
+      var sel = selected ? new Set(keys) : new Set();
+      saveSelectionSet(sel);
+      saveKnownKeys(new Set(keys));
+    }
+
+    function updateSelectAllState() {
+      var cart = window.ShopiLots.getCart();
+      var master = document.getElementById("selectAllCart");
+      var label = document.getElementById("selectAllLabel");
+      var countEl = document.getElementById("selectedCartCount");
+      var hint = document.getElementById("selectedHint");
+      var checkoutBtn = document.getElementById("checkoutBtn");
+      if (!master) return;
+
+      if (!cart.length) {
+        master.checked = false;
+        master.indeterminate = false;
+        master.disabled = true;
+        if (label) label.textContent = "Select all";
+        if (countEl) countEl.textContent = "";
+        if (hint) hint.textContent = "";
+        if (checkoutBtn) {
+          checkoutBtn.classList.add("disabled");
+          checkoutBtn.setAttribute("aria-disabled", "true");
+        }
+        return;
+      }
+
+      master.disabled = false;
+      var sel = getSelectionForCart(cart);
+      var total = cart.length;
+      var selected = 0;
+      cart.forEach(function (i) {
+        if (sel.has(itemKey(i))) selected++;
+      });
+
+      master.indeterminate = selected > 0 && selected < total;
+      master.checked = selected === total && total > 0;
+
+      if (label) {
+        label.textContent = selected === total && total > 0 ? "Deselect all" : "Select all";
+      }
+      if (countEl) {
+        countEl.textContent =
+          selected === 0
+            ? "No items selected"
+            : selected + " of " + total + " selected";
+      }
+      if (hint) {
+        hint.textContent = selected < total ? "(" + selected + " selected)" : "";
+      }
+      if (checkoutBtn) {
+        if (selected === 0) {
+          checkoutBtn.classList.add("disabled");
+          checkoutBtn.setAttribute("aria-disabled", "true");
+        } else {
+          checkoutBtn.classList.remove("disabled");
+          checkoutBtn.removeAttribute("aria-disabled");
+        }
+      }
+    }
+
+    function bindSelectionHandlers(container) {
+      container.querySelectorAll("[data-cart-select]").forEach(function (cb) {
+        cb.addEventListener("change", function () {
+          var row = cb.closest("[data-cart-id]");
+          if (!row) return;
+          var key =
+            String(row.dataset.cartId || "") +
+            "::" +
+            String(row.dataset.cartVariantId || "");
+          setItemSelected(key, cb.checked);
+          row.dataset.selected = cb.checked ? "1" : "0";
+          updateSelectAllState();
+          recalcCartTotals();
+        });
+      });
+    }
+
     function renderCart() {
       const cart = window.ShopiLots.getCart();
       const container = document.getElementById("cartItems");
       const empty = document.getElementById("emptyCart");
       const summary = document.getElementById("orderSummary");
       const countLabel = document.getElementById("cartCountLabel");
+      const selectBar = document.getElementById("cartSelectBar");
 
       if (!cart.length) {
-        empty.style.display = "block";
-        summary.style.display = "none";
+        container.innerHTML =
+          '<div class="empty-state" id="emptyCart">' +
+          '<div class="icon"><i class="bi bi-bag"></i></div>' +
+          "<h3>Your cart is empty</h3>" +
+          "<p>Looks like you haven’t added anything yet.</p>" +
+          '<a href="../index.html" class="btn btn-primary mt-2">Start shopping</a></div>';
+        if (summary) summary.style.display = "none";
+        if (selectBar) selectBar.style.display = "none";
         countLabel.textContent = "(0 items)";
+        updateSelectAllState();
         return;
       }
 
-      empty.style.display = "none";
-      summary.style.display = "block";
+      if (selectBar) selectBar.style.display = "";
+      if (summary) summary.style.display = "block";
 
       const totalItems = cart.reduce((s, i) => s + (i.qty || 1), 0);
       countLabel.textContent = `(${totalItems} item${totalItems !== 1 ? "s" : ""})`;
 
+      var sel = getSelectionForCart(cart);
       let html = "";
       cart.forEach((item) => {
-        html += `
-          <div class="cart-item" data-cart-id="${escapeHTML(item.id)}" data-cart-variant-id="${escapeHTML(item.shopilotsVariantId || "")}">
-            <label class="cart-item-check mb-0 me-2">
-              <input type="checkbox" data-cart-select checked aria-label="Select ${escapeHTML(item.name)}" />
-            </label>
-            <img src="${escapeHTML(item.image || "")}" alt="${escapeHTML(item.name)}" width="80" height="80" loading="lazy" style="object-fit:cover;border-radius:8px;" onerror="this.style.visibility='hidden'" />
-            <div class="cart-item-info">
-              <h4>${escapeHTML(item.name)}</h4>
-              ${item.variantName ? `<div class="small text-muted">${escapeHTML(item.variantName)}</div>` : ""}
-              <div class="text-pink fw-bold">${formatNGN(item.price)}</div>
-            </div>
-            <div class="qty-control">
-              <button data-qty="minus" aria-label="Decrease">−</button>
-              <span data-qty-value>${item.qty || 1}</span>
-              <button data-qty="plus" aria-label="Increase">+</button>
-            </div>
-            <button class="btn btn-ghost btn-sm text-danger" data-remove-cart-item aria-label="Remove ${escapeHTML(item.name)}">
-              <i class="bi bi-trash"></i>
-            </button>
-          </div>`;
+        var key = itemKey(item);
+        var isSelected = sel.has(key);
+        html +=
+          '<div class="cart-item" data-cart-id="' +
+          escapeHTML(item.id) +
+          '" data-cart-variant-id="' +
+          escapeHTML(item.shopilotsVariantId || "") +
+          '" data-selected="' +
+          (isSelected ? "1" : "0") +
+          '">' +
+          '<label class="cart-item-check mb-0 me-2">' +
+          '<input type="checkbox" data-cart-select ' +
+          (isSelected ? "checked " : "") +
+          'aria-label="Select ' +
+          escapeHTML(item.name) +
+          '" />' +
+          "</label>" +
+          '<img src="' +
+          escapeHTML(item.image || "") +
+          '" alt="' +
+          escapeHTML(item.name) +
+          '" width="80" height="80" loading="lazy" style="object-fit:cover;border-radius:8px;" onerror="this.style.visibility=\'hidden\'" />' +
+          '<div class="cart-item-info">' +
+          "<h4>" +
+          escapeHTML(item.name) +
+          "</h4>" +
+          (item.variantName
+            ? '<div class="small text-muted">' + escapeHTML(item.variantName) + "</div>"
+            : "") +
+          '<div class="text-pink fw-bold">' +
+          formatNGN(item.price) +
+          "</div>" +
+          "</div>" +
+          '<div class="qty-control">' +
+          '<button data-qty="minus" aria-label="Decrease">−</button>' +
+          "<span data-qty-value>" +
+          (item.qty || 1) +
+          "</span>" +
+          '<button data-qty="plus" aria-label="Increase">+</button>' +
+          "</div>" +
+          '<button class="btn btn-ghost btn-sm text-danger" data-remove-cart-item aria-label="Remove ' +
+          escapeHTML(item.name) +
+          '"><i class="bi bi-trash"></i></button>' +
+          "</div>";
       });
-      container.innerHTML = html + '<div id="emptyCart" style="display:none;"></div>';
+      container.innerHTML = html;
       container.querySelectorAll("[data-remove-cart-item]").forEach((button) => {
         button.addEventListener("click", function () {
           const row = button.closest("[data-cart-id]");
           removeItem(row.dataset.cartId, row.dataset.cartVariantId || "");
         });
       });
+      bindSelectionHandlers(container);
+      updateSelectAllState();
       recalcCartTotals();
     }
 
     function removeItem(id, variantId) {
-      let cart = window.ShopiLots.getCart().filter((i) =>
-        i.id !== id || (i.shopilotsVariantId || "") !== variantId
+      let cart = window.ShopiLots.getCart().filter(
+        (i) => i.id !== id || (i.shopilotsVariantId || "") !== variantId
       );
+      // Drop selection key for removed line
+      var key = String(id) + "::" + String(variantId || "");
+      var sel = loadSelectionSet() || new Set();
+      sel.delete(key);
+      saveSelectionSet(sel);
       window.ShopiLots.saveCart(cart);
       renderCart();
       window.ShopiLots.showToast("Item removed");
     }
 
     window.recalcCartTotals = function () {
-      const cart = (typeof getSelectedCartItems === "function") ? getSelectedCartItems() : window.ShopiLots.getCart();
+      const cart = getSelectedCartItems();
       const sub = cart.reduce((s, i) => s + i.price * (i.qty || 1), 0);
-      // Shipping from product admin config (via cart validate when available)
-      let ship = 0;
       document.getElementById("subtotal").textContent = formatNGN(sub);
       const shipEl = document.getElementById("shipping");
       const totalEl = document.getElementById("total");
-      // Try server-validated shipping for accurate admin fees
+      if (!cart.length) {
+        shipEl.textContent = "—";
+        totalEl.textContent = formatNGN(0);
+        return;
+      }
       (async function applyServerShipping() {
         try {
-          if (!window.ShopiLotsAPI || !cart.length) {
-            shipEl.textContent = formatNGN(0);
+          if (!window.ShopiLotsAPI) {
+            shipEl.textContent = "Calculated at checkout";
             totalEl.textContent = formatNGN(sub);
             return;
           }
@@ -197,11 +410,11 @@
               return {
                 productId: item.id,
                 shopilotsVariantId: item.shopilotsVariantId || "",
-                qty: item.qty || 1
+                qty: item.qty || 1,
               };
             })
           );
-          ship = Number(result.shippingKobo) || 0;
+          var ship = Number(result.shippingKobo) || 0;
           const subK = Number(result.totalKobo);
           if (Number.isFinite(subK)) {
             document.getElementById("subtotal").textContent = formatNGN(subK / 100);
@@ -211,7 +424,6 @@
           }
           shipEl.textContent = ship === 0 ? "FREE" : formatNGN(ship / 100);
         } catch (e) {
-          // Auth required for validate — show 0 rather than a fake ₦2,500 default
           shipEl.textContent = "Calculated at checkout";
           totalEl.textContent = formatNGN(sub);
         }
@@ -222,9 +434,38 @@
 
     document.addEventListener("DOMContentLoaded", function () {
       renderCart();
-      updateSelectAllState();
-      document.querySelectorAll('a[href*="checkout"]').forEach((link) => {
+
+      var master = document.getElementById("selectAllCart");
+      if (master) {
+        master.addEventListener("change", function () {
+          // When indeterminate, browser sets checked=true on click → select all
+          // When fully checked, click unchecks → deselect all
+          setAllSelected(master.checked);
+          // Re-render checkboxes to match
+          var cart = window.ShopiLots.getCart();
+          var sel = getSelectionForCart(cart);
+          document.querySelectorAll(".cart-item[data-cart-id]").forEach(function (row) {
+            var key =
+              String(row.dataset.cartId || "") +
+              "::" +
+              String(row.dataset.cartVariantId || "");
+            var cb = row.querySelector("[data-cart-select]");
+            var on = sel.has(key);
+            if (cb) cb.checked = on;
+            row.dataset.selected = on ? "1" : "0";
+          });
+          updateSelectAllState();
+          recalcCartTotals();
+        });
+      }
+
+      document.querySelectorAll('a[href*="checkout"]').forEach(function (link) {
         link.addEventListener("click", function (e) {
+          if (link.classList.contains("disabled") || link.getAttribute("aria-disabled") === "true") {
+            e.preventDefault();
+            window.ShopiLots.showToast("Select at least one product to checkout");
+            return;
+          }
           const selected = getSelectedCartItems();
           if (!selected.length) {
             e.preventDefault();
@@ -232,13 +473,26 @@
             return;
           }
           try {
-            sessionStorage.setItem("shopilots_checkout_selection", JSON.stringify(
-              selected.map((i) => ({ id: i.id, shopilotsVariantId: i.shopilotsVariantId || "" }))
-            ));
+            sessionStorage.setItem(
+              "shopilots_checkout_selection",
+              JSON.stringify(
+                selected.map(function (i) {
+                  return {
+                    id: i.id,
+                    shopilotsVariantId: i.shopilotsVariantId || "",
+                  };
+                })
+              )
+            );
           } catch (_) {}
         });
       });
     });
+
+    // Re-render when qty changes from main.js (it updates localStorage then may call render)
+    window.renderCart = renderCart;
+    window.getSelectedCartItems = getSelectedCartItems;
+    window.updateSelectAllState = updateSelectAllState;
   </script>
 </body>
 </html>
