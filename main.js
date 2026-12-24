@@ -310,18 +310,62 @@
     return document.querySelector("[data-products-grid]");
   }
 
+  const CATALOG_SHUFFLE_KEY = "shopilots_catalog_shuffle_v1";
+  const CATALOG_SHUFFLE_INTERVAL_MS = 8 * 60 * 60 * 1000;
+  let catalogShuffleSeedForThisPage = null;
+
+  function getCatalogShuffleSeed(grid, params) {
+    // Explicit searches/sorts and curated sections retain their existing order.
+    if (
+      params.has("q") || params.has("sort") || params.has("order") ||
+      /\/(?:new-arrivals|best-sellers|flash-sale|campaigns?|collection)(?:\.html|\/|$)/i.test(window.location.pathname) ||
+      grid.hasAttribute("data-no-reshuffle") ||
+      grid.hasAttribute("data-sale-only") ||
+      grid.hasAttribute("data-wishlist-only") ||
+      grid.hasAttribute("data-curated")
+    ) return "";
+    // Freeze the chosen seed for this page lifetime so a long browsing session
+    // never changes order halfway through pagination.
+    if (catalogShuffleSeedForThisPage !== null) return catalogShuffleSeedForThisPage;
+
+    const now = Date.now();
+    let state;
+    try {
+      state = JSON.parse(localStorage.getItem(CATALOG_SHUFFLE_KEY) || "null");
+    } catch (_) { state = null; }
+
+    // First visit keeps the current catalogue order. A new stable seed is
+    // generated only after the 8-hour display window expires.
+    if (!state || !Number.isFinite(Number(state.createdAt))) {
+      state = { seed: "", createdAt: now };
+      try { localStorage.setItem(CATALOG_SHUFFLE_KEY, JSON.stringify(state)); } catch (_) {}
+    } else if (now - Number(state.createdAt) >= CATALOG_SHUFFLE_INTERVAL_MS) {
+      state = {
+        seed: now.toString(36) + "-" + Math.random().toString(36).slice(2, 10),
+        createdAt: now,
+      };
+      try { localStorage.setItem(CATALOG_SHUFFLE_KEY, JSON.stringify(state)); } catch (_) {}
+    }
+    catalogShuffleSeedForThisPage = state.seed || "";
+    return catalogShuffleSeedForThisPage;
+  }
+
   function getCatalogParams(grid) {
     const params = new URLSearchParams(window.location.search);
     const category = grid.hasAttribute("data-category")
       ? grid.getAttribute("data-category")
       : params.get("cat") || "";
     const query = params.get("q") || "";
+    const shuffleSeed = getCatalogShuffleSeed(grid, params);
     return {
       page: catalogPage + 1,
       limit: parseInt(grid.getAttribute("data-limit") || "12", 10),
       status: "active",
       ...(category && category.toLowerCase() !== "all" ? { cat: category } : {}),
       ...(query ? { q: query } : {}),
+      ...(shuffleSeed ? { shuffleSeed } : {}),
+      ...(params.get("sort") ? { sort: params.get("sort") } : {}),
+      ...(params.get("order") ? { order: params.get("order") } : {}),
     };
   }
 
