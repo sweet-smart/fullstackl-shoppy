@@ -194,9 +194,19 @@ function getApiBase() {
     if (oldEl && oldEl.dataset.naira != null) {
       oldEl.textContent = formatNaira(Number(oldEl.dataset.naira));
     }
+    // Product detail pages keep variant, shipping and option-sheet values in
+    // their original NGN base amounts and redraw them through the same formatter.
+    if (typeof window.__shopilotsRefreshProductCurrency === "function") {
+      window.__shopilotsRefreshProductCurrency();
+    }
     if (typeof window.recalcCartTotals === "function") {
       window.recalcCartTotals();
     }
+    // Generic opt-in for customer-facing amounts rendered from NGN base values.
+    document.querySelectorAll("[data-currency-amount]").forEach((el) => {
+      const amount = Number(el.dataset.currencyAmount);
+      if (Number.isFinite(amount)) el.textContent = formatNaira(amount);
+    });
   }
 
   // Display currency preference (does not change stored NGN prices or Paystack settlement)
@@ -308,7 +318,10 @@ function getApiBase() {
     },
     currency: currencyState,
     currencyReady,
+    // formatNaira is retained as a backwards-compatible alias. Both names
+    // always read the one shared display-currency state above.
     formatNaira,
+    formatMoney: formatNaira,
     setDisplayCurrency,
     DISPLAY_CURRENCIES,
     injectCurrencyControls,

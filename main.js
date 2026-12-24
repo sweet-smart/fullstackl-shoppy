@@ -557,6 +557,11 @@
         priceEl.textContent = ShopiLotsAPI.formatNaira(nairaPrice);
       }
 
+      let activePdpPriceKobo = Number(product.priceKobo) || 0;
+      let activePdpOldPriceKobo = Number(product.oldPriceKobo) || 0;
+      let refreshSheetSummary = null;
+      let refreshVariantOptions = null;
+
       /** Update PDP price bar: current, strikethrough original, % OFF badge */
       const updatePdpPricing = (priceKobo, oldPriceKobo) => {
         const priceNode = document.getElementById("productPrice");
@@ -565,6 +570,8 @@
         const bar = document.getElementById("productPriceBar");
         const current = Number(priceKobo) || 0;
         const original = Number(oldPriceKobo) || 0;
+        activePdpPriceKobo = current;
+        activePdpOldPriceKobo = original;
         if (priceNode) {
           priceNode.dataset.naira = String(current / 100);
           priceNode.textContent = ShopiLotsAPI.formatNaira(current / 100);
@@ -573,6 +580,7 @@
         if (onSale) {
           const pct = Math.round(((original - current) / original) * 100);
           if (oldNode) {
+            oldNode.dataset.naira = String(original / 100);
             oldNode.textContent = ShopiLotsAPI.formatNaira(original / 100);
             oldNode.hidden = false;
           }
@@ -588,6 +596,7 @@
           if (bar) bar.setAttribute("data-on-sale", "1");
         } else {
           if (oldNode) {
+            oldNode.dataset.naira = "";
             oldNode.textContent = "";
             oldNode.hidden = true;
           }
@@ -601,38 +610,35 @@
       window.__shopilotsUpdatePdpPricing = updatePdpPricing;
       updatePdpPricing(product.priceKobo, product.oldPriceKobo);
 
-      // Shipping info badge (product-specific from admin) — #productShipping on PDP
+      // Shipping info badge (product-specific from admin) — stored in NGN and
+      // reformatted whenever the global display currency changes.
       const shipEl = document.getElementById("productShipping") || document.getElementById("productShippingInfo");
-      if (shipEl) {
+      const renderProductShipping = () => {
+        if (!shipEl) return;
         const ship = product.shipping || {};
         const mode = String(ship.mode || "").toLowerCase();
         const eta = ship.estimatedDelivery || ship.eta || ship.deliveryEstimate || "";
+        const safeEta = eta ? "<span>Estimated delivery: " + String(eta).replace(/</g, "") + "</span>" : "";
         const feeKobo = Number(ship.feeKobo);
         const fee = Number.isFinite(feeKobo) && feeKobo >= 0 ? feeKobo : null;
         if (mode === "free" || (fee === 0 && mode !== "supplier")) {
           shipEl.className = "pdp-shipping-badge free";
-          shipEl.innerHTML = "<strong><i class=\"bi bi-truck\"></i> FREE SHIPPING</strong>" +
-            (eta ? "<span>Estimated delivery: " + String(eta).replace(/</g, "") + "</span>" : "");
-        } else if ((mode === "manual" || mode === "paid") && fee != null && fee > 0) {
-          shipEl.className = "pdp-shipping-badge paid";
-          shipEl.innerHTML = "<strong><i class=\"bi bi-truck\"></i> Shipping: " + ShopiLotsAPI.formatNaira(fee / 100) + "</strong>" +
-            (eta ? "<span>Estimated delivery: " + String(eta).replace(/</g, "") + "</span>" : "");
+          shipEl.innerHTML = "<strong><i class=\"bi bi-truck\"></i> FREE SHIPPING</strong>" + safeEta;
         } else if (fee != null && fee > 0) {
           shipEl.className = "pdp-shipping-badge paid";
-          shipEl.innerHTML = "<strong><i class=\"bi bi-truck\"></i> Shipping: " + ShopiLotsAPI.formatNaira(fee / 100) + "</strong>" +
-            (eta ? "<span>Estimated delivery: " + String(eta).replace(/</g, "") + "</span>" : "");
+          shipEl.innerHTML = "<strong><i class=\"bi bi-truck\"></i> Shipping: " + ShopiLotsAPI.formatNaira(fee / 100) + "</strong>" + safeEta;
         } else if (mode === "supplier") {
           shipEl.className = "pdp-shipping-badge paid";
-          shipEl.innerHTML = "<strong><i class=\"bi bi-truck\"></i> SHIPPING</strong><span>Calculated at checkout (depends on delivery location).</span>" +
-            (eta ? "<span>Estimated delivery: " + String(eta).replace(/</g, "") + "</span>" : "");
+          shipEl.innerHTML = "<strong><i class=\"bi bi-truck\"></i> SHIPPING</strong><span>Calculated at checkout (depends on delivery location).</span>" + safeEta;
         } else if (eta) {
           shipEl.className = "pdp-shipping-badge paid";
-          shipEl.innerHTML = "<strong><i class=\"bi bi-truck\"></i> SHIPPING</strong><span>Estimated delivery: " + String(eta).replace(/</g, "") + "</span>";
+          shipEl.innerHTML = "<strong><i class=\"bi bi-truck\"></i> SHIPPING</strong>" + safeEta;
         } else {
           shipEl.className = "pdp-shipping-badge unknown";
           shipEl.textContent = "Shipping information currently unavailable.";
         }
-      }
+      };
+      renderProductShipping();
       // Sale badge wording handled by updatePdpPricing
 
 
@@ -1428,6 +1434,7 @@
             "<div>" + shipLine + "</div>" +
             "<div class=\"fw-bold\">Total: " + ShopiLotsAPI.formatNaira(total) + "</div>";
         }
+        refreshSheetSummary = updateSheetSummary;
         updateSheetSummary();
         document.getElementById("sheetAddToCart")?.addEventListener("click", () => {
           const v = findVariant(selectedColor, selectedSize);
@@ -1511,15 +1518,31 @@
           const option = document.createElement("option");
           option.value = String(index);
           const label = variant.variantName || variant.variantKey || variant.variantSku || "Option " + (index + 1);
-          option.textContent = label + " · " + ShopiLotsAPI.formatNaira(Number(variant.priceKobo ?? product.priceKobo) / 100);
+          option.dataset.label = label;
+          option.dataset.naira = String(Number(variant.priceKobo ?? product.priceKobo) / 100);
+          option.textContent = label + " · " + ShopiLotsAPI.formatNaira(Number(option.dataset.naira));
           fallbackSelect.appendChild(option);
         });
+        refreshVariantOptions = () => {
+          Array.from(fallbackSelect.options).forEach((option) => {
+            option.textContent = option.dataset.label + " · " + ShopiLotsAPI.formatNaira(Number(option.dataset.naira));
+          });
+        };
         fallbackSelect.onchange = () => applyVariant(sellable[Number(fallbackSelect.value)]);
         fallbackControl.hidden = false;
         applyVariant(sellable[0]);
       } else if (sellable.length) {
         applyVariant(sellable[0]);
       }
+
+      // One page-level refresh hook lets the global currency selector redraw
+      // every product-detail monetary component without reloading the product.
+      window.__shopilotsRefreshProductCurrency = () => {
+        updatePdpPricing(activePdpPriceKobo, activePdpOldPriceKobo);
+        renderProductShipping();
+        if (typeof refreshSheetSummary === "function") refreshSheetSummary();
+        if (typeof refreshVariantOptions === "function") refreshVariantOptions();
+      };
 
       // Description
       const description = document.getElementById("productDescription");
