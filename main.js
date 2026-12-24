@@ -1005,7 +1005,36 @@
           const pe = document.getElementById("productPrice");
           if (pe) pe.textContent = ShopiLotsAPI.formatNaira(priceKobo / 100);
         }
-        if (isProductImage(variant.imageUrl)) {
+        // A colour-level image assignment from the admin dashboard takes
+        // precedence over a supplier variant image. This keeps the gallery
+        // showing the exact image assigned to the currently selected colour,
+        // including when the customer changes size within that colour.
+        const colourImageMap = product.colourImages || product.colorImages || {};
+        const selectedColourKey = String(selectedColor || "").trim().toLowerCase();
+        let assignedColourImage = null;
+        if (selectedColourKey && colourImageMap && typeof colourImageMap === "object") {
+          const matchingKey = Object.keys(colourImageMap).find(
+            (key) => String(key).trim().toLowerCase() === selectedColourKey
+          );
+          if (matchingKey) {
+            const assigned = colourImageMap[matchingKey];
+            const candidates = Array.isArray(assigned) ? assigned : [assigned];
+            assignedColourImage = candidates.find(isProductImage) || null;
+          }
+        }
+
+        if (assignedColourImage) {
+          const assignedIndex = images.indexOf(assignedColourImage);
+          // Admin assignments normally point to an existing gallery image.
+          // setMainImage also safely handles a valid assigned URL not already
+          // present in imageUrls by placing it in the current active slide.
+          setMainImage(
+            assignedColourImage,
+            assignedIndex >= 0 ? assignedIndex : activeImageIndex
+          );
+        } else if (isProductImage(variant.imageUrl)) {
+          // Preserve the existing variant-image fallback when no colour image
+          // has been assigned, and leave the gallery untouched otherwise.
           const idx = images.indexOf(variant.imageUrl);
           setMainImage(variant.imageUrl, idx >= 0 ? idx : activeImageIndex);
         }
