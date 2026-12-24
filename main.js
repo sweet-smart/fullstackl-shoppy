@@ -1224,8 +1224,35 @@
       };
 
       const stockHint = document.getElementById("productStockHint");
+      const stockIndicator = document.getElementById("productStockIndicator");
+      let activePdpVariant = null;
+
+      // Show only inventory values supplied by the product API. Variant stock
+      // is shown for the selected variant; simple products use product.stock.
+      const updatePdpStockIndicator = (stockValue, inventoryKnown = true) => {
+        if (!stockIndicator) return;
+        const hasValidStock = inventoryKnown === true &&
+          stockValue !== null && stockValue !== undefined &&
+          stockValue !== "" && Number.isFinite(Number(stockValue)) &&
+          Number(stockValue) >= 0;
+        if (!hasValidStock) {
+          stockIndicator.hidden = true;
+          stockIndicator.textContent = "";
+          stockIndicator.classList.remove("is-out-of-stock");
+          return;
+        }
+        const stock = Math.floor(Number(stockValue));
+        stockIndicator.hidden = false;
+        stockIndicator.classList.toggle("is-out-of-stock", stock <= 0);
+        stockIndicator.textContent = stock > 0
+          ? stock + "+ IN STOCK"
+          : "OUT OF STOCK";
+      };
+
       const applyVariant = (variant) => {
         if (!variant) return;
+        activePdpVariant = variant;
+        updatePdpStockIndicator(variant.stock, variant.inventoryKnown === true);
         const priceKobo = Number(variant.priceKobo ?? product.priceKobo);
         addButton.dataset.price = String(Math.round(priceKobo / 100));
         addButton.dataset.supplierSku = variant.variantSku || "";
@@ -1287,6 +1314,10 @@
         }
         addButton.disabled = stock <= 0;
       };
+
+      if (!Array.isArray(product.variants) || product.variants.length === 0) {
+        updatePdpStockIndicator(product.stock, product.inventoryKnown === true);
+      }
 
       const colorControl = document.getElementById("productColorControl");
       const colorSwatches = document.getElementById("productColorSwatches");
@@ -1534,6 +1565,72 @@
       } else if (sellable.length) {
         applyVariant(sellable[0]);
       }
+
+      // If no variant could be selected (for example, every option is sold
+      // out), show the known product-level aggregate rather than inventing a
+      // per-variant quantity. This aggregate is maintained by the inventory
+      // system as the sum of its variant stock.
+      if (Array.isArray(product.variants) && product.variants.length > 0 && !activePdpVariant) {
+        const hasKnownVariantInventory = product.variants.some((variant) => variant.inventoryKnown === true);
+        updatePdpStockIndicator(product.stock, product.inventoryKnown === true || hasKnownVariantInventory);
+      }
+
+      // Refresh inventory periodically so admin stock changes appear without
+      // a page reload. Only stock fields are merged; pricing/cart/payment data
+      // and the selected variant are left untouched.
+      let stockRefreshInFlight = false;
+      const refreshPdpStock = async () => {
+        if (stockRefreshInFlight || document.visibilityState === "hidden") return;
+        stockRefreshInFlight = true;
+        try {
+          const latest = await ShopiLotsAPI.getProduct(productId);
+          if (!latest || String(latest._id) !== String(product._id)) return;
+
+          if (latest.stock !== undefined && latest.stock !== null) {
+            product.stock = latest.stock;
+          }
+          if (latest.inventoryKnown !== undefined) {
+            product.inventoryKnown = latest.inventoryKnown === true;
+          }
+
+          if (Array.isArray(product.variants) && Array.isArray(latest.variants)) {
+            product.variants.forEach((currentVariant, index) => {
+              const currentId = String(currentVariant.shopilotsVariantId || "");
+              const freshVariant = currentId
+                ? latest.variants.find((candidate) =>
+                    String(candidate.shopilotsVariantId || "") === currentId)
+                : latest.variants[index];
+              if (freshVariant && freshVariant.stock !== undefined) {
+                currentVariant.stock = freshVariant.stock;
+              }
+              if (freshVariant && freshVariant.inventoryKnown !== undefined) {
+                currentVariant.inventoryKnown = freshVariant.inventoryKnown === true;
+              }
+            });
+          }
+
+          if (activePdpVariant) {
+            updatePdpStockIndicator(activePdpVariant.stock, activePdpVariant.inventoryKnown === true);
+            if (stockHint) {
+              const activeStock = Number(activePdpVariant.stock);
+              stockHint.textContent = Number.isFinite(activeStock) && activeStock > 0
+                ? activeStock + " in stock"
+                : "Out of stock";
+            }
+          } else if (!Array.isArray(product.variants) || product.variants.length === 0) {
+            updatePdpStockIndicator(product.stock, product.inventoryKnown === true);
+          } else {
+            const hasKnownVariantInventory = product.variants.some((variant) => variant.inventoryKnown === true);
+            updatePdpStockIndicator(product.stock, product.inventoryKnown === true || hasKnownVariantInventory);
+          }
+        } catch (error) {
+          // Keep the last confirmed inventory display if a background refresh fails.
+        } finally {
+          stockRefreshInFlight = false;
+        }
+      };
+      const stockRefreshTimer = window.setInterval(refreshPdpStock, 60000);
+      window.addEventListener("pagehide", () => window.clearInterval(stockRefreshTimer), { once: true });
 
       // One page-level refresh hook lets the global currency selector redraw
       // every product-detail monetary component without reloading the product.

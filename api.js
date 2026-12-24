@@ -356,7 +356,7 @@ function getApiBase() {
       const q = new URLSearchParams(params).toString();
       return request("/api/products" + (q ? "?" + q : ""));
     },
-    getProduct: (id) => request("/api/products/" + encodeURIComponent(id)),
+    getProduct: (id) => request("/api/products/" + encodeURIComponent(id), { cache: "no-store" }),
 
     // Cart / checkout
     validateCart: (items) =>
