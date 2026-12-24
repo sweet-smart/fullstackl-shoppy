@@ -186,6 +186,8 @@ router.post(
         ],
       });
 
+      await require("../services/affiliate").attribute(req, order);
+
       const reference = `SL_${order._id}_${Date.now()}`;
       await Payment.create({
         orderId: order._id,

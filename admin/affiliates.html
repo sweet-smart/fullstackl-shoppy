@@ -1,0 +1,46 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#e6007e">
+<title>Affiliate management</title><link rel="stylesheet" href="/affiliate/portal.css"></head>
+<body><header><b>Affiliate management</b><nav><a href="/admin/dashboard.html">Back to admin</a></nav></header><main id="app"></main><div id="msg" role="status"></div>
+<script src="/api.js"></script><script src="/admin-gate.js"></script><script>
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const naira = (k) => "₦" + ((k || 0) / 100).toLocaleString();
+const say = (t) => (document.getElementById("msg").textContent = t);
+async function api(path, method = "GET", body) {
+  const r = await fetch("/api/affiliate/admin" + path, { method, body: body && JSON.stringify(body), headers: { "Content-Type": "application/json", Authorization: "Bearer " + localStorage.getItem("shopilots_token") } });
+  const d = await r.json(); if (!r.ok) throw new Error(d.error); return d;
+}
+const btn = (kind, id, body, text) => `<button data-u="/${kind}/${esc(id)}" data-b="${esc(JSON.stringify(body))}">${text}</button>`;
+const block = (title, heads, rows) => `<section class="box"><h2>${title}</h2><table><tr>${heads.map((h) => `<th>${h}</th>`).join("")}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</table></section>`;
+const inputs = (id, list, button) => `<section class="box"><form id="${id}">${list.map(([n, l, t, v]) => `<label>${l}<input name="${n}" type="${t}" value="${esc(v)}"></label>`).join("")}<button>${button}</button></form></section>`;
+let data, find = "", page = 0;
+function draw() {
+  const list = data.affiliates.filter((a) => `${a.name} ${a.email} ${a.status} ${a.code}`.toLowerCase().includes(find));
+  document.getElementById("app").innerHTML =
+    `<section class="box">${data.affiliates.length} affiliates, ${data.clicks} clicks, ${data.referrals.length} recent referred orders<input id="find" placeholder="Search name, email, status or code" value="${esc(find)}"></section>` +
+    block("Applications and affiliates", ["Affiliate", "Status", "Actions"], list.slice(page * 20, page * 20 + 20).map((a) => [
+      `${esc(a.name)}<br>${esc(a.email)} (${a.emailVerified ? "verified" : "not verified"})<br>${esc(a.phone)}<br>${esc(a.socials)}`, `${esc(a.status)}<br>${esc(a.code)} ${a.codeActive ? "" : "(off)"}<br>Rate: ${a.rate ?? "default"}`,
+      btn("affiliates", a._id, { status: "approved" }, "Approve") + btn("affiliates", a._id, { status: "rejected" }, "Reject") + btn("affiliates", a._id, { status: "suspended" }, "Suspend") + btn("affiliates", a._id, { codeActive: !a.codeActive }, a.codeActive ? "Turn code off" : "Turn code on") + `<button data-rate="${esc(a._id)}">Set rate</button>`])) +
+    `<button data-page="-1">Previous</button><button data-page="1">Next</button>` +
+    block("Payout requests", ["Affiliate", "Amount", "Status"], data.payouts.map((p) => [`${esc(p.affiliate?.name)}<br>${esc(p.affiliate?.payment)}`, naira(p.amountKobo), p.status === "requested" ? `<button data-paid="${esc(p._id)}">Record as paid</button>` + btn("payouts", p._id, { status: "rejected" }, "Reject") : `${esc(p.status)} ${esc(p.reference)}`])) +
+    block("PR requests", ["Request", "Status", "Actions"], data.pr.map((r) => [`${esc(r.affiliate?.name)}: ${esc(r.product)} ${esc(r.options)}<br>${esc(r.plan)}<br>${esc(r.proof)}`, `${esc(r.status)} ${esc(r.tracking)}`, ["approved", "rejected", "preparing", "dispatched", "delivered", "completed"].map((s) => btn("pr", r._id, { status: s }, s)).join("") + `<button data-track="${esc(r._id)}">Add tracking</button>`])) +
+    block("Referred orders", ["Order", "Affiliate", "Commission"], data.referrals.map((r) => [`${esc(r.order?.orderNumber)} ${esc(r.order?.status)}`, esc(r.affiliate?.name), `${naira(r.commissionKobo)} ${esc(r.status)} ${esc(r.flagged)}`])) +
+    block("Campaigns", ["Name", "Rate", "Dates"], data.campaigns.map((c) => [esc(c.name), c.rate + "%", `${new Date(c.starts).toLocaleDateString()} to ${new Date(c.ends).toLocaleDateString()}`])) +
+    inputs("camp", [["name", "Campaign name", "text"], ["description", "Instructions", "text"], ["rate", "Commission %", "number"], ["starts", "Starts", "date"], ["ends", "Ends", "date"], ["image", "Banner image link (https)", "url"]], "Create campaign") +
+    inputs("set", [["rate", "Default commission %", "number", data.settings.rate], ["windowDays", "Referral lasts (days)", "number", data.settings.windowDays], ["holdDays", "Days after delivery before payout", "number", data.settings.holdDays], ["minPayoutKobo", "Minimum payout in kobo (500000 = ₦5,000)", "number", data.settings.minPayoutKobo], ["firstClick", "First link wins (true or false)", "text", data.settings.firstClick]], "Save rules");
+  document.getElementById("find").onchange = (e) => { find = e.target.value.toLowerCase(); page = 0; draw(); };
+  for (const [id, path, method] of [["camp", "/campaigns", "POST"], ["set", "/settings", "PUT"]])
+    document.getElementById(id).onsubmit = (e) => { e.preventDefault(); run(path, method, Object.fromEntries(new FormData(e.target))); };
+}
+const load = async () => { data = await api("/overview"); draw(); };
+const run = (path, method, body) => api(path, method, body).then(load).then(() => say("Saved.")).catch((e) => say(e.message));
+document.getElementById("app").onclick = (e) => {
+  const d = e.target.dataset;
+  if (d.u) run(d.u, "PATCH", JSON.parse(d.b));
+  if (d.page) { page = Math.max(0, page + Number(d.page)); draw(); }
+  const ask = (key, kind, label, body) => { if (!d[key]) return; e.target.outerHTML = `<input placeholder="${label}" data-in="${kind}">`; document.querySelector(`[data-in="${kind}"]`).onchange = (x) => run(`/${kind}/${d[key]}`, "PATCH", body(x.target.value)); };
+  ask("rate", "affiliates", "Commission %, then press Enter", (v) => ({ rate: v }));
+  ask("paid", "payouts", "Payment reference, then Enter", (v) => ({ status: "paid", reference: v }));
+  ask("track", "pr", "Tracking number, then Enter", (v) => ({ tracking: v }));
+};
+load().catch((e) => say(e.message));
+</script></body></html>
