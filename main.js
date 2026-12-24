@@ -713,29 +713,220 @@
         });
       }
 
-      // Lightbox (uses currently visible image)
-      const lightbox = document.getElementById("pdpLightbox");
-      const lightboxImg = document.getElementById("pdpLightboxImg");
+      // Full-screen product image viewer. This is a separate layer and does not
+      // change the underlying product gallery position or selected variant.
+      let lightbox = document.getElementById("pdpLightbox");
+      if (!lightbox) {
+        lightbox = document.createElement("section");
+        lightbox.id = "pdpLightbox";
+        lightbox.className = "pdp-lightbox";
+        lightbox.hidden = true;
+        lightbox.setAttribute("role", "dialog");
+        lightbox.setAttribute("aria-modal", "true");
+        lightbox.setAttribute("aria-label", "Product image viewer");
+        lightbox.innerHTML = `
+          <button type="button" class="pdp-lightbox-close" id="pdpLightboxClose" aria-label="Close image viewer" title="Close">&times;</button>
+          <button type="button" class="pdp-lightbox-download" id="pdpLightboxDownload" aria-label="Download current image" title="Download image"><i class="bi bi-download" aria-hidden="true"></i></button>
+          <button type="button" class="pdp-lightbox-nav pdp-lightbox-prev" id="pdpLightboxPrev" aria-label="Previous image"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+          <div class="pdp-lightbox-stage"><img id="pdpLightboxImg" alt="Product image" draggable="false"></div>
+          <button type="button" class="pdp-lightbox-nav pdp-lightbox-next" id="pdpLightboxNext" aria-label="Next image"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+          <span class="pdp-lightbox-counter" id="pdpLightboxCounter" aria-live="polite"></span>
+          <span class="pdp-lightbox-status" id="pdpLightboxStatus" role="status" aria-live="polite"></span>`;
+        document.body.appendChild(lightbox);
+      }
+      const lightboxImg = lightbox.querySelector("#pdpLightboxImg");
+      const lightboxStage = lightbox.querySelector(".pdp-lightbox-stage");
+      const lightboxCounter = lightbox.querySelector("#pdpLightboxCounter");
+      const lightboxStatus = lightbox.querySelector("#pdpLightboxStatus");
+      const closeButton = lightbox.querySelector("#pdpLightboxClose");
+      const downloadButton = lightbox.querySelector("#pdpLightboxDownload");
+      const prevButton = lightbox.querySelector("#pdpLightboxPrev");
+      const nextButton = lightbox.querySelector("#pdpLightboxNext");
+      let viewerIndex = 0;
+      let viewerOpen = false;
+      let previousBodyOverflow = "";
+      let zoomScale = 1;
+      let panX = 0;
+      let panY = 0;
+      let lastTapAt = 0;
+      let lastTapX = 0;
+      let lastTapY = 0;
+      const activePointers = new Map();
+      let gestureStart = null;
+
+      const resetViewerTransform = () => {
+        zoomScale = 1; panX = 0; panY = 0;
+        if (lightboxImg) lightboxImg.style.transform = "translate3d(0,0,0) scale(1)";
+      };
+      const applyViewerTransform = () => {
+        if (!lightboxImg) return;
+        const maxX = Math.max(0, (lightboxImg.offsetWidth * (zoomScale - 1)) / 2);
+        const maxY = Math.max(0, (lightboxImg.offsetHeight * (zoomScale - 1)) / 2);
+        panX = Math.max(-maxX, Math.min(maxX, panX));
+        panY = Math.max(-maxY, Math.min(maxY, panY));
+        lightboxImg.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${zoomScale})`;
+      };
+      const showViewerImage = (index) => {
+        if (!images.length || !lightboxImg) return;
+        viewerIndex = (index + images.length) % images.length;
+        const url = images[viewerIndex] || slideImgs[viewerIndex]?.src || "";
+        lightboxImg.src = url;
+        lightboxImg.alt = `${product.title || "Product"} image ${viewerIndex + 1}`;
+        lightboxCounter.textContent = `${viewerIndex + 1} / ${images.length}`;
+        prevButton.hidden = images.length < 2;
+        nextButton.hidden = images.length < 2;
+        resetViewerTransform();
+        if (lightboxStatus) lightboxStatus.textContent = "";
+      };
       const openLightbox = () => {
         if (!lightbox || !lightboxImg || !images.length) return;
-        lightboxImg.src = images[activeImageIndex] || slideImgs[activeImageIndex]?.src || "";
+        showViewerImage(activeImageIndex);
+        viewerOpen = true;
+        previousBodyOverflow = document.body.style.overflow;
+        document.body.style.overflow = "hidden";
         lightbox.hidden = false;
+        closeButton.focus({ preventScroll: true });
       };
-      // Only open lightbox on simple tap (not after a swipe)
+      const closeLightbox = () => {
+        if (!viewerOpen) return;
+        viewerOpen = false;
+        lightbox.hidden = true;
+        document.body.style.overflow = previousBodyOverflow;
+        activePointers.clear();
+        gestureStart = null;
+        resetViewerTransform();
+        if (mainImage && typeof mainImage.focus === "function") mainImage.focus({ preventScroll: true });
+      };
+      const moveViewer = (direction) => {
+        if (!images.length) return;
+        showViewerImage(viewerIndex + direction);
+      };
+
+      // Only open after a tap, never after the main gallery's horizontal swipe.
       let suppressClick = false;
       mainImage.addEventListener("click", (e) => {
         if (suppressClick) { suppressClick = false; return; }
         if (e.target.closest(".pdp-image-counter")) return;
         openLightbox();
       });
+      mainImage.setAttribute("tabindex", "0");
+      mainImage.setAttribute("role", "button");
+      mainImage.setAttribute("aria-label", "Open product images in full screen");
       mainImage.addEventListener("keydown", (e) => {
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openLightbox(); }
       });
-      document.getElementById("pdpLightboxClose")?.addEventListener("click", () => {
-        if (lightbox) lightbox.hidden = true;
+      closeButton.addEventListener("click", closeLightbox);
+      lightbox.addEventListener("click", (e) => { if (e.target === lightbox) closeLightbox(); });
+      prevButton.addEventListener("click", () => moveViewer(-1));
+      nextButton.addEventListener("click", () => moveViewer(1));
+
+      // Pinch zoom, double-tap zoom, pan while zoomed, and swipe between images.
+      const distanceBetween = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+      lightboxImg.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        lightboxImg.setPointerCapture?.(e.pointerId);
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activePointers.size === 2) {
+          const pts = Array.from(activePointers.values());
+          gestureStart = { type: "pinch", distance: distanceBetween(pts[0], pts[1]), scale: zoomScale, panX, panY };
+        } else if (activePointers.size === 1) {
+          gestureStart = { type: zoomScale > 1 ? "pan" : "swipe", x: e.clientX, y: e.clientY, panX, panY, moved: false };
+        }
       });
-      lightbox?.addEventListener("click", (e) => {
-        if (e.target === lightbox) lightbox.hidden = true;
+      lightboxImg.addEventListener("pointermove", (e) => {
+        if (!activePointers.has(e.pointerId)) return;
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activePointers.size >= 2) {
+          const pts = Array.from(activePointers.values()).slice(0, 2);
+          if (!gestureStart || gestureStart.type !== "pinch") {
+            gestureStart = { type: "pinch", distance: distanceBetween(pts[0], pts[1]), scale: zoomScale, panX, panY };
+          }
+          zoomScale = Math.max(1, Math.min(4, gestureStart.scale * (distanceBetween(pts[0], pts[1]) / Math.max(1, gestureStart.distance))));
+          applyViewerTransform();
+        } else if (activePointers.size === 1 && gestureStart) {
+          const dx = e.clientX - gestureStart.x;
+          const dy = e.clientY - gestureStart.y;
+          if (Math.abs(dx) + Math.abs(dy) > 5) gestureStart.moved = true;
+          if (gestureStart.type === "pan" || zoomScale > 1) {
+            panX = gestureStart.panX + dx; panY = gestureStart.panY + dy; applyViewerTransform();
+          }
+        }
+      });
+      const finishViewerPointer = (e) => {
+        const point = activePointers.get(e.pointerId);
+        activePointers.delete(e.pointerId);
+        if (activePointers.size === 1) {
+          const remaining = Array.from(activePointers.values())[0];
+          gestureStart = { type: zoomScale > 1 ? "pan" : "swipe", x: remaining.x, y: remaining.y, panX, panY, moved: true };
+          return;
+        }
+        if (activePointers.size) return;
+        if (gestureStart && gestureStart.type === "swipe" && !gestureStart.moved && point) {
+          const now = Date.now();
+          const isDoubleTap = now - lastTapAt < 320 && Math.hypot(point.x - lastTapX, point.y - lastTapY) < 28;
+          if (isDoubleTap) {
+            zoomScale = zoomScale > 1 ? 1 : 2.5;
+            if (zoomScale === 1) { panX = 0; panY = 0; }
+            applyViewerTransform(); lastTapAt = 0;
+          } else { lastTapAt = now; lastTapX = point.x; lastTapY = point.y; }
+        } else if (gestureStart && gestureStart.type === "swipe" && point && zoomScale === 1) {
+          const dx = point.x - gestureStart.x;
+          if (Math.abs(dx) > 55) moveViewer(dx < 0 ? 1 : -1);
+        }
+        gestureStart = null;
+      };
+      lightboxImg.addEventListener("pointerup", finishViewerPointer);
+      lightboxImg.addEventListener("pointercancel", finishViewerPointer);
+      lightboxImg.addEventListener("dblclick", (e) => {
+        e.preventDefault(); zoomScale = zoomScale > 1 ? 1 : 2.5;
+        if (zoomScale === 1) { panX = 0; panY = 0; }
+        applyViewerTransform();
+      });
+      lightbox.addEventListener("wheel", (e) => {
+        if (!e.ctrlKey && !e.metaKey) return;
+        e.preventDefault(); zoomScale = Math.max(1, Math.min(4, zoomScale + (e.deltaY < 0 ? 0.2 : -0.2)));
+        if (zoomScale === 1) { panX = 0; panY = 0; }
+        applyViewerTransform();
+      }, { passive: false });
+
+      const safeFilePart = (value) => String(value || "product").normalize("NFKD").replace(/[^a-zA-Z0-9-_]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 70) || "product";
+      downloadButton.addEventListener("click", async () => {
+        const url = images[viewerIndex] || slideImgs[viewerIndex]?.src || "";
+        if (!url) return;
+        downloadButton.disabled = true;
+        lightboxStatus.textContent = "Preparing download…";
+        try {
+          const response = await fetch(url, { mode: "cors", credentials: "omit" });
+          if (!response.ok) throw new Error(`Image request failed (${response.status})`);
+          const blob = await response.blob();
+          if (!blob.type.startsWith("image/")) throw new Error("The URL did not return an image.");
+          const urlObject = URL.createObjectURL(blob);
+          const extMatch = (new URL(url, window.location.href).pathname.match(/\.([a-z0-9]{2,5})$/i) || [])[1];
+          const extension = (extMatch || (blob.type.split("/")[1] || "jpg").replace("jpeg", "jpg")).toLowerCase();
+          const filename = `${safeFilePart(product.title)}-${viewerIndex + 1}.${extension}`;
+          const link = document.createElement("a");
+          link.href = urlObject; link.download = filename; link.style.display = "none";
+          document.body.appendChild(link); link.click(); link.remove();
+          setTimeout(() => URL.revokeObjectURL(urlObject), 30000);
+          lightboxStatus.textContent = "Download started.";
+        } catch (error) {
+          console.warn("Product image download unavailable:", error);
+          lightboxStatus.textContent = "Download blocked by the image host. Open the image in a new tab to save it.";
+          // Do not claim success. Opening the original URL lets the customer use
+          // the browser's native Save Image action when CORS prevents a download.
+          const fallback = document.createElement("a");
+          fallback.href = url; fallback.target = "_blank"; fallback.rel = "noopener";
+          fallback.click();
+        } finally {
+          downloadButton.disabled = false;
+        }
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (!viewerOpen) return;
+        if (e.key === "Escape") { e.preventDefault(); closeLightbox(); }
+        else if (e.key === "ArrowLeft" && zoomScale === 1) { e.preventDefault(); moveViewer(-1); }
+        else if (e.key === "ArrowRight" && zoomScale === 1) { e.preventDefault(); moveViewer(1); }
       });
 
       // Finger-following horizontal swipe (does not block vertical page scroll)
