@@ -75,6 +75,19 @@
       }
 
       async function initialize() {
+        window.shopilotsCustomerCaptchaReady = renderCaptcha;
+        const script = document.createElement("script");
+        script.src = "https://www.google.com/recaptcha/api.js?onload=shopilotsCustomerCaptchaReady&render=explicit";
+        script.async = true;
+        script.onerror = function () {
+          captchaError.textContent = "Google reCAPTCHA could not load. Check your connection.";
+          captchaError.hidden = false;
+        };
+        document.head.appendChild(script);
+        const waking = setTimeout(function () {
+          captchaError.textContent = "The server is waking up. This can take about a minute.";
+          captchaError.hidden = false;
+        }, 3000);
         try {
           config = await ShopiLotsAPI.request("/api/auth/public-config");
           if (config.googleEnabled) {
@@ -84,20 +97,12 @@
             document.getElementById("googleUnavailable").hidden = false;
           }
 
-          if (config.recaptchaEnabled && config.recaptchaSiteKey) {
-            window.shopilotsCustomerCaptchaReady = renderCaptcha;
-            const script = document.createElement("script");
-            script.src = "https://www.google.com/recaptcha/api.js?onload=shopilotsCustomerCaptchaReady&render=explicit";
-            script.async = true;
-            script.defer = true;
-            script.onerror = function () {
-              captchaError.textContent = "Google reCAPTCHA could not load. Check your connection.";
-              captchaError.hidden = false;
-            };
-            document.head.appendChild(script);
-          }
+          captchaError.hidden = true;
+          renderCaptcha();
         } catch (err) {
           showError("Could not load sign-in options. Please refresh and try again.");
+        } finally {
+          clearTimeout(waking);
         }
       }
 
@@ -141,8 +146,13 @@
           }
 
           if (!result.token || !result.user) throw new Error("The server did not return a valid login session.");
+          if (result.user.role !== "admin") {
+            throw new Error("This account is not an admin account, so the admin pages will not open for it.");
+          }
           ShopiLotsAPI.setAuth(result.token, result.user);
-          window.location.assign("/index.html");
+          const next = new URLSearchParams(window.location.search).get("next") || "";
+          window.location.assign(/^admin\/[\w-]+\.html(\?[^#]*)?$/.test(next) && !next.startsWith("admin/login")
+            ? "/" + next : "/admin/dashboard.html");
         } catch (err) {
           showError(err.message || "Login failed. Please try again.");
           if (err.data && err.data.code === "RECAPTCHA_FAILED" &&
