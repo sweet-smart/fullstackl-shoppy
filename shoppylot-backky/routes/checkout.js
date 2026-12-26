@@ -9,6 +9,7 @@ const { optionalAuth } = require("../middleware/auth");
 const { validate } = require("../middleware/validate");
 const { checkoutLimiter } = require("../middleware/rateLimit");
 const { initializePayment, isConfigured: isPaystackConfigured } = require("../services/paymentGateway");
+const { getSettings, toPublic } = require("../services/paymentSettings");
 const { postTrackingMessage } = require("../services/trackingSync");
 const {
   selectProductOption,
@@ -37,14 +38,17 @@ router.post(
   ],
   validate,
   async (req, res) => {
-    if (!isPaystackConfigured()) {
-      return res.status(503).json({
-        error: "Paystack checkout is unavailable. Configure PAYSTACK_SECRET_KEY on the server.",
-      });
-    }
-
     try {
+      const settingsDoc = await getSettings();
+      const publicPay = toPublic(settingsDoc);
+      if (!publicPay.methods.length) {
+        return res.status(503).json({
+          error: "No payment methods are enabled. Enable OPay transfer and/or Paystack in Payment settings.",
+        });
+      }
+
       const { items, address } = req.body;
+      const requestedMethod = String(req.body.paymentMethod || req.body.provider || "").trim().toLowerCase();
       let totalKobo = 0;
       const orderItems = [];
       const suppliers = new Set();
@@ -200,40 +204,21 @@ router.post(
 
       await require("../services/affiliate").attribute(req, order);
 
-      const reference = `SL_${order._id}_${Date.now()}`;
-      await Payment.create({
-        orderId: order._id,
-        provider: "paystack",
-        reference,
-        amountKobo: totalKobo,
-        status: "pending",
-      });
-
       const customerEmail = normalizedAddress.email;
+      const reference = `SL_${order._id}_${Date.now()}`;
 
-      // Prefer public CLIENT_URL; fall back to request host so Paystack always gets a callback
-      const clientBase = String(process.env.CLIENT_URL || "")
-        .split(",")[0]
-        .trim()
-        .replace(/\/$/, "");
-      const fallbackBase = `${req.protocol}://${req.get("host") || "localhost"}`;
-      const baseUrl = clientBase || fallbackBase;
-      const callbackUrl = `${baseUrl}/pages/order-confirmed.html?order=${encodeURIComponent(order.orderNumber)}`;
+      // Resolve payment method from request or admin preferred / first enabled
+      const enabledIds = publicPay.methods.map((m) => m.id);
+      let methodId = requestedMethod;
+      if (!methodId || !enabledIds.includes(methodId)) {
+        methodId =
+          enabledIds.includes(publicPay.preferredProvider) && publicPay.preferredProvider
+            ? publicPay.preferredProvider
+            : enabledIds[0];
+      }
+      const methodMeta = publicPay.methods.find((m) => m.id === methodId) || publicPay.methods[0];
 
-      const pay = await initializePayment({
-        email: customerEmail,
-        amountKobo: totalKobo,
-        reference,
-        callbackUrl,
-        metadata: {
-          orderId: order._id.toString(),
-          orderNumber,
-          customerEmail,
-          customerType: isGuest ? "guest" : "registered",
-        },
-      });
-
-      // System messages only for registered users (guest has no account inbox)
+      // System messages only for registered users
       if (userId) {
         await Message.create({
           userId,
@@ -247,22 +232,108 @@ router.post(
         });
       }
 
-      res.status(201).json({
-        order: {
-          id: order._id,
-          orderNumber: order.orderNumber,
-          shopilotsTrackingRef,
-          totalKobo: order.totalKobo,
-          status: order.status,
-          customerType: isGuest ? "guest" : "registered",
-        },
-        payment: {
+      // ---- OPay / manual bank transfer ----
+      if (methodId === "opay_transfer") {
+        await Payment.create({
+          orderId: order._id,
+          provider: "opay_transfer",
+          method: "opay_transfer",
           reference,
-          authorization_url: pay.authorization_url,
-          stub: !!pay.stub,
-        },
-      });
-    } catch (err) {
+          amountKobo: totalKobo,
+          currency: "NGN",
+          status: "pending",
+          customerName: normalizedAddress.fullName || "",
+          customerEmail,
+          orderNumber: order.orderNumber,
+        });
+
+        return res.status(201).json({
+          order: {
+            id: order._id,
+            orderNumber: order.orderNumber,
+            shopilotsTrackingRef,
+            totalKobo: order.totalKobo,
+            status: order.status,
+            customerType: isGuest ? "guest" : "registered",
+          },
+          payment: {
+            provider: "opay_transfer",
+            method: "opay_transfer",
+            reference,
+            status: "pending",
+            amountKobo: totalKobo,
+            currency: "NGN",
+            transfer: methodMeta.account || {},
+            instructions: methodMeta.instructions || "",
+            // Frontend should show transfer details; order stays unpaid until admin verifies
+          },
+          paymentMethods: publicPay.methods,
+        });
+      }
+
+      // ---- Paystack (preserved) ----
+      if (methodId === "paystack") {
+        if (!isPaystackConfigured()) {
+          return res.status(503).json({
+            error: "Paystack is enabled in settings but PAYSTACK_SECRET_KEY is not configured on the server.",
+          });
+        }
+        await Payment.create({
+          orderId: order._id,
+          provider: "paystack",
+          method: "card",
+          reference,
+          amountKobo: totalKobo,
+          currency: "NGN",
+          status: "pending",
+          customerName: normalizedAddress.fullName || "",
+          customerEmail,
+          orderNumber: order.orderNumber,
+        });
+
+        const clientBase = String(process.env.CLIENT_URL || "")
+          .split(",")[0]
+          .trim()
+          .replace(/\/$/, "");
+        const fallbackBase = `${req.protocol}://${req.get("host") || "localhost"}`;
+        const baseUrl = clientBase || fallbackBase;
+        const callbackUrl = `${baseUrl}/pages/order-confirmed.html?order=${encodeURIComponent(order.orderNumber)}`;
+
+        const pay = await initializePayment({
+          email: customerEmail,
+          amountKobo: totalKobo,
+          reference,
+          callbackUrl,
+          metadata: {
+            orderId: order._id.toString(),
+            orderNumber,
+            customerEmail,
+            customerType: isGuest ? "guest" : "registered",
+          },
+        });
+
+        return res.status(201).json({
+          order: {
+            id: order._id,
+            orderNumber: order.orderNumber,
+            shopilotsTrackingRef,
+            totalKobo: order.totalKobo,
+            status: order.status,
+            customerType: isGuest ? "guest" : "registered",
+          },
+          payment: {
+            provider: "paystack",
+            method: "card",
+            reference,
+            authorization_url: pay.authorization_url,
+            stub: !!pay.stub,
+          },
+          paymentMethods: publicPay.methods,
+        });
+      }
+
+      return res.status(400).json({ error: "Selected payment method is not available." });
+        } catch (err) {
       if (err.status) return res.status(err.status).json({ error: err.message });
       console.error(err);
       res.status(500).json({ error: err.message || "Checkout failed" });
@@ -270,4 +341,15 @@ router.post(
   }
 );
 
+// GET /api/checkout/methods — public list of enabled payment methods
+router.get("/methods", async (_req, res) => {
+  try {
+    const doc = await getSettings();
+    res.json(toPublic(doc));
+  } catch (err) {
+    res.status(500).json({ error: err.message || "Could not load payment methods" });
+  }
+});
+
 module.exports = router;
+
