@@ -14,7 +14,7 @@
     <div class="container-fluid-custom">
       <div class="header-top">
         <a href="../index.html" class="logo">Shopi<span>Lots</span></a>
-        <div class="search-bar d-none d-md-block">
+        <div class="search-bar">
           <i class="bi bi-search search-icon"></i>
           <input type="search" placeholder="Search for products, brands and more..." />
         </div>
@@ -48,19 +48,45 @@
           <div class="product-gallery">
             <div class="thumb-list d-none d-md-flex" id="productThumbs"></div>
             <div class="main-image" id="productMainImage"></div>
+            <div class="product-dots d-md-none" id="productDots"></div>
           </div>
         </div>
         <div class="col-lg-6">
           <h1 class="h3" id="productTitle"></h1>
-          <div class="d-flex align-items-center gap-2 mb-3">
-            <span class="product-price fs-4" id="productPrice"></span>
-            <span class="product-old-price" id="productOldPrice"></span>
+          <div class="pdp-price-bar mb-3" id="productPriceBar" data-on-sale="0">
+            <div class="pdp-price-bar-inner">
+              <div class="pdp-price-main">
+                <span class="product-old-price pdp-old-price" id="productOldPrice" hidden></span>
+                <span class="product-price pdp-current-price" id="productPrice"></span>
+              </div>
+              <span class="pdp-sale-badge" id="productSaleBadge" hidden aria-label="Discount"></span>
+            </div>
           </div>
-          <p class="text-muted small mb-3" id="productSupplier">CJ Dropshipping</p>
+          <p class="text-muted small mb-3" id="productSupplier" hidden></p>
+<!-- Colour thumbnails -->
+          <div class="mb-3" id="productColorControl" hidden>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="form-label mb-0">Color</span>
+              <span class="small text-muted" id="productColorLabel"></span>
+            </div>
+            <div class="pdp-swatch-row" id="productColorSwatches"></div>
+          </div>
+
+          <!-- Size buttons -->
+          <div class="mb-3" id="productSizeControl" hidden>
+            <span class="form-label d-block mb-2">Size</span>
+            <div class="pdp-size-row" id="productSizeOptions"></div>
+          </div>
+
+          <!-- Fallback options dropdown -->
           <div class="mb-3" id="productVariantControl" hidden>
             <label class="form-label" for="productVariant">Options</label>
             <select class="form-select" id="productVariant"></select>
           </div>
+
+          <!-- Shipping tag (admin product.shipping) — below variants, above quantity -->
+          <div class="mb-3" id="productShipping"></div>
+
           <div class="mb-4">
             <label class="form-label">Quantity</label>
             <div class="qty-control">
@@ -71,18 +97,83 @@
           </div>
           <div class="d-flex flex-wrap gap-2 mb-3">
             <button class="btn btn-primary btn-lg" id="productAddButton" data-add-to-cart disabled>Add to Cart</button>
+            <button type="button" class="btn btn-outline btn-lg" id="productOpenSheet">Select options</button>
             <button class="btn btn-outline btn-lg" id="productWishlistButton" data-wishlist>
               <i class="bi bi-heart"></i> Wishlist
             </button>
           </div>
         </div>
       </div>
+      <div class="mt-4" id="sizeGuideSection" hidden>
+        <button type="button" class="btn btn-outline btn-sm" id="openSizeGuide">Size guide</button>
+        <div class="table-responsive mt-3">
+          <table class="table table-sm" id="sizeGuideTable"></table>
+        </div>
+      </div>
+
       <div class="mt-5" id="productDescriptionWrap" hidden>
         <h2 class="h5 mb-3">Product description</h2>
-        <p class="text-muted" id="productDescription"></p>
+        <div class="text-muted product-description-body" id="productDescription"></div>
+      </div>
+
+      <div class="mt-5" id="productExtraImagesWrap" hidden>
+        <h2 class="h5 mb-3">More pictures</h2>
+        <div class="product-extra-images" id="productExtraImages"></div>
+      </div>
+
+      <div class="mt-5" id="relatedProductsWrap" hidden>
+        <h2 class="h5 mb-3">Similar Products</h2>
+        <div class="related-carousel product-grid" id="relatedProductsGrid"></div>
+      </div>
+
+      <div class="mt-5" id="recentProductsWrap" hidden>
+        <h2 class="h5 mb-3">Recently viewed</h2>
+        <div class="product-grid" id="recentProductsGrid"></div>
+      </div>
+
+      <div class="mt-5" id="discoverMoreWrap">
+        <h2 class="h5 mb-3">Discover more</h2>
+        <div class="product-grid" data-catalog-grid data-exclude-current="1"></div>
+        <div class="catalog-sentinel" data-catalog-sentinel aria-hidden="true"></div>
       </div>
     </div>
   </main>
+
+  <div id="sizeGuideModal" class="size-guide-modal" hidden>
+    <div class="size-guide-modal-card">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <strong>Size guide</strong>
+        <button type="button" id="sizeGuideClose" class="btn btn-sm btn-outline">Close</button>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm" id="sizeGuideModalTable"></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Variant selection bottom sheet -->
+  <div id="variantSheetBackdrop" class="variant-sheet-backdrop" hidden></div>
+  <div id="variantSheet" class="variant-sheet" role="dialog" aria-modal="true" aria-label="Select options" hidden>
+    <div class="variant-sheet-handle"></div>
+    <button type="button" class="variant-sheet-close" id="variantSheetClose" aria-label="Close">&times;</button>
+    <div class="variant-sheet-body">
+      <div class="variant-sheet-colors" id="sheetColorRow"></div>
+      <div class="mb-3" id="sheetSizeBlock" hidden>
+        <div class="small fw-semibold mb-2">Size</div>
+        <div class="pdp-size-row" id="sheetSizeRow"></div>
+      </div>
+      <div class="mb-3">
+        <div class="small fw-semibold mb-2">Quantity</div>
+        <div class="qty-control">
+          <button type="button" id="sheetQtyMinus">−</button>
+          <span id="sheetQtyValue">1</span>
+          <button type="button" id="sheetQtyPlus">+</button>
+        </div>
+      </div>
+      <div class="variant-sheet-summary small" id="sheetSummary"></div>
+      <button type="button" class="btn btn-primary w-100 mt-3" id="sheetAddToCart">Add to Cart</button>
+    </div>
+  </div>
 
   <footer class="site-footer">
     <div class="container-fluid-custom">

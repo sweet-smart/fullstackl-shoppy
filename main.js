@@ -124,6 +124,14 @@
   }
 
   // ---------- Event delegation for product cards ----------
+  
+  // One-time: improve mobile tap latency on common controls
+  (function () {
+    if (window.ShopiLotsTouchReady) return;
+    window.ShopiLotsTouchReady = true;
+    document.documentElement.style.touchAction = document.documentElement.style.touchAction || "manipulation";
+  })();
+
   document.addEventListener("click", function (e) {
     // Add to cart buttons
     const addBtn = e.target.closest("[data-add-to-cart]");
@@ -133,7 +141,12 @@
       // Multi-variant without a resolved variant: open product page so customer can pick options
       if (addBtn.dataset.needsOptions === "1" && !addBtn.dataset.shopilotsVariantId) {
         const id = addBtn.dataset.id;
-        if (id) location.href = getProductPath(id);
+        if (id) {
+          // Immediate navigation; avoid looking like a dead press
+          addBtn.classList.add("is-loading");
+          addBtn.setAttribute("aria-busy", "true");
+          location.href = getProductPath(id);
+        }
         return;
       }
       const card = addBtn.closest(".product-card, .ranked-item, [data-product]");
@@ -1039,13 +1052,25 @@
       mainImage.addEventListener("touchstart", (e) => {
         if (!e.changedTouches || !e.changedTouches[0]) return;
         onPointerDown(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+        mainImage.classList.remove("is-swiping-x");
       }, { passive: true });
       mainImage.addEventListener("touchmove", (e) => {
         if (!e.changedTouches || !e.changedTouches[0]) return;
         onPointerMove(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+        // When locked to horizontal gallery swipe, stop page from scrolling/shifting
+        if (axisLocked === "x") {
+          mainImage.classList.add("is-swiping-x");
+          if (e.cancelable) e.preventDefault();
+        }
+      }, { passive: false });
+      mainImage.addEventListener("touchend", (e) => {
+        onPointerUp();
+        mainImage.classList.remove("is-swiping-x");
       }, { passive: true });
-      mainImage.addEventListener("touchend", onPointerUp, { passive: true });
-      mainImage.addEventListener("touchcancel", onPointerUp, { passive: true });
+      mainImage.addEventListener("touchcancel", (e) => {
+        onPointerUp();
+        mainImage.classList.remove("is-swiping-x");
+      }, { passive: true });
 
       // Mouse drag (desktop)
       mainImage.addEventListener("mousedown", (e) => {
@@ -1132,7 +1157,18 @@
       };
       document.getElementById("variantSheetClose")?.addEventListener("click", closeVariantSheet);
       sheetBackdrop?.addEventListener("click", closeVariantSheet);
-      document.getElementById("productOpenSheet")?.addEventListener("click", openVariantSheet);
+      (function bindOpenSheet() {
+        const openBtn = document.getElementById("productOpenSheet");
+        if (!openBtn || openBtn.dataset.sheetBound === "1") return;
+        openBtn.dataset.sheetBound = "1";
+        openBtn.style.touchAction = "manipulation";
+        // Single reliable path: click covers mouse + synthesized mobile taps
+        openBtn.addEventListener("click", function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          openVariantSheet();
+        });
+      })();
       document.getElementById("sheetQtyMinus")?.addEventListener("click", () => {
         sheetQty = Math.max(1, sheetQty - 1);
         const el = document.getElementById("sheetQtyValue");

@@ -4642,3 +4642,88 @@ body.has-hero-campaign .category-row {
     display: none;
   }
 }
+
+
+/* ===== Mobile product cards: compact 2-col, ~3 rows visible ===== */
+@media (max-width: 575.98px) {
+  .product-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 14px 12px; /* more vertical + horizontal breathing room */
+    margin-bottom: 24px;
+  }
+  .product-grid .product-card,
+  .product-card {
+    min-width: 0;
+  }
+  .product-card .card-img-wrap {
+    aspect-ratio: 1 / 1.05; /* slightly shorter than pure square for compactness */
+  }
+  .product-card .card-body {
+    padding: 8px 8px 10px;
+  }
+  .product-card .product-title {
+    font-size: 0.78rem;
+    line-height: 1.25;
+    margin-bottom: 2px;
+    -webkit-line-clamp: 2;
+  }
+  .product-card .product-price {
+    font-size: 0.86rem;
+  }
+  .product-card .product-old-price {
+    font-size: 0.72rem;
+  }
+  .product-card .btn,
+  .product-card .btn-sm {
+    font-size: 0.78rem;
+    padding: 6px 8px;
+    min-height: 34px; /* still easy to tap */
+  }
+  .product-card .wishlist-btn {
+    width: 32px;
+    height: 32px;
+  }
+  .product-card .product-meta-row {
+    gap: 2px;
+  }
+}
+
+/* Gallery: isolate horizontal swipe from page scroll */
+.pdp-gallery-viewport,
+#productMainImage.pdp-gallery-viewport,
+.product-gallery .pdp-gallery-viewport {
+  touch-action: pan-y pinch-zoom;
+  overscroll-behavior-x: contain;
+  overscroll-behavior-y: auto;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.pdp-gallery-viewport.is-swiping-x {
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
+/* Faster, more reliable taps on interactive controls */
+.btn,
+.wishlist-btn,
+.search-icon,
+.header-action,
+.category-tile,
+.card-swatch,
+#productOpenSheet,
+.variant-sheet button,
+.product-card a,
+.product-card button {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: rgba(230, 0, 126, 0.12);
+}
+
+/* Ensure Select Options is not blocked */
+#productOpenSheet {
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
+}
+.variant-sheet-backdrop {
+  pointer-events: auto;
+}
