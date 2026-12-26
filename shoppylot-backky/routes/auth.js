@@ -1,6 +1,7 @@
 const express = require("express");
 const { body } = require("express-validator");
 const User = require("../models/User");
+const smsVerify = require("../services/smsVerify");
 const { signToken, protect } = require("../middleware/auth");
 const { validate } = require("../middleware/validate");
 const {
@@ -850,6 +851,83 @@ router.get(
   }
 );
 
+
+
+
+// ---------- Phone OTP (self-managed — no Twilio Verify SID) ----------
+// POST /api/auth/phone/send-otp  { phone: "+234...", email?: "..." }
+router.post("/phone/send-otp", async (req, res) => {
+  try {
+    const phone = User.normalizePhone
+      ? User.normalizePhone(req.body.phone || "")
+      : String(req.body.phone || "").trim();
+    if (!phone || !phone.startsWith("+") || phone.length < 8) {
+      return res.status(400).json({
+        error: "Enter a valid international phone number in E.164 format (e.g. +2348012345678).",
+      });
+    }
+    const email = String(req.body.email || "").trim().toLowerCase() || undefined;
+    const result = await smsVerify.sendVerification(phone, {
+      email,
+      user: req.user || null,
+    });
+    const channelMsg =
+      result.channel === "sms"
+        ? "Verification code sent by SMS."
+        : result.channel === "email"
+          ? "Verification code sent to your email (SMS provider not configured)."
+          : result.channel === "dev_console"
+            ? "Development mode: code written to the server console."
+            : "Verification code sent.";
+    res.json({
+      ok: true,
+      status: "pending",
+      channel: result.channel,
+      to: result.to,
+      expiresInSec: result.expiresInSec,
+      message: channelMsg,
+      ...(result.devHint ? { devHint: result.devHint } : {}),
+    });
+  } catch (err) {
+    console.error("send-otp:", err.message);
+    res.status(err.status || 502).json({
+      error: err.message || "Could not send verification code",
+      code: err.code || null,
+    });
+  }
+});
+
+// POST /api/auth/phone/verify-otp  { phone, code }
+router.post("/phone/verify-otp", async (req, res) => {
+  try {
+    const phone = User.normalizePhone
+      ? User.normalizePhone(req.body.phone || "")
+      : String(req.body.phone || "").trim();
+    const code = String(req.body.code || "").trim();
+    if (!phone || !code) {
+      return res.status(400).json({ error: "Phone and verification code are required." });
+    }
+    const result = await smsVerify.checkVerification(phone, code, {
+      user: req.user || null,
+    });
+    if (!result.approved) {
+      return res.status(400).json({ error: "Invalid or expired verification code." });
+    }
+    res.json({ ok: true, verified: true, phone });
+  } catch (err) {
+    console.error("verify-otp:", err.message);
+    res.status(err.status || 502).json({ error: err.message || "Verification failed" });
+  }
+});
+
+router.get("/phone/status", (_req, res) => {
+  res.json({
+    configured: true,
+    provider: "self_managed",
+    verifyServiceSidRequired: false,
+    delivery: smsVerify.deliveryOptions(),
+  });
+});
 
 module.exports = router;
 

@@ -3,7 +3,12 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 const naira = (k) => "₦" + ((k || 0) / 100).toLocaleString();
 const say = (t) => { $("#msg").textContent = t; setTimeout(() => ($("#msg").textContent = ""), 5000); };
 const token = () => localStorage.getItem("sl_aff_token");
-const page = location.pathname.split("/")[2] || "home";
+const page = (function () {
+  const parts = location.pathname.replace(/\/+$/, "").split("/").filter(Boolean);
+  // /affiliate -> home, /affiliate/login -> login
+  if (parts[0] === "affiliate") return parts[1] || "home";
+  return parts[1] || parts[0] || "home";
+})();
 const q = new URLSearchParams(location.search);
 async function api(path, body, method) {
   const r = await fetch("/api/affiliate" + path, { method: method || (body ? "POST" : "GET"), body: body && JSON.stringify(body),

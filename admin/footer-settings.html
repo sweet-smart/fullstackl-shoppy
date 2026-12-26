@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Website Footer Settings – ShopiLots</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="admin-layout">
+    <aside class="admin-sidebar">
+      <a href="dashboard.html" class="logo">ShopiLots</a>
+      <nav class="admin-nav">
+        <a href="dashboard.html"><i class="bi bi-grid"></i> Dashboard</a>
+        <a href="products.html"><i class="bi bi-box"></i> Products</a>
+        <a href="orders.html"><i class="bi bi-bag-check"></i> Orders</a>
+        <a href="customers.html"><i class="bi bi-people"></i> Customers</a>
+        <a href="campaigns.html"><i class="bi bi-images"></i> Campaigns</a>
+        <a href="footer-settings.html" class="active"><i class="bi bi-layout-text-window-reverse"></i> Footer</a>
+        <a href="settings.html"><i class="bi bi-gear"></i> Settings</a>
+        <a href="logout.html"><i class="bi bi-box-arrow-right"></i> Logout</a>
+      </nav>
+    </aside>
+    <main class="admin-main">
+      <h1 class="h3 mb-3">Website Footer Settings</h1>
+      <p class="text-muted small">Manage storefront footer sections, links, socials and contact details. Changes save to the database and appear on the live site.</p>
+      <div id="status" class="alert alert-info py-2 small" hidden></div>
+      <form id="footerForm">
+        <div class="card p-3 mb-3">
+          <div class="form-check form-switch mb-2">
+            <input class="form-check-input" type="checkbox" id="enabled" checked />
+            <label class="form-check-label" for="enabled">Show footer on storefront</label>
+          </div>
+          <label class="form-label">Copyright text (year is automatic)</label>
+          <input class="form-control form-control-sm mb-2" id="copyrightText" />
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" id="showPaymentIcons" checked />
+            <label class="form-check-label" for="showPaymentIcons">Show payment method labels</label>
+          </div>
+          <label class="form-label mt-2">Payment methods (comma-separated)</label>
+          <input class="form-control form-control-sm" id="paymentMethods" placeholder="paystack, card, bank" />
+        </div>
+
+        <div class="card p-3 mb-3">
+          <h2 class="h6">Contact</h2>
+          <div class="row g-2">
+            <div class="col-md-6"><label class="form-label small">Support email</label><input class="form-control form-control-sm" id="supportEmail" type="email" /></div>
+            <div class="col-md-6"><label class="form-label small">Business email</label><input class="form-control form-control-sm" id="businessEmail" type="email" /></div>
+            <div class="col-md-6"><label class="form-label small">PR email</label><input class="form-control form-control-sm" id="prEmail" type="email" /></div>
+            <div class="col-md-6"><label class="form-label small">Phone</label><input class="form-control form-control-sm" id="phone" /></div>
+            <div class="col-md-6"><label class="form-label small">Address</label><input class="form-control form-control-sm" id="address" /></div>
+            <div class="col-md-6"><label class="form-label small">Hours</label><input class="form-control form-control-sm" id="hours" /></div>
+          </div>
+        </div>
+
+        <div class="card p-3 mb-3">
+          <h2 class="h6">Social links</h2>
+          <div id="socialsBox"></div>
+        </div>
+
+        <div class="card p-3 mb-3">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h2 class="h6 mb-0">Sections &amp; links</h2>
+            <button type="button" class="btn btn-sm btn-outline" id="btnAddSection">Add section</button>
+          </div>
+          <div id="sectionsBox"></div>
+        </div>
+
+        <button type="submit" class="btn btn-primary">Save footer</button>
+        <a class="btn btn-outline ms-2" href="/" target="_blank">Preview storefront</a>
+      </form>
+    </main>
+  </div>
+  <script src="/api.js"></script>
+  <script src="/admin-gate.js"></script>
+  <script>
+    var state = { sections: [], socials: [] };
+    function el(id) { return document.getElementById(id); }
+    function show(msg, ok) {
+      var s = el("status"); s.hidden = false; s.className = "alert py-2 small " + (ok ? "alert-success" : "alert-danger");
+      s.textContent = msg;
+    }
+    function renderSocials() {
+      el("socialsBox").innerHTML = state.socials.map(function (s, i) {
+        return '<div class="row g-2 mb-2 align-items-end" data-i="' + i + '">' +
+          '<div class="col-md-2"><input class="form-control form-control-sm" data-f="platform" value="' + (s.platform || "") + '" placeholder="platform" /></div>' +
+          '<div class="col-md-2"><input class="form-control form-control-sm" data-f="label" value="' + (s.label || "") + '" placeholder="label" /></div>' +
+          '<div class="col-md-5"><input class="form-control form-control-sm" data-f="url" value="' + (s.url || "") + '" placeholder="https://..." /></div>' +
+          '<div class="col-md-1 form-check"><input type="checkbox" class="form-check-input" data-f="visible" ' + (s.visible !== false ? "checked" : "") + ' /></div>' +
+          '<div class="col-md-2"><button type="button" class="btn btn-sm btn-outline-danger" data-del-social="' + i + '">Remove</button></div></div>';
+      }).join("") + '<button type="button" class="btn btn-sm btn-outline" id="btnAddSocial">Add social</button>';
+      el("btnAddSocial").onclick = function () { state.socials.push({ platform: "", label: "", url: "", visible: true, order: state.socials.length }); renderSocials(); };
+      el("socialsBox").querySelectorAll("[data-del-social]").forEach(function (b) {
+        b.onclick = function () { state.socials.splice(+b.getAttribute("data-del-social"), 1); renderSocials(); };
+      });
+    }
+    function renderSections() {
+      el("sectionsBox").innerHTML = state.sections.map(function (sec, si) {
+        var links = (sec.links || []).map(function (l, li) {
+          return '<div class="row g-1 mb-1"><div class="col-4"><input class="form-control form-control-sm" data-s="' + si + '" data-l="' + li + '" data-f="label" value="' + (l.label || "") + '" /></div>' +
+            '<div class="col-5"><input class="form-control form-control-sm" data-s="' + si + '" data-l="' + li + '" data-f="href" value="' + (l.href || "") + '" /></div>' +
+            '<div class="col-1"><input type="checkbox" data-s="' + si + '" data-l="' + li + '" data-f="visible" ' + (l.visible !== false ? "checked" : "") + ' /></div>' +
+            '<div class="col-2"><button type="button" class="btn btn-sm btn-outline-danger" data-del-link="' + si + ':' + li + '">×</button></div></div>';
+        }).join("");
+        return '<div class="border rounded p-2 mb-3" data-sec="' + si + '">' +
+          '<div class="row g-2 mb-2"><div class="col-md-4"><input class="form-control form-control-sm" data-sec-f="title" data-si="' + si + '" value="' + (sec.title || "") + '" /></div>' +
+          '<div class="col-md-2"><input type="number" class="form-control form-control-sm" data-sec-f="order" data-si="' + si + '" value="' + (sec.order || 0) + '" /></div>' +
+          '<div class="col-md-2 form-check mt-1"><input type="checkbox" data-sec-f="visible" data-si="' + si + '" ' + (sec.visible !== false ? "checked" : "") + ' /> Visible</div>' +
+          '<div class="col-md-4 text-end"><button type="button" class="btn btn-sm btn-outline" data-add-link="' + si + '">Add link</button> <button type="button" class="btn btn-sm btn-outline-danger" data-del-sec="' + si + '">Delete section</button></div></div>' +
+          links + '</div>';
+      }).join("");
+      el("sectionsBox").querySelectorAll("[data-add-link]").forEach(function (b) {
+        b.onclick = function () { var i = +b.getAttribute("data-add-link"); state.sections[i].links = state.sections[i].links || []; state.sections[i].links.push({ label: "", href: "", visible: true, order: 0 }); renderSections(); };
+      });
+      el("sectionsBox").querySelectorAll("[data-del-sec]").forEach(function (b) {
+        b.onclick = function () { state.sections.splice(+b.getAttribute("data-del-sec"), 1); renderSections(); };
+      });
+      el("sectionsBox").querySelectorAll("[data-del-link]").forEach(function (b) {
+        b.onclick = function () { var p = b.getAttribute("data-del-link").split(":"); state.sections[+p[0]].links.splice(+p[1], 1); renderSections(); };
+      });
+    }
+    function collect() {
+      // socials
+      el("socialsBox").querySelectorAll("[data-i]").forEach(function (row) {
+        var i = +row.getAttribute("data-i");
+        row.querySelectorAll("[data-f]").forEach(function (inp) {
+          var f = inp.getAttribute("data-f");
+          state.socials[i][f] = inp.type === "checkbox" ? inp.checked : inp.value;
+        });
+      });
+      el("sectionsBox").querySelectorAll("[data-sec-f]").forEach(function (inp) {
+        var si = +inp.getAttribute("data-si");
+        var f = inp.getAttribute("data-sec-f");
+        state.sections[si][f] = inp.type === "checkbox" ? inp.checked : (f === "order" ? Number(inp.value) : inp.value);
+      });
+      el("sectionsBox").querySelectorAll("[data-s][data-l][data-f]").forEach(function (inp) {
+        var si = +inp.getAttribute("data-s"), li = +inp.getAttribute("data-l"), f = inp.getAttribute("data-f");
+        state.sections[si].links[li][f] = inp.type === "checkbox" ? inp.checked : inp.value;
+      });
+    }
+    async function load() {
+      var r = await ShopiLotsAPI.request("/api/footer/admin");
+      var f = r.footer || {};
+      el("enabled").checked = f.enabled !== false;
+      el("copyrightText").value = f.copyrightText || "ShopiLots. All Rights Reserved.";
+      el("showPaymentIcons").checked = f.showPaymentIcons !== false;
+      el("paymentMethods").value = (f.paymentMethods || ["paystack"]).join(", ");
+      var c = f.contact || {};
+      el("supportEmail").value = c.supportEmail || "";
+      el("businessEmail").value = c.businessEmail || "";
+      el("prEmail").value = c.prEmail || "";
+      el("phone").value = c.phone || "";
+      el("address").value = c.address || "";
+      el("hours").value = c.hours || "";
+      state.socials = f.socials || [];
+      state.sections = f.sections || [];
+      renderSocials();
+      renderSections();
+    }
+    el("btnAddSection").onclick = function () {
+      state.sections.push({ id: "custom_" + Date.now(), title: "New section", visible: true, order: state.sections.length, links: [] });
+      renderSections();
+    };
+    el("footerForm").onsubmit = async function (e) {
+      e.preventDefault();
+      collect();
+      var footer = {
+        enabled: el("enabled").checked,
+        copyrightText: el("copyrightText").value.trim(),
+        showPaymentIcons: el("showPaymentIcons").checked,
+        paymentMethods: el("paymentMethods").value.split(",").map(function (s) { return s.trim(); }).filter(Boolean),
+        contact: {
+          supportEmail: el("supportEmail").value.trim(),
+          businessEmail: el("businessEmail").value.trim(),
+          prEmail: el("prEmail").value.trim(),
+          phone: el("phone").value.trim(),
+          address: el("address").value.trim(),
+          hours: el("hours").value.trim(),
+        },
+        socials: state.socials,
+        sections: state.sections,
+      };
+      try {
+        await ShopiLotsAPI.request("/api/footer/admin", { method: "PUT", body: { footer: footer } });
+        show("Footer saved. Refresh the storefront to see changes.", true);
+      } catch (err) {
+        show((err && err.message) || "Save failed", false);
+      }
+    };
+    load().catch(function (e) { show(e.message || "Load failed", false); });
+  </script>
+</body>
+</html>

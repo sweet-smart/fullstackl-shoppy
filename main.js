@@ -2109,6 +2109,8 @@
   function initSearch() {
     const inputs = document.querySelectorAll(".search-bar input[type='search'], .search-bar input[type='text']");
     inputs.forEach((input) => {
+      if (input.dataset.searchBound === "1") return;
+      input.dataset.searchBound = "1";
       input.setAttribute("autocomplete", "off");
 
       input.addEventListener("input", function () {
@@ -2141,14 +2143,46 @@
           renderSearchResults(this, searchProducts(q));
         }
       });
-    });
 
-    document.addEventListener("click", function (e) {
-      if (!e.target.closest(".search-bar")) {
-        closeSearchDropdowns();
+      // Magnifying-glass icon submits search (works on every page)
+      const bar = input.closest(".search-bar");
+      if (bar) {
+        const icon = bar.querySelector(".search-icon, [data-search-submit], button.search-submit");
+        if (icon && icon.dataset.searchClickBound !== "1") {
+          icon.dataset.searchClickBound = "1";
+          icon.style.cursor = "pointer";
+          icon.setAttribute("role", "button");
+          icon.setAttribute("aria-label", "Search");
+          icon.addEventListener("click", function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const q = input.value.trim();
+            if (q) {
+              window.location.href = getShopPath() + "?q=" + encodeURIComponent(q);
+            } else {
+              input.focus();
+            }
+          });
+        }
       }
     });
+
+    if (!document.documentElement.dataset.searchOutsideBound) {
+      document.documentElement.dataset.searchOutsideBound = "1";
+      document.addEventListener("click", function (e) {
+        if (!e.target.closest(".search-bar") && !e.target.closest(".search-dropdown")) {
+          closeSearchDropdowns();
+        }
+      });
+    }
   }
+
+  // Re-bind search after dynamic header injection / SPA-like navigations
+  function ensureGlobalSearch() {
+    initSearch();
+  }
+  window.ShopiLots = window.ShopiLots || {};
+  window.ShopiLots.ensureGlobalSearch = ensureGlobalSearch;
 
   // Filter product cards on shop page by ?q=
   function initShopFilter() {
@@ -3007,6 +3041,7 @@
     init();
     initDrawer();
     initSearchAndFilter();
+    if (window.ShopiLots && ShopiLots.ensureGlobalSearch) ShopiLots.ensureGlobalSearch();
     initInfiniteScroll();
     initCameraSearch();
     initCampaignBanner();
