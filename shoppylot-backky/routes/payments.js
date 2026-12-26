@@ -57,7 +57,8 @@ router.post("/transfer-proof", optionalAuth, async (req, res) => {
     const shopRef = String(req.body.reference || "").trim();
     const customerTransferRef = String(req.body.customerTransferRef || req.body.transferRef || "")
       .trim()
-      .slice(0, 120);
+      .slice(0, 120)
+      .toUpperCase();
     const proofUrl = String(req.body.proofUrl || "").trim().slice(0, 500);
 
     if (!shopRef) return res.status(400).json({ error: "Payment reference is required." });
@@ -72,6 +73,10 @@ router.post("/transfer-proof", optionalAuth, async (req, res) => {
     }
     if (payment.status === "success") {
       return res.json({ payment, message: "Payment already verified." });
+    }
+
+    if (payment.status === "refunded" || payment.status === "disputed") {
+      return res.status(409).json({ error: "This payment is closed. Please contact support." });
     }
 
     // Duplicate transfer ref protection

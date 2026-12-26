@@ -2,6 +2,7 @@ const express = require("express");
 const Payment = require("../models/Payment");
 const Order = require("../models/Order");
 const { getSettings } = require("../services/paymentSettings");
+const { markPaid } = require("../webhooks/paystack");
 
 // This router is mounted AFTER protect+requireAdmin on /api/admin
 const router = express.Router();
@@ -123,6 +124,14 @@ router.post("/payments/:id/verify", async (req, res) => {
     const approve = req.body.approve !== false && req.body.approve !== "false";
     const note = String(req.body.note || req.body.verificationNote || "").trim().slice(0, 1000);
 
+    // Only manual transfers are approved by hand; Paystack is verified by Paystack
+    if (payment.provider !== "opay_transfer" && payment.provider !== "manual") {
+      return res.status(400).json({ error: "Only manual transfers can be verified here." });
+    }
+    if (!approve && payment.status === "success") {
+      return res.status(409).json({ error: "This payment is already verified and cannot be rejected." });
+    }
+
     if (!approve) {
       payment.status = "failed";
       payment.verificationNote = note || "Rejected by admin";
@@ -151,34 +160,11 @@ router.post("/payments/:id/verify", async (req, res) => {
       }
     }
 
-    payment.status = "success";
-    payment.verifiedAt = new Date();
     payment.verifiedBy = req.user._id;
     payment.verifiedByName = req.user.name || req.user.email || "admin";
     payment.verificationNote = note;
-    await payment.save();
-
-    // Mark order paid (idempotent)
-    const order = await Order.findById(payment.orderId);
-    if (order && order.paymentStatus !== "paid") {
-      order.paymentStatus = "paid";
-      if (order.status === "pending") order.status = "paid";
-      order.paymentRef = payment.reference;
-      if (order.fulfilmentStage === "order_received") {
-        order.fulfilmentStage = "awaiting_activation";
-      }
-      order.trackingEvents = order.trackingEvents || [];
-      order.trackingEvents.push({
-        stage: "awaiting_activation",
-        label: "Awaiting Activation",
-        description: "Payment verified. Your order is awaiting activation.",
-        customerVisible: true,
-        occurredAt: new Date(),
-        createdBy: "admin",
-        adminId: req.user._id,
-      });
-      await order.save();
-    }
+    // Marks the order paid, updates stock, sends emails and continues fulfilment
+    await markPaid(payment);
 
     res.json({
       payment,
@@ -186,6 +172,9 @@ router.post("/payments/:id/verify", async (req, res) => {
       message: "Payment verified and order marked paid.",
     });
   } catch (err) {
+    if (err.code === 11000) {
+      return res.status(409).json({ error: "This transfer reference is already used on another payment." });
+    }
     console.error(err);
     res.status(500).json({ error: err.message || "Verify failed" });
   }

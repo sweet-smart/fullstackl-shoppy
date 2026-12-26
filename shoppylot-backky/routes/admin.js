@@ -13,6 +13,7 @@ const { mergeProductImages } = require("../services/productImages");
 
 const router = express.Router();
 router.use(protect, requireAdmin);
+router.use(require("./adminPayments"));
 
 function validateSupplier(supplier) {
   if (!supplier || !supplier.name) return false;

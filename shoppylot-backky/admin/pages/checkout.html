@@ -92,18 +92,12 @@
                 <label class="form-label" for="note">Delivery note (optional)</label>
                 <textarea class="form-control" id="note" rows="2"></textarea>
               </div>
-              <div class="card p-3 mb-3 border">
-                <div class="d-flex align-items-center gap-2">
-                  <i class="bi bi-shield-lock fs-5 text-primary" aria-hidden="true"></i>
-                  <strong>Secure checkout with Paystack</strong>
-                </div>
-                <p class="small text-muted mb-0 mt-2">
-                  You will complete payment on Paystack. Charges are in NGN.
-                </p>
-              </div>
-              <button class="btn btn-primary w-100" type="submit" id="placeOrder">Continue to Paystack</button>
+              <h2 class="h6 mt-4 mb-2">Payment method</h2>
+              <div id="paymentMethodOptions" class="d-grid gap-2 mb-3"><p class="small text-muted mb-0">Loading payment options…</p></div>
+              <button class="btn btn-primary w-100" type="submit" id="placeOrder" disabled>Place order</button>
             </form>
           </div>
+          <div class="card p-4" id="transferPanel" hidden></div>
         </div>
         <div class="col-lg-5">
           <div class="order-summary sticky-summary">
@@ -154,6 +148,84 @@
         try { message.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (_) {}
       }
 
+      var methods = [];
+      var selectedMethod = "";
+      var TRANSFER_KEY = "shopilots_pending_transfer";
+
+      function esc(v) {
+        return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+        });
+      }
+
+      function buttonLabel() {
+        return selectedMethod === "paystack" ? "Continue to Paystack" : "Place order and get account details";
+      }
+
+      async function loadMethods() {
+        var box = document.getElementById("paymentMethodOptions");
+        var data = await ShopiLotsAPI.request("/api/checkout/methods");
+        methods = data.methods || [];
+        if (!methods.length) throw new Error("No payment methods are available right now. Please contact support.");
+        selectedMethod = methods.some(function (m) { return m.id === data.preferredProvider; })
+          ? data.preferredProvider : methods[0].id;
+        box.innerHTML = methods.map(function (m) {
+          return '<label class="border rounded p-2 d-flex gap-2"><input type="radio" name="payMethod" value="' +
+            esc(m.id) + '"' + (m.id === selectedMethod ? " checked" : "") + ' /><strong>' + esc(m.label) + "</strong></label>";
+        }).join("");
+        box.onchange = function (e) {
+          selectedMethod = e.target.value;
+          document.getElementById("placeOrder").textContent = buttonLabel();
+        };
+      }
+
+      // Exact NGN amount (never the converted display currency)
+      function exactNaira(kobo) {
+        return "₦" + (Number(kobo) / 100).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+
+      function showTransfer(t) {
+        var a = t.transfer || {};
+        var panel = document.getElementById("transferPanel");
+        document.getElementById("checkoutForm").closest(".card").hidden = true;
+        if (message) message.hidden = true;
+        panel.hidden = false;
+        panel.innerHTML =
+          '<h2 class="h5">Pay by transfer – order ' + esc(t.orderNumber) + "</h2>" +
+          "<p>" + esc(t.instructions) + "</p>" +
+          "<p class='mb-1'>Bank: <strong>" + esc(a.bankName) + "</strong></p>" +
+          "<p class='mb-1'>Account number: <strong>" + esc(a.accountNumber) + "</strong></p>" +
+          (a.accountName ? "<p class='mb-1'>Account name: <strong>" + esc(a.accountName) + "</strong></p>" : "") +
+          "<p class='mb-1'>Exact amount: <strong>" + exactNaira(t.amountKobo) + "</strong></p>" +
+          "<p>Payment reference: <code>" + esc(t.reference) + "</code></p>" +
+          '<label class="form-label" for="transferRef">After paying, enter the transaction ID from your bank receipt</label>' +
+          '<input class="form-control mb-2" id="transferRef" maxlength="120" />' +
+          '<button type="button" class="btn btn-primary w-100" id="sendTransfer">I have paid – submit for verification</button>' +
+          '<p class="small mt-2 mb-0" id="transferStatus" role="status"></p>' +
+          '<button type="button" class="btn btn-link btn-sm" id="closeTransfer">Start a new checkout</button>';
+        document.getElementById("closeTransfer").onclick = function () {
+          sessionStorage.removeItem(TRANSFER_KEY);
+          window.location.href = "/index.html";
+        };
+        document.getElementById("sendTransfer").onclick = async function () {
+          var btn = this;
+          var status = document.getElementById("transferStatus");
+          var ref = document.getElementById("transferRef").value.trim();
+          if (!ref) { status.textContent = "Enter the transaction ID first."; return; }
+          btn.disabled = true;
+          try {
+            var r = await ShopiLotsAPI.request("/api/payments/transfer-proof", {
+              method: "POST",
+              body: { reference: t.reference, customerTransferRef: ref }
+            });
+            status.textContent = r.message || "Received. We will verify your payment.";
+          } catch (e) {
+            status.textContent = e.message || "Could not submit. Please try again.";
+            btn.disabled = false;
+          }
+        };
+      }
+
       async function loadCheckout() {
         var placeBtn = document.getElementById("placeOrder");
         try {
@@ -162,6 +234,10 @@
           }
           /* Guest checkout allowed — auth is optional */
           var cart = ShopiLots.getCart();
+          // An unfinished transfer survives a page refresh
+          var pending = null;
+          try { pending = JSON.parse(sessionStorage.getItem(TRANSFER_KEY) || "null"); } catch (_) {}
+          if (pending && !cart.length) { showTransfer(pending); return; }
           if (!cart.length) throw new Error("Your cart is empty.");
           // Prefer items the customer selected on the cart page
           try {
@@ -208,10 +284,11 @@
           var shipEl = document.getElementById("shipping");
           if (shipEl) shipEl.textContent = shippingKobo === 0 ? "FREE" : money(shippingKobo);
           document.getElementById("total").textContent = money(Number(result.totalKobo) + shippingKobo);
+          await loadMethods();
           // Cart is valid — ensure the payment button is active
           if (placeBtn) {
             placeBtn.disabled = false;
-            placeBtn.textContent = "Continue to Paystack";
+            placeBtn.textContent = buttonLabel();
             placeBtn.type = "submit";
             placeBtn.onclick = null;
           }
@@ -300,11 +377,12 @@
         var button = document.getElementById("placeOrder");
         var originalLabel = button.textContent;
         button.disabled = true;
-        button.textContent = "Connecting to Paystack…";
+        button.textContent = "Placing your order…";
         if (message) message.hidden = true;
 
         try {
           var payload = {
+            paymentMethod: selectedMethod,
             items: checkoutItems.map(function (item) {
               return {
                 productId: String(item.productId && item.productId._id ? item.productId._id : item.productId || ""),
@@ -328,11 +406,13 @@
           };
 
           var result = await ShopiLotsAPI.checkout(payload);
-          var url = result && result.payment && result.payment.authorization_url;
-          if (!url) {
-            throw new Error("Paystack did not return a payment link. Check server Paystack configuration (PAYSTACK_SECRET_KEY).");
+          var pay = (result && result.payment) || {};
+          var isTransfer = pay.provider === "opay_transfer";
+          var url = pay.authorization_url;
+          if (!isTransfer && !url) {
+            throw new Error("Could not start payment. Please try again.");
           }
-          // Clear cart only after we have a payment URL, then hard-navigate to Paystack
+          // Clear cart only after the order and payment were created
           try {
             if (window.ShopiLots && typeof ShopiLots.saveCart === "function") {
               ShopiLots.saveCart([]);
@@ -340,6 +420,18 @@
               localStorage.setItem("shopilots_cart", "[]");
             }
           } catch (_) {}
+          if (isTransfer) {
+            var pendingTransfer = {
+              orderNumber: result.order.orderNumber,
+              reference: pay.reference,
+              amountKobo: pay.amountKobo,
+              transfer: pay.transfer,
+              instructions: pay.instructions
+            };
+            try { sessionStorage.setItem(TRANSFER_KEY, JSON.stringify(pendingTransfer)); } catch (_) {}
+            showTransfer(pendingTransfer);
+            return;
+          }
           window.location.replace(url);
         } catch (error) {
           var errMsg = (error && error.message) || "Could not start checkout.";
@@ -357,41 +449,5 @@
       loadCheckout();
     })();
   </script>
-
-<script>
-(function(){
-  var selectedMethod = "";
-  async function loadMethods(){
-    try {
-      var r = await fetch("/api/checkout/methods", { credentials: "same-origin" });
-      var d = await r.json();
-      var box = document.getElementById("paymentMethodOptions");
-      if (!box) return;
-      var methods = d.methods || [];
-      if (!methods.length) {
-        box.innerHTML = "<p class=\"small text-danger\">No payment methods enabled. Contact support.</p>";
-        return;
-      }
-      selectedMethod = d.preferredProvider && methods.some(function(m){return m.id===d.preferredProvider;})
-        ? d.preferredProvider : methods[0].id;
-      box.innerHTML = methods.map(function(m){
-        return "<label class=\"border rounded p-2 d-flex gap-2 align-items-start\">" +
-          "<input type=\"radio\" name=\"payMethod\" value=\"" + m.id + "\"" + (m.id===selectedMethod?" checked":"") + " />" +
-          "<span><strong>" + (m.label||m.id) + "</strong>" +
-          (m.type==="manual_transfer" ? "<br/><span class=\"text-muted\">Pay to our OPay account — verified by admin</span>" : "") +
-          "</span></label>";
-      }).join("");
-      box.querySelectorAll("input[name=payMethod]").forEach(function(inp){
-        inp.addEventListener("change", function(){ selectedMethod = inp.value; });
-      });
-      window.__shopilotsPaymentMethod = function(){ return selectedMethod; };
-      window.__shopilotsPaymentMethodsData = methods;
-    } catch(e) { console.warn(e); }
-  }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", loadMethods);
-  else loadMethods();
-})();
-</script>
-
 </body>
 </html>

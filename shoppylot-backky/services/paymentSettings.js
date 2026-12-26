@@ -1,4 +1,5 @@
 const PaymentSettings = require("../models/PaymentSettings");
+const { isConfigured: isPaystackConfigured } = require("./paymentGateway");
 
 async function getSettings() {
   let doc = await PaymentSettings.findOne({ key: "default" });
@@ -15,7 +16,7 @@ function toPublic(doc) {
   const p = doc.providers || {};
   const methods = [];
 
-  if (p.paystack && p.paystack.enabled) {
+  if (p.paystack && p.paystack.enabled && isPaystackConfigured()) {
     methods.push({
       id: "paystack",
       provider: "paystack",

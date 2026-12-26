@@ -27,6 +27,8 @@ const adminRoutes = require("./routes/admin");
 const uploadRoutes = require("./routes/upload");
 const paymentRoutes = require("./routes/payments");
 const aliexpressRoutes = require("./routes/aliexpress");
+const affiliateRoutes = require("./routes/affiliate");
+const footerRoutes = require("./routes/footer");
 
 const { router: paystackWebhook } = require("./webhooks/paystack");
 
@@ -112,6 +114,9 @@ app.use(
 );
 
 app.use(cookieParser());
+
+// Affiliate ?ref= tracking
+app.use(require("./services/affiliate").track);
 
 // Passport (Google OAuth) — no server session required when using JWT cookies
 try {
@@ -213,6 +218,8 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/upload", uploadRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/aliexpress", aliexpressRoutes);
+app.use("/api/affiliate", affiliateRoutes);
+app.use("/api/footer", footerRoutes);
 
 // ==========================================
 // ADMIN LOGIN PAGE
@@ -267,6 +274,19 @@ const publicPagePaths = new Set([
   "/pages/register",
   "/pages/register.html",
 
+  // Affiliate portal (handles its own JWT auth — must NOT use customer pageAuth)
+  "/affiliate",
+  "/affiliate/",
+  "/affiliate/index.html",
+  "/affiliate/login",
+  "/affiliate/register",
+  "/affiliate/dashboard",
+  "/affiliate/forgot",
+  "/affiliate/reset",
+  "/affiliate/verify",
+  "/affiliate/portal.css",
+  "/affiliate/portal.js",
+
   // Public storefront pages
   "/pages/categories.html",
   "/pages/contact.html",
@@ -312,6 +332,10 @@ app.use((req, res, next) => {
     requestPath === "/admin" ||
     requestPath.startsWith("/admin/") ||
 
+    // Affiliate portal (own auth)
+    requestPath === "/affiliate" ||
+    requestPath.startsWith("/affiliate/") ||
+
     // Uploaded files
     requestPath === "/uploads" ||
     requestPath.startsWith("/uploads/") ||
@@ -326,6 +350,28 @@ app.use((req, res, next) => {
   }
 
   return requirePageAuth()(req, res, next);
+});
+
+
+// ==========================================
+// AFFILIATE PORTAL SPA
+// ==========================================
+// Serve portal assets and rewrite /affiliate/* HTML routes to index.html
+const affiliateDir = path.join(frontendPath, "affiliate");
+app.use(
+  "/affiliate",
+  express.static(affiliateDir, {
+    index: false,
+    extensions: ["html", "css", "js"],
+  })
+);
+app.get(["/affiliate", "/affiliate/", "/affiliate/*"], (req, res, next) => {
+  // Let real static files (css/js) pass through; only HTML/path routes get SPA
+  const ext = path.extname(req.path).toLowerCase();
+  if (ext && ext !== ".html") return next();
+  const indexFile = path.join(affiliateDir, "index.html");
+  if (fs.existsSync(indexFile)) return res.sendFile(indexFile);
+  return next();
 });
 
 // ==========================================

@@ -49,6 +49,15 @@ router.post(
 
       const { items, address } = req.body;
       const requestedMethod = String(req.body.paymentMethod || req.body.provider || "").trim().toLowerCase();
+      const ids = publicPay.methods.map((m) => m.id);
+      if (requestedMethod && !ids.includes(requestedMethod)) {
+        return res.status(400).json({ error: "That payment method is not available. Please refresh and choose another." });
+      }
+      const intended = requestedMethod
+        || (ids.includes(publicPay.preferredProvider) ? publicPay.preferredProvider : ids[0]);
+      if (intended === "paystack" && !isPaystackConfigured()) {
+        return res.status(503).json({ error: "Card payment is temporarily unavailable. Please choose another method." });
+      }
       let totalKobo = 0;
       const orderItems = [];
       const suppliers = new Set();

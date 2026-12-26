@@ -16,7 +16,7 @@ const paymentSchema = new mongoose.Schema(
     },
     reference: { type: String, required: true, unique: true, index: true },
     /** Customer-supplied transfer reference / narration (manual OPay path) */
-    customerTransferRef: { type: String, default: "", index: true },
+    customerTransferRef: { type: String, default: "" },
     amountKobo: { type: Number, required: true },
     currency: { type: String, default: "NGN" },
     status: {
@@ -42,6 +42,7 @@ const paymentSchema = new mongoose.Schema(
 paymentSchema.index(
   { customerTransferRef: 1 },
   {
+    name: "uniq_customerTransferRef",
     unique: true,
     partialFilterExpression: {
       customerTransferRef: { $type: "string", $gt: "" },

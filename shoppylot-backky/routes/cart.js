@@ -1,7 +1,7 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
-const { protect } = require("../middleware/auth");
+const { optionalAuth } = require("../middleware/auth");
 const {
   selectProductOption,
   isCheckoutSupplier,
@@ -15,7 +15,7 @@ const router = express.Router();
  * This endpoint validates items and returns fresh prices from DB.
  * POST /api/cart/validate  { items: [{ productId, shopilotsVariantId, qty }] }
  */
-router.post("/validate", protect, async (req, res) => {
+router.post("/validate", optionalAuth, async (req, res) => {
   try {
     const items = Array.isArray(req.body.items) ? req.body.items : [];
     if (!items.length) return res.status(400).json({ error: "Cart is empty" });
