@@ -131,6 +131,23 @@
         <a href="pages/shop.html?cat=Jewelry" class="category-tile has-photo" data-cat="Jewelry"><span class="category-photo-wrap"><img class="category-photo" src="/assets/categories/beauty.jpg" alt="Jewelry" loading="lazy" width="72" height="72" onerror="this.style.opacity=0.35" /></span><span class="category-label">Jewelry</span></a>
       </section>
 
+      <!-- Product spotlight carousel (below campaign + categories; campaign untouched) -->
+      <section class="product-spotlight" id="productSpotlight" aria-label="Featured picks">
+        <div class="product-spotlight-head">
+          <h2 class="product-spotlight-title">Picks for you</h2>
+          <div class="product-spotlight-pill" aria-hidden="true">
+            <span class="product-spotlight-pill-track">
+              <span class="product-spotlight-pill-fill" id="spotlightPillFill"></span>
+            </span>
+          </div>
+        </div>
+        <div class="product-spotlight-viewport" id="spotlightViewport">
+          <div class="product-spotlight-track" id="spotlightTrack"></div>
+        </div>
+        <div class="product-spotlight-dots" id="spotlightDots" role="tablist" aria-label="Slides"></div>
+      </section>
+
+
       <div class="trust-strip">
         <div class="trust-item"><i class="bi bi-truck"></i> Fast shipping</div>
         <div class="trust-item"><i class="bi bi-shield-check"></i> Secure payment</div>

@@ -2043,6 +2043,263 @@
     );
   }
 
+
+  // ---------- Homepage product spotlight carousel ----------
+  function shuffleArray(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  async function initProductSpotlight() {
+    const root = document.getElementById("productSpotlight");
+    const track = document.getElementById("spotlightTrack");
+    const dotsWrap = document.getElementById("spotlightDots");
+    const pillFill = document.getElementById("spotlightPillFill");
+    const viewport = document.getElementById("spotlightViewport");
+    if (!root || !track || !window.ShopiLotsAPI) return;
+
+    const INTERVAL_MS = 4500;
+    let slides = [];
+    let index = 0;
+    let timer = null;
+    let raf = null;
+    let startedAt = 0;
+    let paused = false;
+    let reduceMotion = false;
+    try {
+      reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    } catch (_) {}
+
+    function productHref(id) {
+      if (typeof getProductPath === "function") return getProductPath(id);
+      return "pages/product.html?id=" + encodeURIComponent(id);
+    }
+
+    function money(kobo) {
+      if (window.ShopiLotsAPI && typeof ShopiLotsAPI.formatNaira === "function") {
+        return ShopiLotsAPI.formatNaira(kobo);
+      }
+      return "₦" + ((Number(kobo) || 0) / 100).toLocaleString();
+    }
+
+    function go(i, animate) {
+      if (!slides.length) return;
+      index = ((i % slides.length) + slides.length) % slides.length;
+      track.style.transition = animate === false ? "none" : "";
+      track.style.transform = "translate3d(" + (-index * 100) + "%, 0, 0)";
+      if (dotsWrap) {
+        dotsWrap.querySelectorAll("button").forEach((b, di) => {
+          b.classList.toggle("active", di === index);
+          b.setAttribute("aria-selected", di === index ? "true" : "false");
+        });
+      }
+      restartPill();
+    }
+
+    function restartPill() {
+      if (raf) cancelAnimationFrame(raf);
+      startedAt = performance.now();
+      if (pillFill) {
+        pillFill.style.width = "0%";
+        if (reduceMotion) {
+          pillFill.style.width = "100%";
+          return;
+        }
+      }
+      function tick(now) {
+        if (paused) {
+          raf = requestAnimationFrame(tick);
+          return;
+        }
+        const elapsed = now - startedAt;
+        const p = Math.min(1, elapsed / INTERVAL_MS);
+        if (pillFill) pillFill.style.width = (p * 100) + "%";
+        if (p < 1) {
+          raf = requestAnimationFrame(tick);
+        } else {
+          go(index + 1, true);
+        }
+      }
+      raf = requestAnimationFrame(tick);
+    }
+
+    function pause() {
+      paused = true;
+    }
+    function resume() {
+      if (!paused) return;
+      // Reset timer so remaining wait is full interval after resume
+      paused = false;
+      startedAt = performance.now();
+      if (pillFill) pillFill.style.width = "0%";
+    }
+
+    try {
+      const result = await ShopiLotsAPI.getProducts({ page: 1, limit: 24 });
+      let products = result.products || result.items || result || [];
+      if (!Array.isArray(products)) products = [];
+
+      // Keep products with a usable image
+      products = products.filter((p) => {
+        const img =
+          p.image ||
+          p.imageUrl ||
+          (p.imageUrls && p.imageUrls[0]) ||
+          (p.images && p.images[0]) ||
+          "";
+        return p && (p._id || p.id) && img;
+      });
+
+      // Fresh shuffle every page visit / return
+      products = shuffleArray(products).slice(0, 10);
+      if (!products.length) {
+        root.hidden = true;
+        return;
+      }
+
+      track.innerHTML = products
+        .map((p) => {
+          const id = p._id || p.id;
+          const name = p.title || p.name || "Product";
+          const img =
+            p.image ||
+            p.imageUrl ||
+            (p.imageUrls && p.imageUrls[0]) ||
+            (p.images && p.images[0]) ||
+            "";
+          const priceKobo =
+            p.priceKobo != null
+              ? Number(p.priceKobo)
+              : p.price != null
+                ? Math.round(Number(p.price) * (Number(p.price) < 5000 ? 100 : 1))
+                : 0;
+          const href = productHref(id);
+          const priceLabel =
+            window.ShopiLotsAPI && typeof ShopiLotsAPI.formatNaira === "function"
+              ? ShopiLotsAPI.formatNaira(priceKobo / 100)
+              : "₦" + (priceKobo / 100).toLocaleString();
+          return (
+            '<a class="product-spotlight-slide" href="' +
+            href.replace(/"/g, "&quot;") +
+            '" data-product-id="' +
+            String(id).replace(/"/g, "") +
+            '">' +
+            '<img src="' +
+            String(img).replace(/"/g, "&quot;") +
+            '" alt="' +
+            String(name).replace(/[<>"]/g, "") +
+            '" loading="lazy" />' +
+            '<div class="product-spotlight-caption">' +
+            '<p class="name">' +
+            String(name).replace(/[<>]/g, "") +
+            "</p>" +
+            '<span class="price">' +
+            priceLabel +
+            "</span></div></a>"
+          );
+        })
+        .join("");
+
+      slides = Array.from(track.children);
+      if (dotsWrap) {
+        dotsWrap.innerHTML = slides
+          .map(
+            (_, i) =>
+              '<button type="button" role="tab" aria-label="Slide ' +
+              (i + 1) +
+              '"' +
+              (i === 0 ? ' class="active" aria-selected="true"' : ' aria-selected="false"') +
+              "></button>"
+          )
+          .join("");
+        dotsWrap.querySelectorAll("button").forEach((btn, i) => {
+          btn.addEventListener("click", () => go(i, true));
+        });
+      }
+
+      // Touch swipe
+      let tx = 0, ty = 0, axis = null;
+      viewport.addEventListener(
+        "touchstart",
+        (e) => {
+          if (!e.changedTouches[0]) return;
+          tx = e.changedTouches[0].clientX;
+          ty = e.changedTouches[0].clientY;
+          axis = null;
+          pause();
+        },
+        { passive: true }
+      );
+      viewport.addEventListener(
+        "touchmove",
+        (e) => {
+          if (!e.changedTouches[0]) return;
+          const dx = e.changedTouches[0].clientX - tx;
+          const dy = e.changedTouches[0].clientY - ty;
+          if (axis == null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+            axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+          }
+        },
+        { passive: true }
+      );
+      viewport.addEventListener(
+        "touchend",
+        (e) => {
+          const dx = e.changedTouches[0] ? e.changedTouches[0].clientX - tx : 0;
+          if (axis === "x" && Math.abs(dx) > 40) {
+            go(index + (dx < 0 ? 1 : -1), true);
+          } else {
+            resume();
+            restartPill();
+          }
+          if (axis === "x") {
+            // already advanced — restartPill called in go()
+          }
+          axis = null;
+        },
+        { passive: true }
+      );
+
+      viewport.addEventListener("mouseenter", pause);
+      viewport.addEventListener("mouseleave", () => {
+        resume();
+        restartPill();
+      });
+
+      // Pause when tab hidden; reshuffle when user returns
+      if (!window.__shopilotsSpotlightVisBound) {
+        window.__shopilotsSpotlightVisBound = true;
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden) {
+            window.__shopilotsSpotlightPaused = true;
+          } else {
+            window.__shopilotsSpotlightPaused = false;
+            // Fresh shuffle each time user returns to the page
+            if (window.__shopilotsSpotlightCleanup) window.__shopilotsSpotlightCleanup();
+            initProductSpotlight();
+          }
+        });
+      }
+      // Expose cleanup for re-init
+      window.__shopilotsSpotlightCleanup = function () {
+        if (raf) cancelAnimationFrame(raf);
+        raf = null;
+        paused = true;
+      };
+      // Honour global pause from a previous instance
+      if (window.__shopilotsSpotlightPaused) pause();
+
+      go(0, false);
+    } catch (err) {
+      console.warn("product spotlight:", err);
+      root.hidden = true;
+    }
+  }
+
   function renderProductGrids() {
     document.querySelectorAll("[data-products-grid]").forEach((grid) => {
       const cat = (grid.getAttribute("data-category") || "").toLowerCase();
@@ -3082,6 +3339,7 @@
     initCameraSearch();
     initCampaignBanner();
     loadStorefrontCategories();
+    try { initProductSpotlight(); } catch (e) { console.warn(e); }
   }
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", start, { once: true });
