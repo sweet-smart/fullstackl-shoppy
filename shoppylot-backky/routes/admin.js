@@ -1,4 +1,5 @@
 const express = require("express");
+const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const Order = require("../models/Order");
 const User = require("../models/User");
@@ -794,10 +795,17 @@ router.get("/orders", async (req, res) => {
   if (req.query.status) filter.status = req.query.status;
   if (req.query.paymentStatus) filter.paymentStatus = req.query.paymentStatus;
   if (req.query.fulfilmentStage) filter.fulfilmentStage = req.query.fulfilmentStage;
+  // customerType: registered | guest
+  const ctype = String(req.query.customerType || "").toLowerCase();
+  if (ctype === "guest") {
+    filter.$or = [{ userId: null }, { userId: { $exists: false } }];
+  } else if (ctype === "registered") {
+    filter.userId = { $ne: null, $exists: true };
+  }
   if (req.query.q) {
     const q = String(req.query.q).trim();
     const rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-    filter.$or = [
+    const textOr = [
       { orderNumber: rx },
       { shopilotsTrackingRef: rx },
       { "address.fullName": rx },
@@ -806,6 +814,13 @@ router.get("/orders", async (req, res) => {
       { paymentRef: rx },
       { supplierOrderRef: rx },
     ];
+    if (filter.$or) {
+      // Combine guest filter with text search
+      filter.$and = [{ $or: filter.$or }, { $or: textOr }];
+      delete filter.$or;
+    } else {
+      filter.$or = textOr;
+    }
   }
   if (req.query.from || req.query.to) {
     filter.createdAt = {};
@@ -818,7 +833,12 @@ router.get("/orders", async (req, res) => {
     .sort({ createdAt: -1 })
     .limit(limit)
     .lean();
-  res.json({ orders, stages: STAGE_LABELS });
+  // Annotate customer type for admin UI
+  const annotated = orders.map((o) => ({
+    ...o,
+    customerType: o.userId ? "registered" : "guest",
+  }));
+  res.json({ orders: annotated, stages: STAGE_LABELS });
 });
 
 router.get("/orders/:id", async (req, res) => {
@@ -880,14 +900,294 @@ router.post("/orders/:id/notes", async (req, res) => {
   res.json({ order });
 });
 
-// Customers
+// Customers — registered accounts + guest profiles derived from orders
 router.get("/customers", async (req, res) => {
-  const customers = await User.find({ role: "customer" })
-    .select("-passwordHash")
-    .sort({ createdAt: -1 })
-    .limit(200)
-    .lean();
-  res.json({ customers });
+  try {
+    const q = String(req.query.q || "").trim();
+    const typeFilter = String(req.query.customerType || "").toLowerCase(); // registered | guest | all
+    const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 200));
+
+    const userFilter = { role: "customer" };
+    if (q) {
+      const rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+      userFilter.$or = [{ name: rx }, { email: rx }, { phone: rx }];
+    }
+    const registeredUsers =
+      typeFilter === "guest"
+        ? []
+        : await User.find(userFilter)
+            .select("-passwordHash -twoFA -emailVerifyCodeHash -phoneVerifyCodeHash -passwordResetTokenHash")
+            .sort({ createdAt: -1 })
+            .limit(limit)
+            .lean();
+
+    const registeredIds = registeredUsers.map((u) => u._id);
+    const regStats =
+      registeredIds.length === 0
+        ? []
+        : await Order.aggregate([
+            { $match: { userId: { $in: registeredIds } } },
+            {
+              $group: {
+                _id: "$userId",
+                totalOrders: { $sum: 1 },
+                paidOrders: {
+                  $sum: { $cond: [{ $eq: ["$paymentStatus", "paid"] }, 1, 0] },
+                },
+                totalSpentKobo: {
+                  $sum: {
+                    $cond: [
+                      { $eq: ["$paymentStatus", "paid"] },
+                      { $ifNull: ["$totalKobo", 0] },
+                      0,
+                    ],
+                  },
+                },
+                refundedOrders: {
+                  $sum: { $cond: [{ $eq: ["$paymentStatus", "refunded"] }, 1, 0] },
+                },
+                pendingOrders: {
+                  $sum: { $cond: [{ $eq: ["$paymentStatus", "pending"] }, 1, 0] },
+                },
+                deliveredOrders: {
+                  $sum: { $cond: [{ $eq: ["$fulfilmentStage", "delivered"] }, 1, 0] },
+                },
+                firstOrderAt: { $min: "$createdAt" },
+                lastOrderAt: { $max: "$createdAt" },
+              },
+            },
+          ]);
+    const statsByUser = new Map(regStats.map((s) => [String(s._id), s]));
+
+    const registered = registeredUsers.map((u) => {
+      const s = statsByUser.get(String(u._id)) || {};
+      return {
+        id: u._id,
+        customerType: "registered",
+        name: u.name || "",
+        email: u.email || "",
+        phone: u.phone || "",
+        registrationDate: u.createdAt,
+        firstPurchaseDate: s.firstOrderAt || null,
+        lastPurchaseDate: s.lastOrderAt || null,
+        totalOrders: s.totalOrders || 0,
+        paidOrders: s.paidOrders || 0,
+        pendingOrders: s.pendingOrders || 0,
+        deliveredOrders: s.deliveredOrders || 0,
+        refundedOrders: s.refundedOrders || 0,
+        totalSpentKobo: s.totalSpentKobo || 0,
+        averageOrderValueKobo:
+          s.paidOrders > 0 ? Math.round((s.totalSpentKobo || 0) / s.paidOrders) : 0,
+        addresses: u.addresses || [],
+      };
+    });
+
+    let guests = [];
+    if (typeFilter !== "registered") {
+      const guestMatch = { $or: [{ userId: null }, { userId: { $exists: false } }] };
+      if (q) {
+        const rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+        guestMatch.$and = [
+          {
+            $or: [
+              { "address.fullName": rx },
+              { "address.email": rx },
+              { "address.phone": rx },
+              { orderNumber: rx },
+            ],
+          },
+        ];
+      }
+      const guestAgg = await Order.aggregate([
+        { $match: guestMatch },
+        {
+          $group: {
+            _id: { $toLower: { $ifNull: ["$address.email", ""] } },
+            name: { $last: "$address.fullName" },
+            email: { $last: "$address.email" },
+            phone: { $last: "$address.phone" },
+            lastAddress: { $last: "$address" },
+            totalOrders: { $sum: 1 },
+            paidOrders: {
+              $sum: { $cond: [{ $eq: ["$paymentStatus", "paid"] }, 1, 0] },
+            },
+            totalSpentKobo: {
+              $sum: {
+                $cond: [
+                  { $eq: ["$paymentStatus", "paid"] },
+                  { $ifNull: ["$totalKobo", 0] },
+                  0,
+                ],
+              },
+            },
+            refundedOrders: {
+              $sum: { $cond: [{ $eq: ["$paymentStatus", "refunded"] }, 1, 0] },
+            },
+            pendingOrders: {
+              $sum: { $cond: [{ $eq: ["$paymentStatus", "pending"] }, 1, 0] },
+            },
+            deliveredOrders: {
+              $sum: { $cond: [{ $eq: ["$fulfilmentStage", "delivered"] }, 1, 0] },
+            },
+            firstOrderAt: { $min: "$createdAt" },
+            lastOrderAt: { $max: "$createdAt" },
+          },
+        },
+        { $match: { _id: { $ne: "" } } },
+        { $sort: { lastOrderAt: -1 } },
+        { $limit: limit },
+      ]);
+
+      guests = guestAgg.map((g) => ({
+        id: `guest:${g._id}`,
+        customerType: "guest",
+        name: g.name || "",
+        email: g.email || g._id || "",
+        phone: g.phone || "",
+        registrationDate: null,
+        firstPurchaseDate: g.firstOrderAt || null,
+        lastPurchaseDate: g.lastOrderAt || null,
+        totalOrders: g.totalOrders || 0,
+        paidOrders: g.paidOrders || 0,
+        pendingOrders: g.pendingOrders || 0,
+        deliveredOrders: g.deliveredOrders || 0,
+        refundedOrders: g.refundedOrders || 0,
+        totalSpentKobo: g.totalSpentKobo || 0,
+        averageOrderValueKobo:
+          g.paidOrders > 0 ? Math.round((g.totalSpentKobo || 0) / g.paidOrders) : 0,
+        addresses: g.lastAddress
+          ? [
+              {
+                fullName: g.lastAddress.fullName,
+                phone: g.lastAddress.phone,
+                line1: g.lastAddress.line1,
+                line2: g.lastAddress.line2,
+                city: g.lastAddress.city,
+                state: g.lastAddress.state,
+                country: g.lastAddress.country,
+                zip: g.lastAddress.zip,
+              },
+            ]
+          : [],
+      }));
+    }
+
+    const regEmails = new Set(
+      registered.map((r) => String(r.email || "").toLowerCase()).filter(Boolean)
+    );
+    guests = guests.filter((g) => !regEmails.has(String(g.email || "").toLowerCase()));
+
+    let customers = [...registered, ...guests];
+    customers.sort((a, b) => {
+      const da = a.lastPurchaseDate || a.registrationDate || 0;
+      const db = b.lastPurchaseDate || b.registrationDate || 0;
+      return new Date(db) - new Date(da);
+    });
+    if (customers.length > limit) customers = customers.slice(0, limit);
+
+    const topCustomers = [...customers]
+      .filter((c) => (c.totalSpentKobo || 0) > 0)
+      .sort((a, b) => (b.totalSpentKobo || 0) - (a.totalSpentKobo || 0))
+      .slice(0, 10)
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        email: c.email,
+        customerType: c.customerType,
+        paidOrders: c.paidOrders,
+        totalSpentKobo: c.totalSpentKobo,
+        lastPurchaseDate: c.lastPurchaseDate,
+      }));
+
+    res.json({
+      customers,
+      topCustomers,
+      meta: {
+        registeredCount: registered.length,
+        guestCount: guests.length,
+        total: customers.length,
+      },
+    });
+  } catch (err) {
+    console.error("admin/customers:", err);
+    res.status(500).json({ error: err.message || "Failed to load customers" });
+  }
+});
+
+// Single customer profile (registered by Mongo id, or guest by guest:email)
+router.get("/customers/:id", async (req, res) => {
+  try {
+    const rawId = String(req.params.id || "");
+    if (rawId.startsWith("guest:")) {
+      const email = rawId.slice(6).toLowerCase();
+      if (!email) return res.status(400).json({ error: "Invalid guest id" });
+      const orders = await Order.find({
+        $or: [{ userId: null }, { userId: { $exists: false } }],
+        "address.email": new RegExp(
+          "^" + email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$",
+          "i"
+        ),
+      })
+        .sort({ createdAt: -1 })
+        .lean();
+      if (!orders.length) return res.status(404).json({ error: "Guest customer not found" });
+      const last = orders[0];
+      const paid = orders.filter((o) => o.paymentStatus === "paid");
+      const totalSpentKobo = paid.reduce((s, o) => s + (Number(o.totalKobo) || 0), 0);
+      return res.json({
+        customer: {
+          id: rawId,
+          customerType: "guest",
+          name: last.address?.fullName || "",
+          email: last.address?.email || email,
+          phone: last.address?.phone || "",
+          registrationDate: null,
+          firstPurchaseDate: orders[orders.length - 1]?.createdAt || null,
+          lastPurchaseDate: last.createdAt || null,
+          totalOrders: orders.length,
+          paidOrders: paid.length,
+          totalSpentKobo,
+          averageOrderValueKobo: paid.length ? Math.round(totalSpentKobo / paid.length) : 0,
+          addresses: last.address ? [last.address] : [],
+        },
+        orders,
+      });
+    }
+
+    if (!mongoose.isValidObjectId(rawId)) {
+      return res.status(400).json({ error: "Invalid customer id" });
+    }
+    const user = await User.findById(rawId)
+      .select("-passwordHash -twoFA -emailVerifyCodeHash -phoneVerifyCodeHash -passwordResetTokenHash")
+      .lean();
+    if (!user || user.role !== "customer") {
+      return res.status(404).json({ error: "Customer not found" });
+    }
+    const orders = await Order.find({ userId: user._id }).sort({ createdAt: -1 }).lean();
+    const paid = orders.filter((o) => o.paymentStatus === "paid");
+    const totalSpentKobo = paid.reduce((s, o) => s + (Number(o.totalKobo) || 0), 0);
+    res.json({
+      customer: {
+        id: user._id,
+        customerType: "registered",
+        name: user.name || "",
+        email: user.email || "",
+        phone: user.phone || "",
+        registrationDate: user.createdAt,
+        firstPurchaseDate: orders.length ? orders[orders.length - 1].createdAt : null,
+        lastPurchaseDate: orders.length ? orders[0].createdAt : null,
+        totalOrders: orders.length,
+        paidOrders: paid.length,
+        totalSpentKobo,
+        averageOrderValueKobo: paid.length ? Math.round(totalSpentKobo / paid.length) : 0,
+        addresses: user.addresses || [],
+      },
+      orders,
+    });
+  } catch (err) {
+    console.error("admin/customers/:id:", err);
+    res.status(500).json({ error: err.message || "Failed to load customer" });
+  }
 });
 
 // Suppliers

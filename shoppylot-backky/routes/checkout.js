@@ -5,7 +5,7 @@ const Product = require("../models/Product");
 const Order = require("../models/Order");
 const Payment = require("../models/Payment");
 const Message = require("../models/Message");
-const { protect } = require("../middleware/auth");
+const { optionalAuth } = require("../middleware/auth");
 const { validate } = require("../middleware/validate");
 const { checkoutLimiter } = require("../middleware/rateLimit");
 const { initializePayment, isConfigured: isPaystackConfigured } = require("../services/paymentGateway");
@@ -20,9 +20,10 @@ const { feeKoboFromProduct } = require("../services/shippingQuote");
 const router = express.Router();
 
 // POST /api/checkout
+// Supports both registered customers (JWT present) and guests (no account).
 router.post(
   "/",
-  protect,
+  optionalAuth,
   checkoutLimiter,
   [
     body("items").isArray({ min: 1 }),
@@ -147,9 +148,16 @@ router.post(
         shopilotsTrackingRef = await Order.generateTrackingRef();
       }
 
+      const isGuest = !req.user || !req.user._id;
+      const userId = isGuest ? null : req.user._id;
+
       const normalizedAddress = {
         fullName: String(address.fullName || "").trim(),
-        email: String(address.email || req.user.email || "").trim().toLowerCase(),
+        email: String(
+          address.email || (req.user && req.user.email) || ""
+        )
+          .trim()
+          .toLowerCase(),
         phone: String(address.phone || "").trim(),
         line1: String(address.line1 || "").trim(),
         line2: String(address.line2 || "").trim(),
@@ -160,9 +168,13 @@ router.post(
         note: String(address.note || "").trim(),
       };
 
+      if (!normalizedAddress.email || !normalizedAddress.email.includes("@")) {
+        return res.status(400).json({ error: "A valid email is required to start payment." });
+      }
+
       const subtotalKobo = totalKobo - shippingKobo;
       const order = await Order.create({
-        userId: req.user._id,
+        userId,
         orderNumber,
         shopilotsTrackingRef,
         items: orderItems,
@@ -197,10 +209,7 @@ router.post(
         status: "pending",
       });
 
-      const customerEmail = String(address.email || req.user.email || "").trim().toLowerCase();
-      if (!customerEmail || !customerEmail.includes("@")) {
-        return res.status(400).json({ error: "A valid email is required to start payment." });
-      }
+      const customerEmail = normalizedAddress.email;
 
       // Prefer public CLIENT_URL; fall back to request host so Paystack always gets a callback
       const clientBase = String(process.env.CLIENT_URL || "")
@@ -220,27 +229,32 @@ router.post(
           orderId: order._id.toString(),
           orderNumber,
           customerEmail,
+          customerType: isGuest ? "guest" : "registered",
         },
       });
 
-      await Message.create({
-        userId: req.user._id,
-        orderId: order._id,
-        orderNumber: order.orderNumber,
-        shopilotsTrackingRef,
-        type: "system",
-        title: "Order created",
-        body: `Order ${order.orderNumber} created. Complete payment to confirm.`,
-        meta: { status: "pending" },
-      });
+      // System messages only for registered users (guest has no account inbox)
+      if (userId) {
+        await Message.create({
+          userId,
+          orderId: order._id,
+          orderNumber: order.orderNumber,
+          shopilotsTrackingRef,
+          type: "system",
+          title: "Order created",
+          body: `Order ${order.orderNumber} created. Complete payment to confirm.`,
+          meta: { status: "pending" },
+        });
+      }
 
       res.status(201).json({
         order: {
           id: order._id,
           orderNumber: order.orderNumber,
-        shopilotsTrackingRef,
+          shopilotsTrackingRef,
           totalKobo: order.totalKobo,
           status: order.status,
+          customerType: isGuest ? "guest" : "registered",
         },
         payment: {
           reference,

@@ -160,19 +160,7 @@
           if (!window.ShopiLots || !window.ShopiLotsAPI) {
             throw new Error("Checkout scripts failed to load. Please refresh the page.");
           }
-          var token = ShopiLotsAPI.getToken && ShopiLotsAPI.getToken();
-          if (!token) {
-            showError("Please log in to complete checkout.");
-            if (placeBtn) {
-              placeBtn.disabled = true;
-              placeBtn.textContent = "Log in to continue";
-              placeBtn.type = "button";
-              placeBtn.onclick = function () {
-                window.location.href = "/pages/login.html?next=" + encodeURIComponent("/pages/checkout.html");
-              };
-            }
-            return;
-          }
+          /* Guest checkout allowed — auth is optional */
           var cart = ShopiLots.getCart();
           if (!cart.length) throw new Error("Your cart is empty.");
           // Prefer items the customer selected on the cart page
@@ -256,7 +244,7 @@
         } catch (error) {
           var msg = (error && error.message) || "Could not load your order.";
           if (error && (error.status === 401 || /not authenticated/i.test(msg))) {
-            msg = "Please log in to complete checkout.";
+            msg = (error && error.message) || "Could not validate cart.";
             if (placeBtn) {
               placeBtn.disabled = true;
               placeBtn.textContent = "Log in to continue";
@@ -356,7 +344,7 @@
         } catch (error) {
           var errMsg = (error && error.message) || "Could not start checkout.";
           if (error && error.status === 401) {
-            errMsg = "Your session expired. Please log in again, then return to checkout.";
+            errMsg = (error && error.message) || "Checkout failed. Please try again.";
           } else if (error && error.status === 503) {
             errMsg = errMsg || "Payment is temporarily unavailable. Please try again later.";
           }

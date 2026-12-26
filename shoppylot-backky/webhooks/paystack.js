@@ -123,9 +123,16 @@ async function markPaid(payment, rawData) {
 
     if (claimedOrder) {
       try {
-        const customer = await User.findById(order.userId).select("email");
-        if (!customer?.email) throw new Error("Customer email address not found");
-        await sendOrderConfirmation(customer.email, order);
+        // Prefer checkout address email (works for guests); fall back to registered user email
+        let recipientEmail = String(order.address?.email || "").trim().toLowerCase();
+        if (!recipientEmail && order.userId) {
+          const customer = await User.findById(order.userId).select("email");
+          recipientEmail = String(customer?.email || "").trim().toLowerCase();
+        }
+        if (!recipientEmail || !recipientEmail.includes("@")) {
+          throw new Error("Customer email address not found on order or account");
+        }
+        await sendOrderConfirmation(recipientEmail, order);
         try { await sendAdminNewOrder(order); } catch (e) { console.warn("admin order email:", e.message); }
         await Order.updateOne(
           { _id: order._id, confirmationEmailSentAt: { $exists: false } },

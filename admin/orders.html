@@ -23,6 +23,8 @@
     .status-pill.shipped, .status-pill.in_international_transit, .status-pill.shipped_air, .status-pill.shipped_sea { background: #e0e7ff; color: #3730a3; }
     .status-pill.delivered { background: #d1fae5; color: #065f46; }
     .status-pill.cancelled, .status-pill.refunded, .status-pill.exception { background: #fee2e2; color: #991b1b; }
+    .status-pill.guest { background: #fce7f3; color: #9d174d; }
+    .status-pill.registered { background: #dbeafe; color: #1e40af; }
     .table td, .table th { vertical-align: middle; font-size: .9rem; }
   </style>
 </head>
@@ -66,6 +68,11 @@
           <option value="paid">Paid</option>
           <option value="refunded">Refunded</option>
         </select>
+        <select class="form-select form-select-sm" id="filterCustomerType">
+          <option value="">Customer: all</option>
+          <option value="registered">Registered</option>
+          <option value="guest">Guest</option>
+        </select>
         <select class="form-select form-select-sm" id="filterStage">
           <option value="">Fulfilment: all</option>
           <option value="awaiting_activation">Awaiting Activation</option>
@@ -98,6 +105,7 @@
               <tr>
                 <th>Order ID</th>
                 <th>Customer</th>
+                <th>Type</th>
                 <th>Date</th>
                 <th>Items</th>
                 <th>Total</th>
@@ -160,21 +168,26 @@
           var q = document.getElementById("q").value.trim();
           var pay = document.getElementById("filterPayment").value;
           var stage = document.getElementById("filterStage").value;
+          var ctype = document.getElementById("filterCustomerType").value;
           if (q) params.set("q", q);
           if (pay) params.set("paymentStatus", pay);
           if (stage) params.set("fulfilmentStage", stage);
+          if (ctype) params.set("customerType", ctype);
           var result = await ShopiLotsAPI.request("/api/admin/orders" + (params.toString() ? "?" + params : ""));
           STAGE_LABELS = result.stages || STAGE_LABELS;
           var orders = result.orders || [];
           status.textContent = orders.length + " order(s)";
           if (!orders.length) {
-            body.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">No orders match.</td></tr>';
+            body.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">No orders match.</td></tr>';
             return;
           }
           body.innerHTML = orders.map(function (order) {
             var addr = order.address || {};
             var customer = addr.fullName || (order.userId && order.userId.name) || "Customer";
             var email = addr.email || (order.userId && order.userId.email) || "";
+            var customerType = order.customerType || (order.userId ? "registered" : "guest");
+            var typeLabel = customerType === "guest" ? "Guest" : "Registered";
+            var typeClass = customerType === "guest" ? "guest" : "registered";
             var payStatus = order.paymentStatus || (order.status === "pending" ? "pending" : "paid");
             var stage = order.fulfilmentStage || order.status || "";
             var last =
@@ -197,6 +210,7 @@
               (email ? '<div class="small text-muted">' + escapeHtml(email) + '</div>' : '') +
               (addr.phone ? '<div class="small text-muted">' + escapeHtml(addr.phone) + '</div>' : '') +
               '</td>' +
+              '<td><span class="status-pill ' + escapeHtml(typeClass) + '">' + escapeHtml(typeLabel) + '</span></td>' +
               '<td class="small">' + escapeHtml(fmtDate(order.createdAt)) + '</td>' +
               '<td>' + escapeHtml((order.items || []).length) + '</td>' +
               '<td>' + money(order.totalKobo) + '</td>' +

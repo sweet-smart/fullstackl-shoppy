@@ -9,6 +9,17 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="icon" href="/images/shopbag.jpeg" type="image/x-icon">
   <link rel="stylesheet" href="/style.css" />
+  <style>
+    .type-pill { font-size: .72rem; padding: 2px 8px; border-radius: 999px; }
+    .type-pill.registered { background: #dbeafe; color: #1e40af; }
+    .type-pill.guest { background: #fce7f3; color: #9d174d; }
+    .top-card { background: linear-gradient(135deg, #fff 55%, #e6007e0d); border: 1px solid #e6007e22; border-radius: 12px; padding: 12px 14px; }
+    .customers-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 1rem; align-items: center; }
+    .customers-toolbar input, .customers-toolbar select { max-width: 220px; }
+    .table td, .table th { vertical-align: middle; font-size: .9rem; }
+    #profilePanel { display: none; }
+    #profilePanel.open { display: block; }
+  </style>
 </head>
 <body>
   <div class="admin-layout">
@@ -30,37 +41,183 @@
     </aside>
     <main class="admin-main">
       <h1 class="h3 mb-3">Customers</h1>
-      <div class="mb-3">
-        <input type="search" class="form-control" placeholder="Search name or email" style="max-width:320px;" />
+      <div class="row g-3 mb-3" id="topSpendersRow"></div>
+      <div class="customers-toolbar">
+        <input type="search" class="form-control form-control-sm" id="q" placeholder="Search name, email, phone…" />
+        <select class="form-select form-select-sm" id="filterType">
+          <option value="">All customers</option>
+          <option value="registered">Registered</option>
+          <option value="guest">Guest</option>
+        </select>
+        <button type="button" class="btn btn-sm btn-primary" id="btnSearch">Search</button>
+        <button type="button" class="btn btn-sm btn-outline" id="btnRefresh">Refresh</button>
+        <span class="small text-muted" id="listMeta"></span>
       </div>
       <div class="card">
         <div class="table-responsive">
           <table class="table mb-0">
             <thead>
-              <tr><th>Customer</th><th>Email</th><th>Orders</th><th>Spent</th><th>Joined</th></tr>
+              <tr>
+                <th>Customer</th><th>Type</th><th>Email</th><th>Phone</th>
+                <th>Orders</th><th>Paid</th><th>Spent</th><th>Last purchase</th><th></th>
+              </tr>
             </thead>
-            <tbody>
-              <tr><td>Chidinma A.</td><td>chidinma@mail.com</td><td>12</td><td>NGN 184k</td><td>Jan 2026</td></tr>
-              <tr><td>James K.</td><td>james.k@mail.com</td><td>5</td><td>NGN 62k</td><td>Mar 2026</td></tr>
-              <tr><td>Esther M.</td><td>esther@mail.com</td><td>9</td><td>NGN 121k</td><td>Feb 2026</td></tr>
-              <tr><td>Tunde O.</td><td>tunde.o@mail.com</td><td>2</td><td>NGN 30k</td><td>Aug 2026</td></tr>
-              <tr><td>Blessing U.</td><td>blessing@mail.com</td><td>1</td><td>NGN 12k</td><td>Oct 2026</td></tr>
+            <tbody id="customersBody">
+              <tr><td colspan="9" class="text-center text-muted py-4">Loading…</td></tr>
             </tbody>
           </table>
         </div>
       </div>
-      <div class="card p-3 mt-3">
-        <h2 class="h6">Customer profile</h2>
-        <p class="small text-muted mb-2">Order history, saved addresses, notes, refund count</p>
-        <div class="d-flex gap-2">
-          <button class="btn btn-primary btn-sm">Message</button>
-          <button class="btn btn-outline btn-sm">Block</button>
+      <div class="card p-3 mt-3" id="profilePanel">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <h2 class="h6 mb-0">Customer profile</h2>
+          <button type="button" class="btn btn-sm btn-outline" id="btnCloseProfile">Close</button>
         </div>
+        <div id="profileContent"></div>
       </div>
     </main>
   </div>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="/api.js"></script>
   <script src="/admin-gate.js"></script>
+  <script>
+    (function () {
+      var body = document.getElementById("customersBody");
+      var meta = document.getElementById("listMeta");
+      var profilePanel = document.getElementById("profilePanel");
+      var profileContent = document.getElementById("profileContent");
+      function escapeHtml(v) {
+        return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+        });
+      }
+      function money(kobo) {
+        return (Number(kobo || 0) / 100).toLocaleString("en-NG", { style: "currency", currency: "NGN" });
+      }
+      function fmtDate(d) {
+        if (!d) return "—";
+        try { return new Date(d).toLocaleDateString(); } catch (_) { return "—"; }
+      }
+      async function loadCustomers() {
+        try {
+          var params = new URLSearchParams();
+          var q = document.getElementById("q").value.trim();
+          var type = document.getElementById("filterType").value;
+          if (q) params.set("q", q);
+          if (type) params.set("customerType", type);
+          var result = await ShopiLotsAPI.request("/api/admin/customers" + (params.toString() ? "?" + params : ""));
+          var customers = result.customers || [];
+          var top = result.topCustomers || [];
+          var m = result.meta || {};
+          meta.textContent = (m.total || customers.length) + " customer(s) · " +
+            (m.registeredCount || 0) + " registered · " + (m.guestCount || 0) + " guest";
+          var topRow = document.getElementById("topSpendersRow");
+          if (top.length) {
+            topRow.innerHTML = '<div class="col-12"><h2 class="h6 mb-2">Top customers (by verified spend)</h2></div>' +
+              top.slice(0, 5).map(function (c) {
+                return '<div class="col-md-4 col-lg-2"><div class="top-card">' +
+                  '<div class="fw-semibold">' + escapeHtml(c.name || c.email || "Customer") + '</div>' +
+                  '<span class="type-pill ' + escapeHtml(c.customerType) + '">' +
+                    (c.customerType === "guest" ? "Guest" : "Registered") +
+                  '</span>' +
+                  '<div class="small mt-1">' + money(c.totalSpentKobo) + '</div>' +
+                  '<div class="small text-muted">' + (c.paidOrders || 0) + ' paid order(s)</div>' +
+                '</div></div>';
+              }).join("");
+          } else { topRow.innerHTML = ""; }
+          if (!customers.length) {
+            body.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">No customers found.</td></tr>';
+            return;
+          }
+          body.innerHTML = customers.map(function (c) {
+            var id = encodeURIComponent(String(c.id));
+            return "<tr>" +
+              "<td>" + escapeHtml(c.name || "—") + "</td>" +
+              "<td><span class=\"type-pill " + escapeHtml(c.customerType) + "\">" +
+                (c.customerType === "guest" ? "Guest" : "Registered") +
+              "</span></td>" +
+              "<td>" + escapeHtml(c.email || "—") + "</td>" +
+              "<td>" + escapeHtml(c.phone || "—") + "</td>" +
+              "<td>" + (c.totalOrders || 0) + "</td>" +
+              "<td>" + (c.paidOrders || 0) + "</td>" +
+              "<td>" + money(c.totalSpentKobo) + "</td>" +
+              "<td>" + fmtDate(c.lastPurchaseDate) + "</td>" +
+              "<td><button type=\"button\" class=\"btn btn-sm btn-outline\" data-id=\"" + id + "\">View</button></td>" +
+            "</tr>";
+          }).join("");
+          body.querySelectorAll("button[data-id]").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              openProfile(decodeURIComponent(btn.getAttribute("data-id")));
+            });
+          });
+        } catch (err) {
+          body.innerHTML = '<tr><td colspan="9" class="text-center text-danger py-4">' +
+            escapeHtml((err && err.message) || "Failed to load customers") + "</td></tr>";
+        }
+      }
+      async function openProfile(id) {
+        profilePanel.classList.add("open");
+        profileContent.innerHTML = "<p class=\"text-muted small\">Loading profile…</p>";
+        try {
+          var result = await ShopiLotsAPI.request("/api/admin/customers/" + encodeURIComponent(id));
+          var c = result.customer || {};
+          var orders = result.orders || [];
+          var html = "<div class=\"row g-3\">" +
+            "<div class=\"col-md-4\">" +
+              "<p class=\"mb-1\"><strong>" + escapeHtml(c.name || "—") + "</strong> " +
+                "<span class=\"type-pill " + escapeHtml(c.customerType) + "\">" +
+                  (c.customerType === "guest" ? "Guest" : "Registered") +
+                "</span></p>" +
+              "<p class=\"small mb-1\">" + escapeHtml(c.email || "—") + "</p>" +
+              "<p class=\"small mb-1\">" + escapeHtml(c.phone || "—") + "</p>" +
+              "<p class=\"small text-muted mb-0\">Registered: " + fmtDate(c.registrationDate) + "</p>" +
+              "<p class=\"small text-muted\">First purchase: " + fmtDate(c.firstPurchaseDate) + "</p>" +
+              "<p class=\"small\"><strong>Spent:</strong> " + money(c.totalSpentKobo) +
+                " · Avg: " + money(c.averageOrderValueKobo) + "</p>" +
+            "</div>" +
+            "<div class=\"col-md-8\">" +
+              "<h3 class=\"h6\">Purchase history (" + orders.length + ")</h3>" +
+              (orders.length
+                ? "<div class=\"table-responsive\"><table class=\"table table-sm mb-0\"><thead><tr>" +
+                    "<th>Order</th><th>Date</th><th>Total</th><th>Payment</th><th>Fulfilment</th><th></th>" +
+                  "</tr></thead><tbody>" +
+                  orders.map(function (o) {
+                    return "<tr>" +
+                      "<td>" + escapeHtml(o.orderNumber || o._id) + "</td>" +
+                      "<td>" + fmtDate(o.createdAt) + "</td>" +
+                      "<td>" + money(o.totalKobo) + "</td>" +
+                      "<td>" + escapeHtml(o.paymentStatus || o.status || "—") + "</td>" +
+                      "<td>" + escapeHtml(o.fulfilmentStage || o.status || "—") + "</td>" +
+                      "<td><a class=\"btn btn-sm btn-outline\" href=\"orders.html?id=" +
+                        encodeURIComponent(o._id) + "\">Open</a></td>" +
+                    "</tr>";
+                  }).join("") +
+                  "</tbody></table></div>"
+                : "<p class=\"small text-muted\">No orders yet.</p>") +
+            "</div></div>";
+          if (c.addresses && c.addresses.length) {
+            var a = c.addresses[0];
+            html += "<hr/><p class=\"small mb-0\"><strong>Delivery:</strong> " +
+              escapeHtml([a.line1, a.line2, a.city, a.state, a.country, a.zip].filter(Boolean).join(", ")) +
+              "</p>";
+          }
+          profileContent.innerHTML = html;
+        } catch (err) {
+          profileContent.innerHTML = "<p class=\"text-danger small\">" +
+            escapeHtml((err && err.message) || "Failed to load profile") + "</p>";
+        }
+      }
+      document.getElementById("btnSearch").addEventListener("click", loadCustomers);
+      document.getElementById("btnRefresh").addEventListener("click", loadCustomers);
+      document.getElementById("q").addEventListener("keydown", function (e) {
+        if (e.key === "Enter") loadCustomers();
+      });
+      document.getElementById("filterType").addEventListener("change", loadCustomers);
+      document.getElementById("btnCloseProfile").addEventListener("click", function () {
+        profilePanel.classList.remove("open");
+      });
+      loadCustomers();
+    })();
+  </script>
 </body>
 </html>
