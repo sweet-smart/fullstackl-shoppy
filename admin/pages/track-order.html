@@ -195,7 +195,10 @@
       }
       el.innerHTML = rows.join("");
     }
+    var lastResult = null;
+    document.addEventListener("shopilots:currency", function () { if (lastResult) renderResult(lastResult); });
     function renderResult(data) {
+      lastResult = data;
       var order = data.order;
       document.getElementById("trackResult").classList.add("show");
       var lastAt = (data.latestUpdate && data.latestUpdate.occurredAt) || (order.tracking && order.tracking.lastEventAt) || order.updatedAt || order.createdAt;
@@ -224,6 +227,7 @@
       document.getElementById("helpLink").href = "/pages/help.html?order=" + encodeURIComponent(order.orderNumber || "");
     }
     async function track() {
+      if (window.ShopiLotsAPI) await ShopiLotsAPI.currencyReady;
       hideError();
       var num = (document.getElementById("orderInput").value || "").trim();
       var email = (document.getElementById("emailInput").value || "").trim().toLowerCase();

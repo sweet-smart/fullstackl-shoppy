@@ -154,11 +154,7 @@
       }
 
       function formatMoney(kobo) {
-        return new Intl.NumberFormat("en-NG", {
-          style: "currency",
-          currency: "NGN",
-          maximumFractionDigits: 2
-        }).format(Number(kobo || 0) / 100);
+        return ShopiLotsAPI.formatNaira(Number(kobo || 0) / 100);
       }
 
       function renderOrders(orders) {
@@ -183,6 +179,7 @@
           values.forEach(function (value) {
             var cell = document.createElement("td");
             cell.textContent = value;
+            if (row.children.length === 2) cell.dataset.currencyAmount = Number(order.totalKobo || 0) / 100;
             row.appendChild(cell);
           });
           list.appendChild(row);
@@ -207,6 +204,7 @@
       })();
 
       async function loadProfile() {
+        await ShopiLotsAPI.currencyReady;
         try {
           var result = await ShopiLotsAPI.me();
           var user = result.user;

@@ -130,6 +130,10 @@
       return new Intl.NumberFormat(undefined, { style: "currency", currency: "NGN" }).format(n);
     }
 
+    function ngn(kobo) {
+      return new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" }).format(Number(kobo || 0) / 100);
+    }
+
     function toE164(countryCode, national) {
       var digits = String(national || "").replace(/[^\d+]/g, "");
       if (!digits) return "";
@@ -185,12 +189,14 @@
             }
           } catch (_) {}
           if (!cart.length) throw new Error("Select at least one product in your cart to checkout.");
+          await ShopiLotsAPI.currencyReady;
           var result = await ShopiLotsAPI.validateCart(
             cart.map(function (item) {
               return {
                 productId: String(item.id || item.productId || ""),
                 shopilotsVariantId: item.shopilotsVariantId || "",
                 supplierVariantId: item.supplierVariantId || item.variantId || "",
+                variantName: item.variantName || "",
                 qty: item.qty || 1
               };
             })
@@ -207,7 +213,26 @@
           document.getElementById("subtotal").textContent = money(result.totalKobo);
           var shipEl = document.getElementById("shipping");
           if (shipEl) shipEl.textContent = shippingKobo === 0 ? "FREE" : money(shippingKobo);
-          document.getElementById("total").textContent = money(Number(result.totalKobo) + shippingKobo);
+          var grandKobo = Number(result.totalKobo) + shippingKobo;
+          document.getElementById("total").textContent = money(grandKobo);
+          // Keep amounts in step when the currency selector changes
+          document.getElementById("subtotal").dataset.currencyAmount = Number(result.totalKobo) / 100;
+          if (shipEl && shippingKobo) shipEl.dataset.currencyAmount = shippingKobo / 100;
+          document.getElementById("total").dataset.currencyAmount = grandKobo / 100;
+          var note = document.getElementById("payableNgn");
+          if (!note) {
+            note = document.createElement("p");
+            note.id = "payableNgn";
+            note.className = "small text-muted";
+            document.getElementById("total").parentNode.after(note);
+          }
+          var showNote = function () {
+            var c = ShopiLotsAPI.currency;
+            note.hidden = c.currency === "NGN";
+            note.textContent = "Amount payable in NGN: " + ngn(grandKobo) + " (rate: ₦1 = " + Number(c.rate).toPrecision(4) + " " + c.currency + ").";
+          };
+          showNote();
+          document.addEventListener("shopilots:currency", showNote);
           // Cart is valid — ensure the payment button is active
           if (placeBtn) {
             placeBtn.disabled = false;
@@ -256,7 +281,10 @@
           } else if (placeBtn) {
             // Keep button disabled only while cart validation failed
             placeBtn.disabled = true;
-            placeBtn.textContent = "Fix cart to continue";
+            placeBtn.disabled = false;
+            placeBtn.textContent = "Go to cart to fix";
+            placeBtn.type = "button";
+            placeBtn.onclick = function () { window.location.href = "/pages/cart.html"; };
           }
           showError(msg);
           checkoutItems = [];

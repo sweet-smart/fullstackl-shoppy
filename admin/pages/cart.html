@@ -434,6 +434,8 @@
 
     document.addEventListener("DOMContentLoaded", function () {
       renderCart();
+      document.addEventListener("shopilots:currency", renderCart);
+      if (window.ShopiLotsAPI) ShopiLotsAPI.currencyReady.then(renderCart);
 
       var master = document.getElementById("selectAllCart");
       if (master) {

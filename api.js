@@ -146,7 +146,7 @@ function getApiBase() {
     rate: 1,
     error: "",
   };
-  const currencyReady = request("/api/locale")
+  const localeLoaded = request("/api/locale")
     .then(function (result) {
       if (!result || !/^[A-Z]{3}$/.test(result.currency) ||
           !Number.isFinite(Number(result.rate)) || Number(result.rate) <= 0) {
@@ -160,6 +160,12 @@ function getApiBase() {
       currencyState.error = error.message || "Could not determine your currency.";
       console.error("Currency localization failed:", currencyState.error);
     });
+
+  const currencyReady = localeLoaded.then(async function () {
+    let preferred = null;
+    try { preferred = localStorage.getItem("shopilots_currency"); } catch (_) {}
+    if (preferred && DISPLAY_CURRENCIES.includes(preferred)) await setDisplayCurrency(preferred);
+  });
 
   function formatNaira(amount) {
     return new Intl.NumberFormat(undefined, {
@@ -285,12 +291,7 @@ function getApiBase() {
   }
 
   // Restore preferred currency after locale loads (manual choice overrides geo)
-  currencyReady.then(async function () {
-    let preferred = null;
-    try { preferred = localStorage.getItem("shopilots_currency"); } catch (_) {}
-    if (preferred && DISPLAY_CURRENCIES.includes(preferred)) {
-      await setDisplayCurrency(preferred);
-    }
+  currencyReady.then(function () {
     injectCurrencyControls();
   });
 

@@ -47,6 +47,7 @@
           <div class="mb-3">
             <div class="small text-muted">Amount to pay</div>
             <div class="amount-highlight" id="amountDisplay">—</div>
+            <div class="small text-muted" id="amountConverted" hidden></div>
           </div>
           <div class="pay-detail-row">
             <span class="pay-detail-label">Bank name</span>
@@ -187,6 +188,15 @@
           document.getElementById("orderNumber").textContent =
             payment.orderNumber || order.orderNumber || "—";
           document.getElementById("amountDisplay").textContent = money(payment.amountKobo);
+          await ShopiLotsAPI.currencyReady;
+          var showConverted = function () {
+            var c = ShopiLotsAPI.currency, el = document.getElementById("amountConverted");
+            el.hidden = c.currency === "NGN";
+            el.textContent = "Transfer the NGN amount above. It is about " + ShopiLotsAPI.formatNaira(Number(payment.amountKobo) / 100) +
+              " at today’s rate (₦1 = " + Number(c.rate).toPrecision(4) + " " + c.currency + ").";
+          };
+          showConverted();
+          document.addEventListener("shopilots:currency", showConverted);
           document.getElementById("bankName").textContent = transfer.bankName || "OPay";
           document.getElementById("accountName").textContent = transfer.accountName || "—";
           document.getElementById("accountNumber").textContent = transfer.accountNumber || "—";
