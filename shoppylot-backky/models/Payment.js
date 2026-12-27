@@ -6,7 +6,7 @@ const paymentSchema = new mongoose.Schema(
     provider: {
       type: String,
       enum: ["paystack", "opay_transfer", "manual", "other"],
-      default: "paystack",
+      default: "opay_transfer",
       index: true,
     },
     method: {

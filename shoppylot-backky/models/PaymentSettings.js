@@ -3,6 +3,8 @@ const mongoose = require("mongoose");
 /**
  * Singleton payment configuration (key: "default").
  * Controls which providers/channels customers see at checkout.
+ * Customer-facing flow uses OPay transfer; Paystack remains available
+ * server-side for optional future re-enablement.
  */
 const paymentSettingsSchema = new mongoose.Schema(
   {
@@ -14,7 +16,7 @@ const paymentSettingsSchema = new mongoose.Schema(
     },
     providers: {
       paystack: {
-        enabled: { type: Boolean, default: true },
+        enabled: { type: Boolean, default: false },
         label: { type: String, default: "Card / Bank (Paystack)" },
         channels: {
           card: { type: Boolean, default: true },
@@ -25,10 +27,10 @@ const paymentSettingsSchema = new mongoose.Schema(
       opay_transfer: {
         enabled: { type: Boolean, default: true },
         label: { type: String, default: "OPay / Bank Transfer" },
-        accountNumber: { type: String, default: "8142076466" },
-        accountName: { type: String, default: "" }, // set after admin verifies beneficiary
+        accountNumber: { type: String, default: "" },
+        accountName: { type: String, default: "" },
         bankName: { type: String, default: "OPay" },
-        accountType: { type: String, default: "Personal OPay Account" },
+        accountType: { type: String, default: "Business OPay Account" },
         country: { type: String, default: "NG" },
         currency: { type: String, default: "NGN" },
         instructions: {

@@ -24,42 +24,11 @@ router.get("/payments/settings", async (_req, res) => {
 /** PUT /api/admin/payments/settings */
 router.put("/payments/settings", async (req, res) => {
   try {
-    const doc = await getSettings();
-    const body = req.body.settings || req.body || {};
-
-    if (body.preferredProvider !== undefined) {
-      doc.preferredProvider = String(body.preferredProvider || "");
-    }
-    if (Array.isArray(body.supportedCurrencies)) {
-      doc.supportedCurrencies = body.supportedCurrencies.map(String);
-    }
-    if (body.notes !== undefined) doc.notes = String(body.notes || "");
-
-    if (body.providers) {
-      if (body.providers.paystack) {
-        doc.providers.paystack = {
-          ...doc.providers.paystack.toObject?.() || doc.providers.paystack,
-          ...body.providers.paystack,
-        };
-      }
-      if (body.providers.opay_transfer) {
-        const op = body.providers.opay_transfer;
-        doc.providers.opay_transfer = {
-          ...(doc.providers.opay_transfer.toObject?.() || doc.providers.opay_transfer),
-          ...op,
-          // Keep account number digits-only
-          accountNumber: op.accountNumber != null
-            ? String(op.accountNumber).replace(/\D/g, "")
-            : doc.providers.opay_transfer.accountNumber,
-        };
-      }
-    }
-
-    doc.markModified("providers");
-    await doc.save();
+    const { saveSettings } = require("../services/paymentSettings");
+    const doc = await saveSettings(req.body);
     res.json({ ok: true, settings: doc });
   } catch (err) {
-    console.error(err);
+    console.error("Payment settings save error:", err);
     res.status(500).json({ error: err.message || "Save failed" });
   }
 });

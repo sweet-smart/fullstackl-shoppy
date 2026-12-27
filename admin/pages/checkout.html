@@ -94,14 +94,14 @@
               </div>
               <div class="card p-3 mb-3 border">
                 <div class="d-flex align-items-center gap-2">
-                  <i class="bi bi-shield-lock fs-5 text-primary" aria-hidden="true"></i>
-                  <strong>Secure checkout with Paystack</strong>
+                  <i class="bi bi-bank fs-5 text-primary" aria-hidden="true"></i>
+                  <strong>Pay with OPay / Bank Transfer</strong>
                 </div>
                 <p class="small text-muted mb-0 mt-2">
-                  You will complete payment on Paystack. Charges are in NGN.
+                  After you confirm your details you will receive our OPay account details and transfer instructions. Charges are in NGN. Your order stays pending until payment is verified.
                 </p>
               </div>
-              <button class="btn btn-primary w-100" type="submit" id="placeOrder">Continue to Paystack</button>
+              <button class="btn btn-primary w-100" type="submit" id="placeOrder">Proceed to Payment</button>
             </form>
           </div>
         </div>
@@ -211,7 +211,7 @@
           // Cart is valid — ensure the payment button is active
           if (placeBtn) {
             placeBtn.disabled = false;
-            placeBtn.textContent = "Continue to Paystack";
+            placeBtn.textContent = "Proceed to Payment";
             placeBtn.type = "submit";
             placeBtn.onclick = null;
           }
@@ -300,7 +300,7 @@
         var button = document.getElementById("placeOrder");
         var originalLabel = button.textContent;
         button.disabled = true;
-        button.textContent = "Connecting to Paystack…";
+        button.textContent = "Creating order…";
         if (message) message.hidden = true;
 
         try {
@@ -327,12 +327,13 @@
             }
           };
 
+          payload.paymentMethod = "opay_transfer";
           var result = await ShopiLotsAPI.checkout(payload);
-          var url = result && result.payment && result.payment.authorization_url;
-          if (!url) {
-            throw new Error("Paystack did not return a payment link. Check server Paystack configuration (PAYSTACK_SECRET_KEY).");
+          var payment = result && result.payment;
+          if (!payment || !payment.reference) {
+            throw new Error("Could not start payment. Please try again.");
           }
-          // Clear cart only after we have a payment URL, then hard-navigate to Paystack
+          // Clear cart only after order + payment record are created
           try {
             if (window.ShopiLots && typeof ShopiLots.saveCart === "function") {
               ShopiLots.saveCart([]);
@@ -340,7 +341,9 @@
               localStorage.setItem("shopilots_cart", "[]");
             }
           } catch (_) {}
-          window.location.replace(url);
+          var ref = encodeURIComponent(payment.reference);
+          var orderNo = encodeURIComponent((result.order && result.order.orderNumber) || "");
+          window.location.replace("/pages/payment.html?ref=" + ref + (orderNo ? "&order=" + orderNo : ""));
         } catch (error) {
           var errMsg = (error && error.message) || "Could not start checkout.";
           if (error && error.status === 401) {

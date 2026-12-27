@@ -43,7 +43,7 @@ router.post(
       const publicPay = toPublic(settingsDoc);
       if (!publicPay.methods.length) {
         return res.status(503).json({
-          error: "No payment methods are enabled. Enable OPay transfer and/or Paystack in Payment settings.",
+          error: "No payment methods are enabled. Enable OPay transfer in the Admin Payment & Transaction Manager.",
         });
       }
 
@@ -216,14 +216,17 @@ router.post(
       const customerEmail = normalizedAddress.email;
       const reference = `SL_${order._id}_${Date.now()}`;
 
-      // Resolve payment method from request or admin preferred / first enabled
+      // Resolve payment method — customer flow uses OPay transfer only
       const enabledIds = publicPay.methods.map((m) => m.id);
       let methodId = requestedMethod;
       if (!methodId || !enabledIds.includes(methodId)) {
-        methodId =
-          enabledIds.includes(publicPay.preferredProvider) && publicPay.preferredProvider
-            ? publicPay.preferredProvider
-            : enabledIds[0];
+        if (enabledIds.includes("opay_transfer")) {
+          methodId = "opay_transfer";
+        } else if (enabledIds.includes(publicPay.preferredProvider) && publicPay.preferredProvider) {
+          methodId = publicPay.preferredProvider;
+        } else {
+          methodId = enabledIds[0];
+        }
       }
       const methodMeta = publicPay.methods.find((m) => m.id === methodId) || publicPay.methods[0];
 

@@ -46,6 +46,85 @@ router.get("/verify/:reference", protect, async (req, res) => {
   }
 });
 
+
+/**
+ * GET /api/payments/transfer/:reference
+ * Public (optional auth) — returns OPay transfer details for the payment page.
+ * Never marks the order paid.
+ */
+router.get("/transfer/:reference", optionalAuth, async (req, res) => {
+  try {
+    const shopRef = String(req.params.reference || "").trim();
+    if (!shopRef) return res.status(400).json({ error: "Payment reference is required." });
+
+    const payment = await Payment.findOne({ reference: shopRef }).lean();
+    if (!payment) return res.status(404).json({ error: "Payment not found for this reference." });
+    if (payment.provider !== "opay_transfer" && payment.provider !== "manual") {
+      return res.status(400).json({ error: "This payment is not a bank transfer." });
+    }
+
+    const { getSettings, toPublic } = require("../services/paymentSettings");
+    const settings = await getSettings();
+    const publicPay = toPublic(settings);
+    const method = (publicPay.methods || []).find((m) => m.id === "opay_transfer") || null;
+    const account = (method && method.account) || (settings.providers && settings.providers.opay_transfer) || {};
+
+    const order = await Order.findById(payment.orderId).select("orderNumber totalKobo status paymentStatus shopilotsTrackingRef").lean();
+
+    const statusLabels = {
+      pending: "Awaiting Payment",
+      awaiting_verification: "Awaiting Admin Verification",
+      success: "Paid",
+      failed: "Failed",
+      refunded: "Cancelled",
+      disputed: "Disputed",
+    };
+
+    res.json({
+      payment: {
+        reference: payment.reference,
+        provider: payment.provider,
+        method: payment.method || "opay_transfer",
+        status: payment.status,
+        statusLabel: statusLabels[payment.status] || payment.status,
+        amountKobo: payment.amountKobo,
+        currency: payment.currency || "NGN",
+        customerTransferRef: payment.customerTransferRef || "",
+        orderNumber: payment.orderNumber || (order && order.orderNumber) || "",
+        customerName: payment.customerName || "",
+        customerEmail: payment.customerEmail || "",
+        createdAt: payment.createdAt,
+      },
+      order: order
+        ? {
+            orderNumber: order.orderNumber,
+            totalKobo: order.totalKobo,
+            status: order.status,
+            paymentStatus: order.paymentStatus,
+            shopilotsTrackingRef: order.shopilotsTrackingRef,
+          }
+        : null,
+      transfer: {
+        accountNumber: account.accountNumber || "",
+        accountName: account.accountName || "",
+        bankName: account.bankName || "OPay",
+        accountType: account.accountType || "",
+        country: account.country || "NG",
+        currency: account.currency || "NGN",
+      },
+      instructions:
+        (method && method.instructions) ||
+        (settings.providers &&
+          settings.providers.opay_transfer &&
+          settings.providers.opay_transfer.instructions) ||
+        "",
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message || "Could not load transfer details" });
+  }
+});
+
 /**
  * POST /api/payments/transfer-proof
  * Customer submits transfer reference / proof for OPay manual payment.
