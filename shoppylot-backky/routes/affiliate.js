@@ -27,18 +27,27 @@ async function sendVerify(a) {
   return mail(a.email, "Verify your ShopiLots affiliate email", `${site()}/affiliate/login?verify=${t}`);
 }
 
+const session = (a) => jwt.sign({ sub: a.id }, secret(), { expiresIn: "7d" });
 router.post("/register", slow, wrap(async (req, res) => {
   const b = req.body, email = str(b.email).toLowerCase(), password = str(b.password, 72);
-  const username = str(b.username, 20).toUpperCase().replace(/[^A-Z0-9]/g, "");
-  if (!str(b.name) || !/^\S+@\S+\.\S+$/.test(email) || password.length < 8 || username.length < 3 || !str(b.phone))
+  const base = str(b.username, 20).toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!str(b.name) || !/^\S+@\S+\.\S+$/.test(email) || password.length < 8 || base.length < 3 || !str(b.phone))
     return fail(res, "Fill in name, email, phone, a username of 3+ characters and a password of 8+ characters.");
+  const old = await M.Affiliate.findOne({ email });
+  if (old) {
+    // same password means it is the same person retrying: sign them in
+    if (await bcrypt.compare(password, old.passwordHash)) return res.json({ token: session(old), message: "You already applied. Opening your account." });
+    return fail(res, "This email already has an affiliate account. Log in, or use Forgot password on the login page.", 409);
+  }
+  let username = base;
+  while (await M.Affiliate.exists({ $or: [{ username }, { code: `SHOPI-${username}` }] }))
+    username = base.slice(0, 15) + crypto.randomInt(1000, 10000);
   const a = await M.Affiliate.create({
-    email, username, passwordHash: await bcrypt.hash(password, 12), name: str(b.name, 80), phone: str(b.phone, 30),
+    email, username, code: `SHOPI-${username}`, passwordHash: await bcrypt.hash(password, 12), name: str(b.name, 80), phone: str(b.phone, 30),
     country: str(b.country, 60), currency: str(b.currency, 3), bio: str(b.bio), socials: str(b.socials, 1000),
   });
-  const sent = await sendVerify(a);
-  res.status(201).json({ message: sent ? "Application received. Check your email to verify it."
-    : "Application received, but the verification email could not be sent. Use “Resend verification” later." });
+  sendVerify(a).catch((e) => console.warn("[affiliate] verify:", e.message));
+  res.status(201).json({ token: session(a), message: "Account created. Your application is pending approval." });
 }));
 router.post("/resend", slow, wrap(async (req, res) => {
   const a = await M.Affiliate.findOne({ email: str(req.body.email).toLowerCase(), emailVerified: false });
@@ -52,8 +61,7 @@ router.post("/verify", slow, wrap(async (req, res) => {
 router.post("/login", slow, wrap(async (req, res) => {
   const a = await M.Affiliate.findOne({ email: str(req.body.email).toLowerCase() });
   if (!a || !(await bcrypt.compare(str(req.body.password, 72), a.passwordHash))) return fail(res, "Wrong email or password.", 401);
-  if (!a.emailVerified) return fail(res, "Verify your email first.", 403);
-  res.json({ token: jwt.sign({ sub: a.id }, secret(), { expiresIn: "7d" }) });
+  res.json({ token: session(a) });
 }));
 router.post("/forgot", slow, wrap(async (req, res) => {
   const a = await M.Affiliate.findOne({ email: str(req.body.email).toLowerCase() });
@@ -108,7 +116,6 @@ admin.patch("/:kind/:id", wrap(async (req, res) => {
   const b = req.body, status = str(b.status);
   if (req.params.kind === "affiliates") {
     if (status === "approved") {
-      if (!doc.emailVerified) return fail(res, "This applicant has not verified their email yet.");
       doc.code ||= `SHOPI-${doc.username}`;
     }
     if (b.rate !== undefined) doc.rate = b.rate === "" ? undefined : Math.min(100, Math.max(0, Number(b.rate)));

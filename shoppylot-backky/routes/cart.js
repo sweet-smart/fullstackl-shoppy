@@ -48,11 +48,16 @@ router.post("/validate", optionalAuth, async (req, res) => {
           supplier: p.supplier?.name || null,
         });
       }
-      const selected = selectProductOption(
+      let selected;
+      try {
+      selected = selectProductOption(
         p,
         line.shopilotsVariantId || line.variantId || line.supplierVariantId,
-        qty
+        qty, line.variantName
       );
+      } catch (e) {
+        return res.status(e.status || 409).json({ error: `${p.title}: ${e.message}`, productId });
+      }
       if (qty > selected.stock) {
         return res.status(409).json({ error: `${p.title} does not have enough stock` });
       }

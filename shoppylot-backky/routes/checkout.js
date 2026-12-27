@@ -95,7 +95,7 @@ router.post(
         const selected = selectProductOption(
           p,
           line.shopilotsVariantId || line.variantId || line.supplierVariantId,
-          qty
+          qty, line.variantName
         );
         if (qty > selected.stock) {
           return res.status(409).json({ error: `${p.title} does not have enough stock` });
@@ -146,7 +146,7 @@ router.post(
         const p = await Product.findById(line.productId);
         if (!p) continue;
         const qty = Number(line.qty) || 1;
-        const selected = selectProductOption(p, line.shopilotsVariantId || line.variantId, qty);
+        const selected = selectProductOption(p, line.shopilotsVariantId || line.variantId, qty, line.variantName);
         const fee = feeKoboFromProduct(p, selected.priceKobo * qty);
         if (fee != null && Number.isFinite(fee) && fee > 0) shippingKobo += Math.round(fee);
       }

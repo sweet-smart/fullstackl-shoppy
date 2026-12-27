@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Checkout – ShopiLots</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container-fluid-custom">
+      <div class="header-top">
+        <a href="/index.html" class="logo">Shopi<span>Lots</span></a>
+        <a href="/pages/cart.html" class="header-action" aria-label="Back to cart"><i class="bi bi-bag fs-5"></i></a>
+      </div>
+    </div>
+  </header>
+  <main class="page-content">
+    <div class="container-fluid-custom py-4">
+      <h1 class="mb-4">Checkout</h1>
+      <div id="checkoutMessage" class="alert alert-danger" role="alert" hidden></div>
+      <div class="row g-4">
+        <div class="col-lg-7">
+          <div class="card p-4">
+            <h2 class="h5 mb-3">Your details</h2>
+            <form id="checkoutForm" novalidate>
+              <div class="mb-3">
+                <label class="form-label" for="fullName">Full name <span class="text-danger">*</span></label>
+                <input class="form-control" id="fullName" autocomplete="name" required />
+              </div>
+              <div class="mb-3">
+                <label class="form-label" for="email">Email <span class="text-danger">*</span></label>
+                <input class="form-control" id="email" type="email" autocomplete="email" required placeholder="you@example.com" />
+                <div class="form-text">Required for payment confirmation and order updates.</div>
+              </div>
+              <div class="mb-3">
+                <label class="form-label" for="phoneNational">Phone (optional)</label>
+                <div class="input-group">
+                  <select class="form-select" id="phoneCountry" style="max-width:9rem;" aria-label="Country calling code">
+                    <option value="+234">NG +234</option>
+                    <option value="+233">GH +233</option>
+                    <option value="+1">US/CA +1</option>
+                    <option value="+44">UK +44</option>
+                    <option value="+27">ZA +27</option>
+                    <option value="+254">KE +254</option>
+                    <option value="+256">UG +256</option>
+                    <option value="+255">TZ +255</option>
+                    <option value="+250">RW +250</option>
+                    <option value="+251">ET +251</option>
+                    <option value="+91">IN +91</option>
+                    <option value="+86">CN +86</option>
+                    <option value="+971">AE +971</option>
+                    <option value="+33">FR +33</option>
+                    <option value="+49">DE +49</option>
+                  </select>
+                  <input class="form-control" id="phoneNational" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="Phone number" />
+                </div>
+                <div class="form-text">International numbers supported. Include local number only; country code is selected on the left.</div>
+              </div>
+              <h2 class="h6 mt-4 mb-3">Delivery address</h2>
+              <div class="mb-3">
+                <label class="form-label" for="line1">Street address <span class="text-danger">*</span></label>
+                <input class="form-control" id="line1" autocomplete="address-line1" required />
+              </div>
+              <div class="mb-3">
+                <label class="form-label" for="line2">Apartment, suite, etc. (optional)</label>
+                <input class="form-control" id="line2" autocomplete="address-line2" />
+              </div>
+              <div class="row">
+                <div class="col-md-6 mb-3">
+                  <label class="form-label" for="city">City <span class="text-danger">*</span></label>
+                  <input class="form-control" id="city" autocomplete="address-level2" required />
+                </div>
+                <div class="col-md-6 mb-3">
+                  <label class="form-label" for="state">State / region <span class="text-danger">*</span></label>
+                  <input class="form-control" id="state" autocomplete="address-level1" required />
+                </div>
+              </div>
+              <div class="row">
+                <div class="col-md-6 mb-3">
+                  <label class="form-label" for="zip">Postal / ZIP (optional)</label>
+                  <input class="form-control" id="zip" autocomplete="postal-code" />
+                </div>
+                <div class="col-md-6 mb-3">
+                  <label class="form-label" for="country">Country code <span class="text-danger">*</span></label>
+                  <input class="form-control" id="country" value="NG" maxlength="2" pattern="[A-Za-z]{2}" title="Two-letter country code, e.g. NG" autocomplete="country" required />
+                </div>
+              </div>
+              <div class="mb-3">
+                <label class="form-label" for="note">Delivery note (optional)</label>
+                <textarea class="form-control" id="note" rows="2"></textarea>
+              </div>
+              <div class="card p-3 mb-3 border">
+                <div class="d-flex align-items-center gap-2">
+                  <i class="bi bi-bank fs-5 text-primary" aria-hidden="true"></i>
+                  <strong>Pay with OPay / Bank Transfer</strong>
+                </div>
+                <p class="small text-muted mb-0 mt-2">
+                  After you confirm your details you will receive our OPay account details and transfer instructions. Charges are in NGN. Your order stays pending until payment is verified.
+                </p>
+              </div>
+              <button class="btn btn-primary w-100" type="submit" id="placeOrder">Proceed to Payment</button>
+            </form>
+          </div>
+        </div>
+        <div class="col-lg-5">
+          <div class="order-summary sticky-summary">
+            <h2 class="h5">Order summary</h2>
+            <p id="cartSummary" class="small text-muted">Checking your cart…</p>
+            <div class="summary-row"><span>Subtotal</span><span id="subtotal">—</span></div>
+            <div class="summary-row"><span>Shipping</span><span id="shipping">—</span></div>
+            <div class="summary-row total"><span>Total</span><span id="total">—</span></div>
+            <a href="/pages/cart.html" class="btn btn-outline w-100 mt-2">Back to cart</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+  <script src="/api.js"></script>
+  <script src="/main.js"></script>
+  <script src="/auth-gate.js"></script>
+  <script>
+    function money(kobo) {
+      var n = Number(kobo || 0) / 100;
+      if (window.ShopiLotsAPI && typeof ShopiLotsAPI.formatNaira === "function") {
+        return ShopiLotsAPI.formatNaira(n);
+      }
+      return new Intl.NumberFormat(undefined, { style: "currency", currency: "NGN" }).format(n);
+    }
+
+    function toE164(countryCode, national) {
+      var digits = String(national || "").replace(/[^\d+]/g, "");
+      if (!digits) return "";
+      if (digits.charAt(0) === "+") return digits;
+      // strip leading zeros from national number
+      digits = digits.replace(/^0+/, "");
+      var cc = String(countryCode || "+234");
+      if (cc.charAt(0) !== "+") cc = "+" + cc;
+      return cc + digits;
+    }
+
+    (function () {
+      var shippingKobo = 0;
+      var checkoutItems = [];
+      var message = document.getElementById("checkoutMessage");
+
+      function showError(text) {
+        if (!message) return;
+        message.className = "alert alert-danger";
+        message.textContent = text || "Something went wrong.";
+        message.hidden = false;
+        try { message.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (_) {}
+      }
+
+      async function loadCheckout() {
+        var placeBtn = document.getElementById("placeOrder");
+        try {
+          if (!window.ShopiLots || !window.ShopiLotsAPI) {
+            throw new Error("Checkout scripts failed to load. Please refresh the page.");
+          }
+          /* Guest checkout allowed — auth is optional */
+          var cart = ShopiLots.getCart();
+          if (!cart.length) throw new Error("Your cart is empty.");
+          // Prefer items the customer selected on the cart page
+          try {
+            var selRaw = sessionStorage.getItem("shopilots_checkout_selection");
+            if (selRaw) {
+              var selList = JSON.parse(selRaw);
+              if (Array.isArray(selList) && selList.length) {
+                var selKeys = {};
+                selList.forEach(function (s) {
+                  selKeys[String(s.id || "") + "::" + String(s.shopilotsVariantId || "")] = true;
+                });
+                var filtered = cart.filter(function (item) {
+                  var k =
+                    String(item.id || item.productId || "") +
+                    "::" +
+                    String(item.shopilotsVariantId || "");
+                  return !!selKeys[k];
+                });
+                if (filtered.length) cart = filtered;
+              }
+            }
+          } catch (_) {}
+          if (!cart.length) throw new Error("Select at least one product in your cart to checkout.");
+          var result = await ShopiLotsAPI.validateCart(
+            cart.map(function (item) {
+              return {
+                productId: String(item.id || item.productId || ""),
+                shopilotsVariantId: item.shopilotsVariantId || "",
+                supplierVariantId: item.supplierVariantId || item.variantId || "",
+                variantName: item.variantName || "",
+                qty: item.qty || 1
+              };
+            })
+          );
+          checkoutItems = result.items || [];
+          if (!checkoutItems.length) {
+            throw new Error("Your cart has no available products. Remove unavailable items and try again.");
+          }
+          document.getElementById("cartSummary").textContent =
+            checkoutItems.map(function (item) {
+              return item.title + (item.variantName ? " (" + item.variantName + ")" : "") + " × " + item.qty;
+            }).join(", ");
+          shippingKobo = Number(result.shippingKobo) || 0;
+          document.getElementById("subtotal").textContent = money(result.totalKobo);
+          var shipEl = document.getElementById("shipping");
+          if (shipEl) shipEl.textContent = shippingKobo === 0 ? "FREE" : money(shippingKobo);
+          document.getElementById("total").textContent = money(Number(result.totalKobo) + shippingKobo);
+          // Cart is valid — ensure the payment button is active
+          if (placeBtn) {
+            placeBtn.disabled = false;
+            placeBtn.textContent = "Proceed to Payment";
+            placeBtn.type = "submit";
+            placeBtn.onclick = null;
+          }
+          if (message) message.hidden = true;
+          try {
+            var userResult = await ShopiLotsAPI.me();
+            var user = userResult.user || {};
+            if (user.name && !document.getElementById("fullName").value) {
+              document.getElementById("fullName").value = user.name;
+            }
+            if (user.email && !document.getElementById("email").value) {
+              document.getElementById("email").value = user.email;
+            }
+            if (user.phone && !document.getElementById("phoneNational").value) {
+              var ph = String(user.phone);
+              var match = ph.match(/^(\+\d{1,3})(\d+)$/);
+              if (match) {
+                var sel = document.getElementById("phoneCountry");
+                if (sel) {
+                  for (var i = 0; i < sel.options.length; i++) {
+                    if (sel.options[i].value === match[1]) { sel.value = match[1]; break; }
+                  }
+                }
+                document.getElementById("phoneNational").value = match[2];
+              } else {
+                document.getElementById("phoneNational").value = ph.replace(/^\+/, "");
+              }
+            }
+          } catch (_) { /* optional profile prefill */ }
+        } catch (error) {
+          var msg = (error && error.message) || "Could not load your order.";
+          if (error && (error.status === 401 || /not authenticated/i.test(msg))) {
+            msg = (error && error.message) || "Could not validate cart.";
+            if (placeBtn) {
+              placeBtn.disabled = true;
+              placeBtn.textContent = "Log in to continue";
+              placeBtn.type = "button";
+              placeBtn.onclick = function () {
+                window.location.href = "/pages/login.html?next=" + encodeURIComponent("/pages/checkout.html");
+              };
+            }
+          } else if (placeBtn) {
+            // Keep button disabled only while cart validation failed
+            placeBtn.disabled = true;
+            placeBtn.disabled = false;
+            placeBtn.textContent = "Go to cart to fix";
+            placeBtn.type = "button";
+            placeBtn.onclick = function () { window.location.href = "/pages/cart.html"; };
+          }
+          showError(msg);
+          checkoutItems = [];
+        }
+      }
+
+      document.getElementById("checkoutForm").addEventListener("submit", async function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+
+        if (!checkoutItems.length) {
+          showError("Your cart is empty.");
+          return;
+        }
+
+        var fullName = document.getElementById("fullName").value.trim();
+        var email = document.getElementById("email").value.trim();
+        var country = (document.getElementById("country").value || "NG").trim().toUpperCase();
+        var line1 = document.getElementById("line1").value.trim();
+        var city = document.getElementById("city").value.trim();
+        var state = document.getElementById("state").value.trim();
+        var phone = toE164(
+          document.getElementById("phoneCountry").value,
+          document.getElementById("phoneNational").value
+        );
+
+        if (!fullName) { showError("Please enter your full name."); return; }
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          showError("Please enter a valid email address for payment.");
+          return;
+        }
+        if (!line1 || !city || !state) {
+          showError("Please complete your delivery address.");
+          return;
+        }
+        if (!/^[A-Z]{2}$/.test(country)) {
+          showError("Enter a two-letter country code (for example NG or US).");
+          return;
+        }
+
+        var button = document.getElementById("placeOrder");
+        var originalLabel = button.textContent;
+        button.disabled = true;
+        button.textContent = "Creating order…";
+        if (message) message.hidden = true;
+
+        try {
+          var payload = {
+            items: checkoutItems.map(function (item) {
+              return {
+                productId: String(item.productId && item.productId._id ? item.productId._id : item.productId || ""),
+                shopilotsVariantId: item.shopilotsVariantId || "",
+                supplierVariantId: item.supplierVariantId || "",
+                qty: item.qty
+              };
+            }),
+            address: {
+              fullName: fullName,
+              email: email,
+              phone: phone,
+              line1: line1,
+              line2: document.getElementById("line2").value.trim(),
+              city: city,
+              state: state,
+              country: country,
+              zip: document.getElementById("zip").value.trim(),
+              note: document.getElementById("note").value.trim()
+            }
+          };
+
+          payload.paymentMethod = "opay_transfer";
+          var result = await ShopiLotsAPI.checkout(payload);
+          var payment = result && result.payment;
+          if (!payment || !payment.reference) {
+            throw new Error("Could not start payment. Please try again.");
+          }
+          // Clear cart only after order + payment record are created
+          try {
+            if (window.ShopiLots && typeof ShopiLots.saveCart === "function") {
+              ShopiLots.saveCart([]);
+            } else {
+              localStorage.setItem("shopilots_cart", "[]");
+            }
+          } catch (_) {}
+          var ref = encodeURIComponent(payment.reference);
+          var orderNo = encodeURIComponent((result.order && result.order.orderNumber) || "");
+          window.location.replace("/pages/payment.html?ref=" + ref + (orderNo ? "&order=" + orderNo : ""));
+        } catch (error) {
+          var errMsg = (error && error.message) || "Could not start checkout.";
+          if (error && error.status === 401) {
+            errMsg = (error && error.message) || "Checkout failed. Please try again.";
+          } else if (error && error.status === 503) {
+            errMsg = errMsg || "Payment is temporarily unavailable. Please try again later.";
+          }
+          showError(errMsg);
+          button.disabled = false;
+          button.textContent = originalLabel;
+        }
+      });
+
+      loadCheckout();
+    })();
+  </script>
+</body>
+</html>

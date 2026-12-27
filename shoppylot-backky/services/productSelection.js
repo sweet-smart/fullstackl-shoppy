@@ -56,7 +56,7 @@ function isCheckoutSupplier(name) {
   return CHECKOUT_SUPPLIERS.includes(n) || isManualSupplier(n);
 }
 
-function selectProductOption(product, requestedVariantId, quantity) {
+function selectProductOption(product, requestedVariantId, quantity, requestedName) {
   const variants = Array.isArray(product.variants) ? product.variants : [];
   if (!variants.length) {
     // Legacy / simple products: no variant rows.
@@ -104,7 +104,18 @@ function selectProductOption(product, requestedVariantId, quantity) {
           String(item.vid || "") === variantId
       );
     }
-  } else {
+  }
+
+  // Missing or outdated ID: match the option name the customer picked, only if unambiguous.
+  const wanted = String(requestedName || "").trim().toLowerCase();
+  if (!variant && wanted) {
+    const named = variants.filter(
+      (item) => String(item.variantName || item.variantKey || "").trim().toLowerCase() === wanted
+    );
+    if (named.length === 1) variant = named[0];
+  }
+
+  if (!variant && !variantId) {
     // No variant ID provided — only auto-select when there is exactly one available option
     const available = variants.filter(
       (item) => item.isAvailable !== false && Number(item.stock || 0) > 0

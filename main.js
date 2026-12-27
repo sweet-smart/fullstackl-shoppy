@@ -74,7 +74,10 @@
 
   // ---------- Add to cart ----------
   function addToCart(product) {
-    const cart = getCart();
+    let cart = getCart();
+    if (product.shopilotsVariantId) {
+      cart = cart.filter((i) => i.id !== product.id || i.shopilotsVariantId || i.variantName);
+    }
     const existing = cart.find(
       (i) =>
         i.id === product.id &&

@@ -20,7 +20,7 @@ const Referral = make("AffiliateReferral", {
   status: { type: String, default: "pending" }, deliveredAt: Date,
 });
 const payoutSchema = new Schema({
-  affiliate: id("Affiliate"), amountKobo: Number, reference: String,
+  affiliate: { type: Schema.Types.ObjectId, ref: "Affiliate" }, amountKobo: Number, reference: String,
   status: { type: String, enum: ["requested", "paid", "rejected"], default: "requested" },
 }, { timestamps: true });
 // only one open request per affiliate, so a double click cannot withdraw twice

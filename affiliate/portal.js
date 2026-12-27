@@ -50,7 +50,12 @@ async function guest() {
     app.innerHTML = box(`<h2>Apply to be an affiliate</h2>` + form("f", field("name", "Full name") + field("email", "Email", "email") + field("phone", "Phone with country code, e.g. +234…", "tel") +
       field("password", "Password (8+ characters)", "password") + field("country", "Country") + field("currency", "Preferred payment currency, e.g. NGN") + field("username", "Affiliate username") +
       field("socials", "TikTok, Instagram, Facebook, YouTube links") + field("bio", "What would you like to promote?"), "Send application"));
-    onSubmit("f", async (v) => say((await api("/register", v)).message));
+    onSubmit("f", async (v) => {
+      const d = await api("/register", v);
+      localStorage.setItem("sl_aff_token", d.token);
+      say(d.message);
+      setTimeout(() => (location.href = "/affiliate/dashboard"), 1200);
+    });
   } else if (q.get("reset")) {
     app.innerHTML = box(form("f", field("password", "New password", "password"), "Change password"));
     onSubmit("f", async (v) => say((await api("/reset", { ...v, token: q.get("reset") })).message));
@@ -75,7 +80,7 @@ async function portal() {
   const range = `<select id="days" aria-label="Date range">${[[0, "All time"], [1, "Last 24 hours"], [7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]].map(([v, t]) => `<option value="${v}" ${v == (q.get("days") || 0) ? "selected" : ""}>${t}</option>`).join("")}</select>`;
   const orders = table(["Order", "Products", "Value", "Order status", "Commission"], d.orders.map((o) => [`${esc(o.number)}<br>${new Date(o.date).toLocaleDateString()}<br>${esc(o.code)}`, (o.items || []).map(esc).join("<br>"), naira(o.valueKobo), esc(o.orderStatus), `${naira(o.commissionKobo)}<br>${esc(o.commissionStatus)}`]), "No referred orders yet. Share your link to get your first one.");
   const views = {
-    dashboard: () => box(`<h2>Hello ${esc(a.name)}</h2><p>Application: <b>${esc(a.status)}</b></p>${money}`) + box(carousel(campaigns.length ? campaigns : steps)),
+    dashboard: () => box(`<h2>Hello ${esc(a.name)}</h2><p>Application: <b>${esc(a.status)}</b></p>${a.status === "pending" ? "<p>Pending approval: our team is reviewing your application. Your link works once you are approved.</p>" : ""}${money}`) + box(carousel(campaigns.length ? campaigns : steps)),
     referrals: () => box(link ? `<h2>${esc(a.code)}</h2><p>${esc(link)}</p><button data-copy="${esc(a.code)}">Copy code</button><button data-copy="${esc(link)}">Copy link</button>${form("code", field("code", "Request a custom code"), "Change code")}` : "<p>Your code appears here once you are approved.</p>"),
     orders: () => box(range + orders),
     earnings: () => box(money + `<p>Minimum payout: ${naira(m.minimum)}</p><button id="pay">Request payout</button>` + table(["Date", "Amount", "Status", "Reference"], m.payouts.map((p) => [new Date(p.createdAt).toLocaleDateString(), naira(p.amountKobo), esc(p.status), esc(p.reference)]), "No payouts yet.")),
@@ -102,5 +107,6 @@ async function portal() {
     }
   };
 }
-if (token() && !["register", "login"].includes(page)) portal().catch((e) => { if (e.status === 401) { localStorage.removeItem("sl_aff_token"); location.href = "/affiliate/login"; } else say(e.message); });
+if (token() && ["register", "login"].includes(page) && !q.get("reset")) location.replace("/affiliate/dashboard");
+else if (token()) portal().catch((e) => { if (e.status === 401) { localStorage.removeItem("sl_aff_token"); location.href = "/affiliate/login"; } else say(e.message); });
 else guest();
