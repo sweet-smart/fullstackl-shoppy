@@ -2,8 +2,6 @@ const express = require("express");
 const multer = require("multer");
 const axios = require("axios");
 const Product = require("../models/Product");
-const Review = require("../models/Review");
-const Order = require("../models/Order");
 const { protect } = require("../middleware/auth");
 const { cleanProductDescription } = require("../services/productDescription");
 
@@ -251,90 +249,7 @@ router.get("/:id", async (req, res) => {
   }
 });
 
-// GET /api/products/:id/reviews
-router.get("/:id/reviews", async (req, res) => {
-  try {
-    const productId = req.params.id;
-    const reviews = await Review.find({ productId })
-      .sort({ createdAt: -1 })
-      .limit(50)
-      .lean();
-    const average = reviews.length
-      ? reviews.reduce((sum, r) => sum + Number(r.rating || 0), 0) / reviews.length
-      : 0;
-    res.json({
-      reviews: reviews.map((r) => ({
-        rating: r.rating,
-        comment: r.comment,
-        authorName: r.authorName || "Customer",
-        createdAt: r.createdAt,
-        imageUrls: r.imageUrls || [],
-      })),
-      average,
-      count: reviews.length,
-    });
-  } catch (err) {
-    res.status(400).json({ error: "Could not load reviews" });
-  }
-});
-
-// POST /api/products/:id/reviews  (authenticated; prefer buyers)
-router.post("/:id/reviews", protect, async (req, res) => {
-  try {
-    const productId = req.params.id;
-    const product = await Product.findById(productId).select("_id").lean();
-    if (!product) return res.status(404).json({ error: "Product not found" });
-
-    const rating = Number(req.body.rating);
-    const comment = String(req.body.comment || "").trim().slice(0, 2000);
-    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
-      return res.status(400).json({ error: "Rating must be an integer from 1 to 5." });
-    }
-    if (!comment) {
-      return res.status(400).json({ error: "Please write a short comment." });
-    }
-
-    // Prefer customers who ordered this product; still allow authenticated users.
-    const hasOrder = await Order.exists({
-      userId: req.user._id,
-      "items.productId": productId,
-      status: { $in: ["paid", "processing", "shipped", "delivered"] },
-    });
-
-    const authorName =
-      String(req.user.name || req.user.email || "Customer").split("@")[0];
-
-    const review = await Review.findOneAndUpdate(
-      { productId, userId: req.user._id },
-      {
-        productId,
-        userId: req.user._id,
-        authorName,
-        rating,
-        comment,
-        imageUrls: Array.isArray(req.body.imageUrls) ? req.body.imageUrls.slice(0, 3) : [],
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
-
-    res.status(201).json({
-      review: {
-        rating: review.rating,
-        comment: review.comment,
-        authorName: review.authorName,
-        createdAt: review.createdAt,
-      },
-      verifiedPurchase: !!hasOrder,
-    });
-  } catch (err) {
-    if (err.code === 11000) {
-      return res.status(409).json({ error: "You already reviewed this product." });
-    }
-    console.error(err);
-    res.status(400).json({ error: err.message || "Could not save review" });
-  }
-});
-
+// Reviews now live in routes/reviews.js (verified purchases + moderation).
 
 // ---------- Visual product search ----------
 const visualUpload = multer({

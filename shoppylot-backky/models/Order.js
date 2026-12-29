@@ -98,6 +98,7 @@ const orderItemSchema = new mongoose.Schema(
     supplierSourceUrl: String,
     supplierCost: { type: Number, default: null },
     supplierCurrency: { type: String, default: "" },
+    deliveredAt: Date,
   },
   { _id: false }
 );
@@ -275,6 +276,11 @@ const orderSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+// Any saved delivery update (admin or courier sync) sends the review invitation once.
+orderSchema.post("save", (doc) => {
+  require("../services/reviews").notifyDelivered(doc._id).catch((e) => console.error("Review invite:", e.message));
+});
 
 orderSchema.statics.FULFILMENT_STAGES = FULFILMENT_STAGES;
 orderSchema.statics.STAGE_LABELS = STAGE_LABELS;

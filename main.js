@@ -1782,67 +1782,12 @@
     }
   }
 
-  async function loadProductReviews(productId) {
-    const list = document.getElementById("productReviewsList");
-    const summary = document.getElementById("productReviewSummary");
-    const form = document.getElementById("productReviewForm");
-    const loginHint = document.getElementById("reviewLoginHint");
-    if (!list) return;
-    try {
-      const data = await ShopiLotsAPI.request("/api/products/" + encodeURIComponent(productId) + "/reviews");
-      const reviews = Array.isArray(data.reviews) ? data.reviews : [];
-      const avg = Number(data.average) || 0;
-      if (summary) {
-        summary.textContent = reviews.length
-          ? avg.toFixed(1) + " / 5 · " + reviews.length + " review(s)"
-          : "No reviews yet";
-      }
-      if (!reviews.length) {
-        list.innerHTML = '<p class="small text-muted">No customer reviews yet. Be the first to share feedback after your order arrives.</p>';
-      } else {
-        list.innerHTML = reviews.map((r) =>
-          '<article class="pdp-review">' +
-          '<div class="d-flex justify-content-between gap-2">' +
-          '<strong>' + "★".repeat(Math.max(1, Math.min(5, Number(r.rating) || 0))) + '</strong>' +
-          '<span class="small text-muted">' + (r.createdAt ? new Date(r.createdAt).toLocaleDateString() : "") + '</span>' +
-          '</div>' +
-          '<p class="mb-0 mt-1">' + String(r.comment || "").replace(/[<>]/g, "") + '</p>' +
-          (r.authorName ? '<div class="small text-muted mt-1">' + String(r.authorName).replace(/[<>]/g, "") + '</div>' : "") +
-          '</article>'
-        ).join("");
-      }
-      // Show form if logged in
-      try {
-        const me = await ShopiLotsAPI.me();
-        if (me && me.user) {
-          if (form) form.hidden = false;
-          if (loginHint) loginHint.hidden = true;
-          form.onsubmit = async (e) => {
-            e.preventDefault();
-            const statusEl = document.getElementById("reviewFormStatus");
-            try {
-              await ShopiLotsAPI.request("/api/products/" + encodeURIComponent(productId) + "/reviews", {
-                method: "POST",
-                body: {
-                  rating: Number(document.getElementById("reviewRating").value),
-                  comment: document.getElementById("reviewComment").value.trim(),
-                },
-              });
-              if (statusEl) statusEl.textContent = "Review submitted. Thank you!";
-              form.reset();
-              loadProductReviews(productId);
-            } catch (err) {
-              if (statusEl) statusEl.textContent = err.message || "Could not submit review.";
-            }
-          };
-        }
-      } catch (_) {
-        if (form) form.hidden = true;
-        if (loginHint) loginHint.hidden = false;
-      }
-    } catch (_) {
-      list.innerHTML = '<p class="small text-muted">Reviews are unavailable right now.</p>';
-    }
+  // Reviews and star ratings are handled by /reviews.js
+  function loadProductReviews() {}
+  if (!document.querySelector('script[src="/reviews.js"]')) {
+    const reviewScript = document.createElement("script");
+    reviewScript.src = "/reviews.js";
+    document.head.appendChild(reviewScript);
   }
 
   

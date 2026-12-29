@@ -115,6 +115,9 @@ app.use(
 
 app.use(cookieParser());
 
+// Affiliate ?ref= tracking
+app.use(require("./services/affiliate").track);
+
 // Passport (Google OAuth) — no server session required when using JWT cookies
 try {
   const { passport } = require("./services/googleAuth");
@@ -217,6 +220,7 @@ app.use("/api/payments", paymentRoutes);
 app.use("/api/aliexpress", aliexpressRoutes);
 app.use("/api/affiliate", affiliateRoutes);
 app.use("/api/footer", footerRoutes);
+app.use("/api/reviews", require("./routes/reviews"));
 
 // ==========================================
 // ADMIN LOGIN PAGE
@@ -293,6 +297,7 @@ const publicPagePaths = new Set([
   "/pages/product.html",
   "/pages/shop.html",
   "/pages/best-sellers.html",
+  "/pages/reviews.html",
 
   // Customer pages
   // Private data is loaded through authenticated API requests.
