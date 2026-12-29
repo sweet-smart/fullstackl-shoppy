@@ -11,6 +11,7 @@ const Affiliate = make("Affiliate", {
   verifyHash: String, resetHash: String, resetExpires: Date,
   code: { type: String, unique: true, sparse: true }, codeActive: { type: Boolean, default: true },
   rate: Number,
+  history: [{ status: String, message: String, by: String, at: { type: Date, default: Date.now } }],
 });
 const Click = make("AffiliateClick", { affiliate: id("Affiliate"), campaign: id("AffiliateCampaign"), visitor: String, path: String });
 const Referral = make("AffiliateReferral", {

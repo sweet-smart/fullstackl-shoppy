@@ -19,7 +19,7 @@ const mail = (to, subject, text) => sendEmail({ to, subject, text }).then(() => 
   .catch((e) => (console.warn("[affiliate] email:", e.message), false));
 const site = () => (process.env.CLIENT_URL || "https://shopilot.sale").replace(/\/+$/, "");
 const slow = limit({ windowMs: 9e5, max: 20 });
-const me = (a) => { const o = a.toObject(); delete o.passwordHash; delete o.verifyHash; delete o.resetHash; return o; };
+const me = (a) => { const o = a.toObject(); delete o.passwordHash; delete o.verifyHash; delete o.resetHash; o.history = (o.history || []).map(({ status, message, at }) => ({ status, message, at })); o.message = S.MESSAGES[o.status]; return o; };
 
 async function sendVerify(a) {
   const t = crypto.randomBytes(24).toString("hex");
@@ -91,10 +91,24 @@ admin.get("/overview", wrap(async (req, res) => {
     M.Payout.find().populate("affiliate", "name payment").sort("-createdAt"),
     M.PrRequest.find().populate("affiliate", "name socials").sort("-createdAt"),
     M.Campaign.find().sort("-createdAt"),
-    M.Referral.find().populate("affiliate", "name").populate("order", "orderNumber status").sort("-createdAt").limit(200),
-    M.Click.countDocuments(), S.settings(),
+    M.Referral.find().populate("affiliate", "name").populate("order", "orderNumber status paymentStatus").sort("-createdAt"),
+    M.Click.aggregate([{ $group: { _id: "$affiliate", n: { $sum: 1 } } }]), S.settings(),
   ]);
-  res.json({ affiliates, payouts, pr, campaigns, referrals, clicks, settings });
+  // performance, from real clicks, referred orders and payouts
+  const perf = {};
+  const row = (id) => (perf[id] ||= { clicks: 0, orders: 0, salesKobo: 0, commissionKobo: 0, paidKobo: 0 });
+  clicks.forEach((c) => (row(String(c._id)).clicks = c.n));
+  referrals.forEach((r) => {
+    if (!r.affiliate || r.status === "reversed" || r.order?.paymentStatus !== "paid") return;
+    const p = row(String(r.affiliate._id));
+    p.orders++; p.salesKobo += r.baseKobo; p.commissionKobo += r.commissionKobo;
+  });
+  payouts.forEach((p) => { if (p.affiliate && p.status === "paid") row(String(p.affiliate._id)).paidKobo += p.amountKobo; });
+  const count = (s) => affiliates.filter((a) => a.status === s).length;
+  const stats = { total: affiliates.length, pending: count("pending"), approved: count("approved"), rejected: count("rejected"), suspended: count("suspended"),
+    active: affiliates.filter((a) => a.status === "approved" && a.codeActive).length };
+  res.json({ stats, perf, payouts, pr, campaigns, referrals: referrals.slice(0, 200), settings,
+    affiliates: affiliates.map((a) => ({ ...a.toObject(), createdAt: a.createdAt || a._id.getTimestamp() })) });
 }));
 admin.put("/settings", wrap(async (req, res) => {
   const s = await S.settings();
@@ -115,8 +129,14 @@ admin.patch("/:kind/:id", wrap(async (req, res) => {
   if (!doc) return fail(res, "Not found", 404);
   const b = req.body, status = str(b.status);
   if (req.params.kind === "affiliates") {
-    if (status === "approved") {
-      doc.code ||= `SHOPI-${doc.username}`;
+    if (status) {
+      const allowed = { approved: ["pending", "rejected", "suspended"], rejected: ["pending"], suspended: ["approved"] };
+      if (!allowed[status]?.includes(doc.status)) return fail(res, `A ${doc.status} affiliate cannot be changed to ${status || "that"}.`, 409);
+      if (status === "approved") {
+        doc.code ||= `SHOPI-${doc.username || doc.id.slice(-8).toUpperCase()}`;
+        doc.codeActive = true;
+      }
+      doc.history.push({ status, message: S.MESSAGES[status], by: req.user.email });
     }
     if (b.rate !== undefined) doc.rate = b.rate === "" ? undefined : Math.min(100, Math.max(0, Number(b.rate)));
     if (b.codeActive !== undefined) doc.codeActive = !!b.codeActive;
@@ -132,8 +152,12 @@ admin.patch("/:kind/:id", wrap(async (req, res) => {
   for (const k of ["reference", "tracking"]) if (b[k] !== undefined) doc[k] = str(b[k]);
   await doc.save();
   const to = req.params.kind === "affiliates" ? doc : await M.Affiliate.findById(doc.affiliate);
-  if (status && to) await mail(to.email, "ShopiLots affiliate update", `Your ${req.params.kind === "affiliates" ? "application" : req.params.kind + " request"} is now: ${status}. ${site()}/affiliate/dashboard`);
-  res.json({ ok: true });
+  let emailed;
+  if (status && to) {
+    const text = req.params.kind === "affiliates" ? S.MESSAGES[status] : `Your ${req.params.kind} request is now: ${status}.`;
+    emailed = await mail(to.email, "ShopiLots affiliate update", `${text}\n\n${site()}/affiliate/dashboard`);
+  }
+  res.json({ ok: true, emailed });
 }));
 
 /* ---------- signed-in affiliate: every query is scoped to req.aff ---------- */

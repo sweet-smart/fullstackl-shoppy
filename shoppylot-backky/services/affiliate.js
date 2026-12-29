@@ -36,8 +36,8 @@ async function attribute(req, order) {
     const aff = await M.Affiliate.findOne({ code, status: "approved", codeActive: true });
     if (!aff) return;
     const digits = (v) => String(v || "").replace(/\D/g, "").slice(-10);
-    const emails = [req.user.email, order.address?.email].map((e) => String(e || "").toLowerCase());
-    const phones = [req.user.phone, order.address?.phone].map(digits).filter(Boolean);
+    const emails = [req.user?.email, order.address?.email].map((e) => String(e || "").toLowerCase());
+    const phones = [req.user?.phone, order.address?.phone].map(digits).filter(Boolean);
     const self = emails.includes(aff.email) || (digits(aff.phone) && phones.includes(digits(aff.phone)));
     const camp = campId ? await M.Campaign.findOne({ _id: campId, ...running() }) : null;
     const rate = camp?.rate ?? aff.rate ?? (await settings()).rate;
@@ -77,4 +77,11 @@ async function earnings(affiliate) {
     paid: sum(payouts, "amountKobo", "paid"), minimum: (await settings()).minPayoutKobo, payouts,
   };
 }
-module.exports = { track, attribute, sync, earnings, settings };
+const MESSAGES = {
+  pending: "Your affiliate application has been received and is awaiting review.",
+  approved: "Congratulations! Your ShopiLots Affiliate application has been approved. Your affiliate account is now active. You can access your affiliate dashboard and begin sharing your referral link.",
+  rejected: "Thank you for your interest in the ShopiLots Affiliate Programme. Unfortunately, your application was not approved at this time.",
+  suspended: "Your ShopiLots Affiliate account has been temporarily suspended. Please contact our support team for further information.",
+};
+
+module.exports = { MESSAGES, track, attribute, sync, earnings, settings };

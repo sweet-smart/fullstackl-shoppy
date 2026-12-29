@@ -1,46 +1,81 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#e6007e">
 <title>Affiliate management</title><link rel="stylesheet" href="/affiliate/portal.css"></head>
-<body><header><b>Affiliate management</b><nav><a href="/admin/dashboard.html">Back to admin</a></nav></header><main id="app"></main><div id="msg" role="status"></div>
+<body><header><b>Affiliate management</b><nav><a href="/admin/dashboard.html">Back to admin</a></nav></header><main id="app"></main><div id="msg" role="status"></div><dialog id="details" style="width:min(560px,92vw);border:0;border-radius:18px"></dialog>
 <script src="/api.js"></script><script src="/admin-gate.js"></script><script>
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const naira = (k) => "₦" + ((k || 0) / 100).toLocaleString();
-const say = (t) => (document.getElementById("msg").textContent = t);
+const say = (t) => { document.getElementById("msg").textContent = t; setTimeout(() => (document.getElementById("msg").textContent = ""), 6000); };
 async function api(path, method = "GET", body) {
-  const r = await fetch("/api/affiliate/admin" + path, { method, body: body && JSON.stringify(body), headers: { "Content-Type": "application/json", Authorization: "Bearer " + localStorage.getItem("shopilots_token") } });
+  const r = await fetch(ShopiLotsAPI.base + "/api/affiliate/admin" + path, { method, body: body && JSON.stringify(body), headers: { "Content-Type": "application/json", Authorization: "Bearer " + localStorage.getItem("shopilots_token") } });
   const d = await r.json(); if (!r.ok) throw new Error(d.error); return d;
 }
 const btn = (kind, id, body, text) => `<button data-u="/${kind}/${esc(id)}" data-b="${esc(JSON.stringify(body))}">${text}</button>`;
 const block = (title, heads, rows) => `<section class="box"><h2>${title}</h2><table><tr>${heads.map((h) => `<th>${h}</th>`).join("")}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</table></section>`;
 const inputs = (id, list, button) => `<section class="box"><form id="${id}">${list.map(([n, l, t, v]) => `<label>${l}<input name="${n}" type="${t}" value="${esc(v)}"></label>`).join("")}<button>${button}</button></form></section>`;
-let data, find = "", page = 0;
+let data, tab = "overview", find = "", page = 0;
+const tabs = { overview: "Overview", pending: "Pending applications", approved: "Approved affiliates", rejected: "Rejected", suspended: "Suspended", performance: "Performance", commission: "Commissions", extras: "PR and campaigns" };
+const date = (d) => new Date(d).toLocaleDateString();
+const actions = (a) => [["approved", a.status === "suspended" ? "Reinstate" : "Approve", ["pending", "rejected", "suspended"]], ["rejected", "Reject", ["pending"]], ["suspended", "Suspend", ["approved"]]]
+  .filter(([, , from]) => from.includes(a.status)).map(([s, t]) => btn("affiliates", a._id, { status: s }, t)).join("");
+const applications = () => {
+  const list = data.affiliates.filter((a) => (tab === "overview" || a.status === tab) && `${a.name} ${a.email} ${a.code}`.toLowerCase().includes(find));
+  return `<section class="box"><input id="find" placeholder="Search name, email or code, then press Enter" value="${esc(find)}"></section>` +
+    block(tabs[tab === "overview" ? "overview" : tab], ["Name", "Email", "Applied", "Social profiles", "Status", "Actions"], list.slice(page * 20, page * 20 + 20).map((a) => [
+      esc(a.name), esc(a.email), date(a.createdAt), esc(a.socials), esc(a.status), `<button data-view="${esc(a._id)}">View details</button>${actions(a)}`])) +
+    (list.length ? "" : `<p>No applications here.</p>`) + `<button data-page="-1"${page ? "" : " disabled"}>Previous</button><button data-page="1"${(page + 1) * 20 < list.length ? "" : " disabled"}>Next</button>`;
+};
+const views = {
+  performance: () => block("Affiliate performance", ["Affiliate", "Code", "Clicks", "Paid orders", "Sales", "Commission", "Paid out", "Controls"], data.affiliates.filter((a) => ["approved", "suspended"].includes(a.status)).map((a) => {
+    const p = data.perf[a._id] || {};
+    return [esc(a.name), `${esc(a.code)}${a.codeActive ? "" : " (off)"}`, p.clicks || 0, p.orders || 0, naira(p.salesKobo), naira(p.commissionKobo), naira(p.paidKobo),
+      btn("affiliates", a._id, { codeActive: !a.codeActive }, a.codeActive ? "Turn code off" : "Turn code on") + `<button data-rate="${esc(a._id)}">Set rate (${a.rate ?? "default"})</button>`];
+  })),
+  commission: () => block("Payout requests", ["Affiliate", "Amount", "Status"], data.payouts.map((p) => [`${esc(p.affiliate?.name)}<br>${esc(p.affiliate?.payment)}`, naira(p.amountKobo), p.status === "requested" ? `<button data-paid="${esc(p._id)}">Record as paid</button>` + btn("payouts", p._id, { status: "rejected" }, "Reject") : `${esc(p.status)} ${esc(p.reference)}`])) +
+    block("Referred orders", ["Order", "Affiliate", "Commission", "Status"], data.referrals.map((r) => [`${esc(r.order?.orderNumber)} ${esc(r.order?.status)}`, esc(r.affiliate?.name), naira(r.commissionKobo), `${esc(r.status)} ${esc(r.flagged)}`])) +
+    inputs("set", [["rate", "Default commission %", "number", data.settings.rate], ["windowDays", "Referral lasts (days)", "number", data.settings.windowDays], ["holdDays", "Days after delivery before payout", "number", data.settings.holdDays], ["minPayoutKobo", "Minimum payout in kobo (500000 = ₦5,000)", "number", data.settings.minPayoutKobo], ["firstClick", "First link wins (true or false)", "text", data.settings.firstClick]], "Save rules"),
+  extras: () => block("PR requests", ["Request", "Status", "Actions"], data.pr.map((r) => [`${esc(r.affiliate?.name)}: ${esc(r.product)} ${esc(r.options)}<br>${esc(r.plan)}<br>${esc(r.proof)}`, `${esc(r.status)} ${esc(r.tracking)}`, ["approved", "rejected", "preparing", "dispatched", "delivered", "completed"].map((s) => btn("pr", r._id, { status: s }, s)).join("") + `<button data-track="${esc(r._id)}">Add tracking</button>`])) +
+    block("Campaigns", ["Name", "Rate", "Dates"], data.campaigns.map((c) => [esc(c.name), c.rate + "%", `${date(c.starts)} to ${date(c.ends)}`])) +
+    inputs("camp", [["name", "Campaign name", "text"], ["description", "Instructions", "text"], ["rate", "Commission %", "number"], ["starts", "Starts", "date"], ["ends", "Ends", "date"], ["image", "Banner image link (https)", "url"]], "Create campaign"),
+};
+function details(a) {
+  const fields = { Name: a.name, Email: a.email, "Email verified": a.emailVerified ? "Yes" : "No", Phone: a.phone, Country: a.country, "Payment currency": a.currency, Username: a.username, "Social profiles": a.socials, "Wants to promote": a.bio, "Payout details": a.payment, "Referral code": a.status === "approved" ? a.code : "Not active", Status: a.status, Applied: new Date(a.createdAt).toLocaleString() };
+  const d = document.getElementById("details");
+  d.innerHTML = Object.entries(fields).map(([k, v]) => `<p><b>${k}:</b> ${esc(v || "Not provided")}</p>`).join("") + (a.history || []).map((h) => `<p><small>${new Date(h.at).toLocaleString()}: ${esc(h.status)} by ${esc(h.by)}</small></p>`).join("") + actions(a) + `<button data-close="1">Close</button>`;
+  d.showModal();
+}
 function draw() {
-  const list = data.affiliates.filter((a) => `${a.name} ${a.email} ${a.status} ${a.code}`.toLowerCase().includes(find));
+  const s = data.stats;
+  const cards = { "Total applications": s.total, "Pending applications": s.pending, "Approved affiliates": s.approved, "Rejected applications": s.rejected, "Suspended affiliates": s.suspended, "Active affiliates": s.active };
   document.getElementById("app").innerHTML =
-    `<section class="box">${data.affiliates.length} affiliates, ${data.clicks} clicks, ${data.referrals.length} recent referred orders<input id="find" placeholder="Search name, email, status or code" value="${esc(find)}"></section>` +
-    block("Applications and affiliates", ["Affiliate", "Status", "Actions"], list.slice(page * 20, page * 20 + 20).map((a) => [
-      `${esc(a.name)}<br>${esc(a.email)} (${a.emailVerified ? "verified" : "not verified"})<br>${esc(a.phone)}<br>${esc(a.socials)}`, `${esc(a.status)}<br>${esc(a.code)} ${a.codeActive ? "" : "(off)"}<br>Rate: ${a.rate ?? "default"}`,
-      btn("affiliates", a._id, { status: "approved" }, "Approve") + btn("affiliates", a._id, { status: "rejected" }, "Reject") + btn("affiliates", a._id, { status: "suspended" }, "Suspend") + btn("affiliates", a._id, { codeActive: !a.codeActive }, a.codeActive ? "Turn code off" : "Turn code on") + `<button data-rate="${esc(a._id)}">Set rate</button>`])) +
-    `<button data-page="-1">Previous</button><button data-page="1">Next</button>` +
-    block("Payout requests", ["Affiliate", "Amount", "Status"], data.payouts.map((p) => [`${esc(p.affiliate?.name)}<br>${esc(p.affiliate?.payment)}`, naira(p.amountKobo), p.status === "requested" ? `<button data-paid="${esc(p._id)}">Record as paid</button>` + btn("payouts", p._id, { status: "rejected" }, "Reject") : `${esc(p.status)} ${esc(p.reference)}`])) +
-    block("PR requests", ["Request", "Status", "Actions"], data.pr.map((r) => [`${esc(r.affiliate?.name)}: ${esc(r.product)} ${esc(r.options)}<br>${esc(r.plan)}<br>${esc(r.proof)}`, `${esc(r.status)} ${esc(r.tracking)}`, ["approved", "rejected", "preparing", "dispatched", "delivered", "completed"].map((s) => btn("pr", r._id, { status: s }, s)).join("") + `<button data-track="${esc(r._id)}">Add tracking</button>`])) +
-    block("Referred orders", ["Order", "Affiliate", "Commission"], data.referrals.map((r) => [`${esc(r.order?.orderNumber)} ${esc(r.order?.status)}`, esc(r.affiliate?.name), `${naira(r.commissionKobo)} ${esc(r.status)} ${esc(r.flagged)}`])) +
-    block("Campaigns", ["Name", "Rate", "Dates"], data.campaigns.map((c) => [esc(c.name), c.rate + "%", `${new Date(c.starts).toLocaleDateString()} to ${new Date(c.ends).toLocaleDateString()}`])) +
-    inputs("camp", [["name", "Campaign name", "text"], ["description", "Instructions", "text"], ["rate", "Commission %", "number"], ["starts", "Starts", "date"], ["ends", "Ends", "date"], ["image", "Banner image link (https)", "url"]], "Create campaign") +
-    inputs("set", [["rate", "Default commission %", "number", data.settings.rate], ["windowDays", "Referral lasts (days)", "number", data.settings.windowDays], ["holdDays", "Days after delivery before payout", "number", data.settings.holdDays], ["minPayoutKobo", "Minimum payout in kobo (500000 = ₦5,000)", "number", data.settings.minPayoutKobo], ["firstClick", "First link wins (true or false)", "text", data.settings.firstClick]], "Save rules");
-  document.getElementById("find").onchange = (e) => { find = e.target.value.toLowerCase(); page = 0; draw(); };
-  for (const [id, path, method] of [["camp", "/campaigns", "POST"], ["set", "/settings", "PUT"]])
-    document.getElementById(id).onsubmit = (e) => { e.preventDefault(); run(path, method, Object.fromEntries(new FormData(e.target))); };
+    `<section class="box"><div class="stats">${Object.entries(cards).map(([k, v]) => `<div>${k}<strong>${v}</strong></div>`).join("")}</div>${Object.entries(tabs).map(([k, v]) => `<button data-tab="${k}"${k === tab ? ' style="background:var(--p)"' : ""}>${v}</button>`).join("")}</section>` +
+    (views[tab] || applications)();
+  const search = document.getElementById("find");
+  if (search) search.onchange = (e) => { find = e.target.value.toLowerCase(); page = 0; draw(); };
+  for (const [id, path, method] of [["camp", "/campaigns", "POST"], ["set", "/settings", "PUT"]]) {
+    const f = document.getElementById(id);
+    if (f) f.onsubmit = (e) => { e.preventDefault(); run(path, method, Object.fromEntries(new FormData(f))); };
+  }
 }
 const load = async () => { data = await api("/overview"); draw(); };
-const run = (path, method, body) => api(path, method, body).then(load).then(() => say("Saved.")).catch((e) => say(e.message));
-document.getElementById("app").onclick = (e) => {
-  const d = e.target.dataset;
-  if (d.u) run(d.u, "PATCH", JSON.parse(d.b));
+const run = (path, method, body) => api(path, method, body)
+  .then((r) => load().then(() => say(r.emailed === false ? "Saved. The email could not be sent; the affiliate will see the update in their dashboard." : "Saved.")))
+  .catch((e) => say("Failed: " + e.message));
+document.addEventListener("click", (e) => {
+  const d = e.target.dataset, box = document.getElementById("details");
+  if (d.view) return details(data.affiliates.find((a) => a._id === d.view));
+  if (d.close) return box.close();
+  if (d.tab) { tab = d.tab; page = 0; draw(); }
+  if (d.u) {
+    const body = JSON.parse(d.b);
+    if (body.status && !confirm(`Are you sure you want to change this to "${body.status}"?`)) return;
+    if (box.open) box.close();
+    run(d.u, "PATCH", body);
+  }
   if (d.page) { page = Math.max(0, page + Number(d.page)); draw(); }
   const ask = (key, kind, label, body) => { if (!d[key]) return; e.target.outerHTML = `<input placeholder="${label}" data-in="${kind}">`; document.querySelector(`[data-in="${kind}"]`).onchange = (x) => run(`/${kind}/${d[key]}`, "PATCH", body(x.target.value)); };
   ask("rate", "affiliates", "Commission %, then press Enter", (v) => ({ rate: v }));
   ask("paid", "payouts", "Payment reference, then Enter", (v) => ({ status: "paid", reference: v }));
   ask("track", "pr", "Tracking number, then Enter", (v) => ({ tracking: v }));
-};
-load().catch((e) => say(e.message));
+});
+load().catch((e) => say("Could not load: " + e.message));
 </script></body></html>
