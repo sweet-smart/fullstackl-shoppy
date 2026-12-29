@@ -1,3 +1,58 @@
+// ---------- Back/Forward: put the customer back exactly where they were ----------
+(function () {
+  if (window.SLNav || !window.history || !window.sessionStorage) return;
+  const PREFIX = "sl_nav:";
+  const state = history.state || {};
+  const key = state.slKey || Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  if (!state.slKey) history.replaceState({ ...state, slKey: key }, "");
+  history.scrollRestoration = "manual";
+  const entry = performance.getEntriesByType("navigation")[0];
+  let saved = null;
+  if (entry && entry.type === "back_forward") {
+    try { saved = JSON.parse(sessionStorage.getItem(PREFIX + key)); } catch (_) {}
+  }
+  const nav = (window.SLNav = { saved: saved ? saved.data : {}, keep: {} });
+  const CARDS = ".product-card[data-id]";
+  const place = (card) => (card.closest("[id]")?.id || "") + "|" + card.dataset.id;
+
+  window.addEventListener("pagehide", () => {
+    const card = [...document.querySelectorAll(CARDS)].find((c) => { const r = c.getBoundingClientRect(); return r.height && r.top >= 0 && r.top < innerHeight; });
+    const snapshot = {
+      x: scrollX, y: scrollY, height: document.documentElement.scrollHeight,
+      card: card && { place: place(card), top: card.getBoundingClientRect().top },
+      rows: [...document.querySelectorAll("[id]")].filter((el) => el.scrollLeft > 0).map((el) => [el.id, el.scrollLeft]),
+      data: {},
+    };
+    Object.entries(nav.keep).forEach(([name, get]) => (snapshot.data[name] = get()));
+    const text = JSON.stringify(snapshot);
+    try { sessionStorage.setItem(PREFIX + key, text); }
+    catch (_) {
+      // storage full: drop older pages and try once more
+      Object.keys(sessionStorage).filter((k) => k.startsWith(PREFIX)).forEach((k) => sessionStorage.removeItem(k));
+      try { sessionStorage.setItem(PREFIX + key, text); } catch (_) {}
+    }
+  });
+
+  if (!saved) return;
+  document.addEventListener("DOMContentLoaded", () => {
+    document.body.style.minHeight = saved.height + "px"; // room to scroll while products load
+    let stop = false, steady = 0;
+    const started = Date.now();
+    const cancel = () => (stop = true); // never fight the customer
+    ["wheel", "touchstart", "keydown", "mousedown"].forEach((t) => addEventListener(t, cancel, { once: true, passive: true }));
+    (function apply() {
+      const card = saved.card && [...document.querySelectorAll(CARDS)].find((c) => place(c) === saved.card.place && c.getBoundingClientRect().height);
+      const y = card ? card.getBoundingClientRect().top + scrollY - saved.card.top : saved.y;
+      saved.rows.forEach(([id, left]) => { const el = document.getElementById(id); if (el && Math.abs(el.scrollLeft - left) > 1) el.scrollTo({ left, behavior: "instant" }); });
+      if (!stop && Math.abs(scrollY - y) > 1) { window.scrollTo({ left: saved.x, top: y, behavior: "instant" }); steady = 0; }
+      else steady++;
+      const ready = card || !saved.card;
+      if (!stop && Date.now() - started < 8000 && !(ready && steady > 15 && Date.now() - started > 1500)) return setTimeout(apply, 100);
+      document.body.style.minHeight = "";
+    })();
+  });
+})();
+
 /* ShopiLots – Shared Frontend Logic
    Cart, toasts, countdown, animations, wishlist, etc.
 */
@@ -423,6 +478,21 @@
       renderProductGrids();
     }
 
+    const back = window.SLNav?.saved.catalog;
+    if ((reset || !catalogPage) && back?.items?.length) {  // first load has no reset flag
+      window.SLNav.saved.catalog = null;
+      catalogLoading = true; // stops infinite scroll fetching while we rebuild
+      await ShopiLotsAPI.currencyReady;
+      catalogLoading = false;
+      apiCatalog = back.items;
+      catalogPage = back.page;
+      catalogPages = back.pages;
+      renderProductGrids();
+      updateLoadMoreButtons();
+      setCatalogStatus("", false);
+      return;
+    }
+
     catalogLoading = true;
     updateLoadMoreButtons();
     setCatalogStatus("Loading products…", false);
@@ -507,6 +577,8 @@
       if (reset) ShopiLotsAPI.hidePreloader?.();
     }
   }
+
+  if (window.SLNav) window.SLNav.keep.catalog = () => ({ items: apiCatalog, page: catalogPage, pages: catalogPages });
 
   function getAllProducts() {
     return apiCatalog;
@@ -1798,6 +1870,8 @@
     let pages = 1;
     let loading = false;
     const seen = new Set([String(excludeId)]);
+    const shown = [];
+    if (window.SLNav) window.SLNav.keep.discover = () => ({ id: excludeId, page, pages, items: shown });
 
     async function loadMore() {
       if (loading || page > pages) return;
@@ -1821,6 +1895,7 @@
             };
           });
         if (items.length) {
+          shown.push(...items);
           grid.insertAdjacentHTML("beforeend", items.map(productCardHTML).join(""));
         }
         page += 1;
@@ -1831,7 +1906,18 @@
       }
     }
 
-    loadMore();
+    const back = window.SLNav?.saved.discover;
+    if (back && back.id === excludeId && back.items.length) {
+      loading = true;
+      Promise.resolve(ShopiLotsAPI.currencyReady).then(() => {
+        page = back.page;
+        pages = back.pages;
+        shown.push(...back.items);
+        back.items.forEach((item) => seen.add(item.id));
+        grid.innerHTML = back.items.map(productCardHTML).join("");
+        loading = false;
+      });
+    } else loadMore();
     const sentinel = document.querySelector("#discoverMoreWrap [data-catalog-sentinel]");
     if (sentinel && typeof IntersectionObserver !== "undefined") {
       const obs = new IntersectionObserver((entries) => {
@@ -2103,7 +2189,8 @@
       });
 
       // Fresh shuffle every page visit / return
-      products = shuffleArray(products).slice(0, 10);
+      products = window.SLNav?.saved.spotlight || shuffleArray(products).slice(0, 10);
+      if (window.SLNav) window.SLNav.keep.spotlight = () => products;
       if (!products.length) {
         root.hidden = true;
         return;
@@ -2226,9 +2313,6 @@
             window.__shopilotsSpotlightPaused = true;
           } else {
             window.__shopilotsSpotlightPaused = false;
-            // Fresh shuffle each time user returns to the page
-            if (window.__shopilotsSpotlightCleanup) window.__shopilotsSpotlightCleanup();
-            initProductSpotlight();
           }
         });
       }
