@@ -1,6 +1,7 @@
 (function () {
   const api = window.ShopiLotsAPI;
-  if (!api) return;
+  if (!api || window.slReviewsLoaded) return;
+  window.slReviewsLoaded = true;
   const $ = (s, r = document) => r.querySelector(s);
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const src = (u) => esc(String(u).startsWith("/") ? api.base + u : u);
@@ -8,16 +9,6 @@
   const q = new URLSearchParams(location.search);
   const EMPTY = "Be the first to share your experience with this product. Verified customers can leave a review after delivery.";
 
-  document.head.insertAdjacentHTML("beforeend", `<style>
-  .slr-stars{display:inline-block;letter-spacing:2px;background:linear-gradient(90deg,#e8327c var(--v),#e8d3dc var(--v));-webkit-background-clip:text;background-clip:text;color:transparent}
-  .slr{margin-top:3rem}.slr-top{display:flex;flex-wrap:wrap;gap:2rem}.slr-score{font-size:3rem;font-weight:800;line-height:1}
-  .slr-bars{flex:1;min-width:240px}.slr-bar{display:grid;grid-template-columns:2.5rem 1fr 6rem;gap:.5rem;font-size:.85rem;align-items:center}
-  .slr-bar i{height:8px;border-radius:8px;background:linear-gradient(90deg,#e8327c var(--v),#fbe3ed var(--v))}
-  .slr-strip{display:flex;gap:.5rem;overflow-x:auto;scroll-snap-type:x mandatory;margin:1rem 0}
-  .slr img{width:96px;height:96px;object-fit:cover;border-radius:10px;cursor:zoom-in;scroll-snap-align:start;flex:none}
-  .slr article{border-top:1px solid #f3cddd;padding:1rem 0;overflow-wrap:anywhere}.slr select{max-width:220px}
-  .slr-zoom{position:fixed;inset:0;background:#000d;color:#fff;z-index:2000;display:grid;place-content:center;justify-items:center;padding:1rem;text-align:center}
-  .slr-zoom img{max-width:92vw;max-height:70vh}</style>`);
 
   document.addEventListener("click", (e) => {
     const img = e.target.closest("img[data-zoom]");
