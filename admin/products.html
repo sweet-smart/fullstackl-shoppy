@@ -470,6 +470,21 @@
       var customCol = document.getElementById("customColors");
       if (customCol) customCol.addEventListener("input", function () { refreshColourImageSelects(); });
 
+      var LABELS = { Kids: "Children", Tech: "Tech / Electronics", Home: "Home & Living", Bags: "Bags" };
+      function addCategory(value, label) {
+        var sel = document.getElementById("productCategory");
+        if (!value || Array.from(sel.options).some(function (o) { return o.value === value; })) return;
+        var o = new Option(label || LABELS[value] || value, value); sel.add(o);
+      }
+      Array.from(document.getElementById("productCategory").options).forEach(function (o) {
+        o.value = o.value; if (LABELS[o.value]) o.text = LABELS[o.value];
+      });
+      ["Dresses","Sneakers","Yoga Sets","Makeup","Luggage","Cell Phones","Home Textiles","Jewelry","Kids Sets","Kitchen","Pets","Swimwear","Toys"]
+        .forEach(function (c) { addCategory(c); });
+      fetch("/api/categories/public").then(function (r) { return r.json(); }).then(function (d) {
+        (d.categories || []).forEach(function (c) { addCategory(c.productCategory || c.name, c.name); });
+      }).catch(function () {});
+
       document.getElementById("productForm").onsubmit = async function (e) {
         e.preventDefault();
         var imageUrl = document.getElementById("productImage").value.trim();
@@ -555,6 +570,7 @@
             document.getElementById("productSku").value = (p.supplier && p.supplier.sku) || "";
             document.getElementById("productVariantId").value = (p.supplier && p.supplier.variantId) || "";
             editingSupplierSourceUrl = (p.supplier && p.supplier.sourceUrl) || "";
+            addCategory(p.category);
             document.getElementById("productCategory").value = p.category || "Women";
             document.getElementById("productStock").value = p.stock != null ? p.stock : 0;
             editingImageUrls = Array.isArray(p.imageUrls)

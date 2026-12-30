@@ -140,6 +140,8 @@ const orderSchema = new mongoose.Schema(
     totalKobo: { type: Number, required: true },
     subtotalKobo: { type: Number, default: 0 },
     shippingKobo: { type: Number, default: 0 },
+    visitorId: { type: String, default: "", index: true },
+    couponCode: { type: String, default: "", index: true },
     discountKobo: { type: Number, default: 0 },
     address: {
       fullName: String,

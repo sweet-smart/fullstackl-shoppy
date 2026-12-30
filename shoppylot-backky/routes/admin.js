@@ -137,7 +137,7 @@ router.get("/dashboard", async (req, res) => {
   const [orders, revenue, customers, products] = await Promise.all([
     Order.countDocuments(),
     Order.aggregate([
-      { $match: { status: { $in: ["paid", "processing", "shipped", "delivered"] } } },
+      { $match: { paymentStatus: "paid" } },
       { $group: { _id: null, total: { $sum: "$totalKobo" } } },
     ]),
     User.countDocuments({ role: "customer" }),

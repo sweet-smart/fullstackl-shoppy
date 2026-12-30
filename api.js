@@ -362,7 +362,11 @@ function getApiBase() {
     // Cart / checkout
     validateCart: (items) =>
       request("/api/cart/validate", { method: "POST", body: { items } }),
-    checkout: (body) => request("/api/checkout", { method: "POST", body }),
+    coupons: (path, options) => request("/api/coupons" + (path || ""), options),
+    quoteCoupon: (body) => request("/api/checkout/quote-coupon", { method: "POST", body }),
+    track: (body) => request("/api/analytics/event", { method: "POST", body }),
+    analytics: (path) => request("/api/analytics" + path),
+    checkout: (body) => request("/api/checkout", { method: "POST", body: { ...body, visitorId: localStorage.getItem("shopilots_vid") || "" } }),
     // Payments
     verifyPayment: (reference) =>
       request("/api/payments/verify/" + encodeURIComponent(reference)),
@@ -707,3 +711,6 @@ function getApiBase() {
     }
   }
 })(typeof window !== "undefined" ? window : global);
+
+// Visitor tracking (storefront only)
+(function () { var s = document.createElement("script"); s.src = "/tracker.js"; s.defer = true; document.head.appendChild(s); })();

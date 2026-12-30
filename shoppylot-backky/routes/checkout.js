@@ -18,10 +18,34 @@ const {
 } = require("../services/productSelection");
 const { feeKoboFromProduct } = require("../services/shippingQuote");
 
+const { applyCoupon } = require("../services/coupons");
 const router = express.Router();
 
 // POST /api/checkout
 // Supports both registered customers (JWT present) and guests (no account).
+// Price preview for a code, computed from database prices
+router.post("/quote-coupon", optionalAuth, checkoutLimiter, async (req, res) => {
+  try {
+    const lines = [];
+    let shippingKobo = 0;
+    for (const line of req.body.items || []) {
+      const p = await Product.findById(line.productId?._id || line.productId);
+      if (!p) continue;
+      const qty = Math.max(1, Number(line.qty) || 1);
+      const s = selectProductOption(p, line.shopilotsVariantId || line.variantId || line.supplierVariantId, qty, line.variantName);
+      lines.push({ productId: String(p._id), category: p.category, totalKobo: s.priceKobo * qty });
+      const fee = feeKoboFromProduct(p, s.priceKobo * qty);
+      if (fee > 0) shippingKobo += Math.round(fee);
+    }
+    const email = String(req.body.email || req.user?.email || "").trim().toLowerCase();
+    const r = await applyCoupon(req.body.code, lines, shippingKobo, email);
+    const subtotal = lines.reduce((a, l) => a + l.totalKobo, 0);
+    res.json({ ...r, totalKobo: subtotal + shippingKobo - r.discountKobo });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+});
+
 router.post(
   "/",
   optionalAuth,
@@ -186,6 +210,22 @@ router.post(
       }
 
       const subtotalKobo = totalKobo - shippingKobo;
+      let coupon = { code: "", discountKobo: 0 };
+      if (req.body.couponCode) {
+        const lines = [];
+        for (const it of orderItems) {
+          const p = await Product.findById(it.productId).select("category");
+          lines.push({ productId: String(it.productId), category: p?.category, totalKobo: it.priceKobo * it.qty });
+        }
+        try {
+          coupon = await applyCoupon(req.body.couponCode, lines, shippingKobo, normalizedAddress.email);
+        } catch (e) {
+          if (e.couponError) return res.status(400).json({ error: e.message });
+          throw e;
+        }
+        totalKobo -= coupon.discountKobo;
+        if (totalKobo <= 0) return res.status(400).json({ error: "This coupon covers the whole order, which cannot be paid online." });
+      }
       const order = await Order.create({
         userId,
         orderNumber,
@@ -194,7 +234,9 @@ router.post(
         totalKobo,
         subtotalKobo,
         shippingKobo: shippingKobo,
-        discountKobo: 0,
+        discountKobo: coupon.discountKobo,
+        couponCode: coupon.code,
+        visitorId: String(req.body.visitorId || "").slice(0, 36),
         address: normalizedAddress,
         status: "pending",
         paymentStatus: "pending",

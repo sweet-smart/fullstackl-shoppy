@@ -101,6 +101,8 @@
                   After you confirm your details you will receive our OPay account details and transfer instructions. Charges are in NGN. Your order stays pending until payment is verified.
                 </p>
               </div>
+              <div class="input-group mb-2"><input class="form-control" id="couponCode" placeholder="Coupon code"><button class="btn btn-outline-secondary" type="button" id="applyCoupon">Apply</button></div>
+              <p class="small mb-2" id="couponMsg" role="status"></p>
               <button class="btn btn-primary w-100" type="submit" id="placeOrder">Proceed to Payment</button>
             </form>
           </div>
@@ -291,6 +293,15 @@
         }
       }
 
+      document.getElementById("applyCoupon").onclick = async function () {
+        var out = document.getElementById("couponMsg");
+        try {
+          var r = await ShopiLotsAPI.quoteCoupon({ code: document.getElementById("couponCode").value, email: document.getElementById("email").value, items: checkoutItems });
+          var ngn = function (k) { return "NGN " + (k / 100).toLocaleString(); };
+          out.textContent = "Coupon successfully applied: -" + ngn(r.discountKobo) + ". New total " + ngn(r.totalKobo) + ".";
+        } catch (e) { out.textContent = e.message; }
+      };
+
       document.getElementById("checkoutForm").addEventListener("submit", async function (event) {
         event.preventDefault();
         event.stopPropagation();
@@ -356,6 +367,7 @@
           };
 
           payload.paymentMethod = "opay_transfer";
+          payload.couponCode = document.getElementById("couponCode").value.trim();
           var result = await ShopiLotsAPI.checkout(payload);
           var payment = result && result.payment;
           if (!payment || !payment.reference) {

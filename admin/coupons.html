@@ -24,6 +24,7 @@
         <a href="coupons.html" class="active"><i class="bi bi-ticket"></i> Coupons</a>
         <a href="marketing.html"><i class="bi bi-megaphone"></i> Marketing</a>
         <a href="analytics.html"><i class="bi bi-graph-up"></i> Analytics</a>
+        <a href="live.html"><i class="bi bi-broadcast"></i> Live Visitors</a>
         <a href="suppliers.html"><i class="bi bi-truck"></i> Suppliers</a>
         <a href="settings.html"><i class="bi bi-gear"></i> Settings</a>
         <a href="logout.html"><i class="bi bi-box-arrow-right"></i> Logout</a>
@@ -32,38 +33,87 @@
     <main class="admin-main">
       <h1 class="h3 mb-3">Coupons</h1>
       <div class="row g-3">
-        <div class="col-lg-7">
-          <div class="card">
-            <div class="table-responsive">
-              <table class="table mb-0">
-                <thead><tr><th>Code</th><th>Value</th><th>Used</th><th>Status</th></tr></thead>
-                <tbody>
-                  <tr><td>WELCOME10</td><td>10%</td><td>142</td><td><span class="status-pill status-delivered">Active</span></td></tr>
-                  <tr><td>FREESHIP</td><td>NGN 2,500</td><td>88</td><td><span class="status-pill status-delivered">Active</span></td></tr>
-                  <tr><td>FLASH20</td><td>20%</td><td>310</td><td><span class="status-pill status-pending">Paused</span></td></tr>
-                  <tr><td>XMAS30</td><td>30%</td><td>0</td><td><span class="status-pill status-processing">Draft</span></td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-        <div class="col-lg-5">
-          <div class="card p-4">
-            <h2 class="h6 mb-3">Create coupon</h2>
-            <div class="mb-2"><label class="form-label">Code</label><input type="text" class="form-control" placeholder="e.g. WELCOME10" /></div>
-            <div class="mb-2"><label class="form-label">Type (% or fixed)</label><select class="form-select"><option>%</option><option>Fixed NGN</option></select></div>
-            <div class="mb-2"><label class="form-label">Value</label><input type="number" class="form-control" /></div>
-            <div class="mb-2"><label class="form-label">Expiry date</label><input type="date" class="form-control" /></div>
-            <div class="mb-3"><label class="form-label">Usage limit</label><input type="number" class="form-control" /></div>
-            <button class="btn btn-primary w-100">Create coupon</button>
-            <p class="small text-muted mt-2 mb-0">Rules: one code per order, minimum spend, expiry, single use per customer, category limits.</p>
-          </div>
-        </div>
+        <div class="col-lg-7"><div class="card"><div class="table-responsive"><table class="table mb-0">
+          <thead><tr><th>Coupon</th><th>Value</th><th>Used</th><th>Status</th><th></th></tr></thead>
+          <tbody id="rows"></tbody></table></div></div></div>
+        <div class="col-lg-5"><form class="card p-4" id="f">
+          <h2 class="h6 mb-3">Create coupon</h2>
+          <input class="form-control mb-2" id="name" placeholder="Coupon name" required>
+          <input class="form-control mb-2" id="code" placeholder="Code (blank = auto)">
+          <select class="form-select mb-2" id="type"><option value="percent">Percentage</option><option value="fixed">Fixed NGN</option><option value="shipping">Free shipping</option></select>
+          <input class="form-control mb-2" id="value" type="number" min="0" placeholder="Value (% or NGN)">
+          <input class="form-control mb-2" id="min" type="number" min="0" placeholder="Minimum purchase (NGN)">
+          <input class="form-control mb-2" id="max" type="number" min="0" placeholder="Maximum discount (NGN)">
+          <input class="form-control mb-2" id="limit" type="number" min="0" placeholder="Total usage limit">
+          <input class="form-control mb-2" id="per" type="number" min="0" placeholder="Uses per customer email">
+          <label class="form-label">Starts</label><input class="form-control mb-2" id="starts" type="datetime-local">
+          <label class="form-label">Expires</label><input class="form-control mb-2" id="expires" type="datetime-local">
+          <label class="form-label">Categories (none selected = all)</label>
+          <select class="form-select mb-2" id="cats" multiple size="5"></select>
+          <input class="form-control mb-1" id="search" placeholder="Search products">
+          <select class="form-select mb-3" id="prods" multiple size="5"></select>
+          <button class="btn btn-primary w-100">Create coupon</button>
+          <p class="small mt-2 mb-0" id="msg" role="status"></p>
+        </form></div>
       </div>
     </main>
   </div>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="/api.js"></script>
   <script src="/admin-gate.js"></script>
+  <script>
+  (function () {
+    var $ = function (id) { return document.getElementById(id); }, list = [];
+    var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); };
+    var picked = function (id) { return Array.from($(id).selectedOptions).map(function (o) { return o.value; }); };
+    var kobo = function (id) { return Math.round(Number($(id).value || 0) * 100); };
+    var iso = function (id) { return $(id).value ? new Date($(id).value).toISOString() : null; };
+    function say(text, bad) { $("msg").textContent = text; $("msg").className = "small mt-2 mb-0 " + (bad ? "text-danger" : "text-success"); }
+    function status(c) {
+      var now = new Date();
+      return !c.active ? "Disabled" : c.expiresAt && new Date(c.expiresAt) < now ? "Expired" : c.startsAt && new Date(c.startsAt) > now ? "Scheduled" : "Active";
+    }
+    async function load() {
+      list = (await ShopiLotsAPI.coupons()).coupons;
+      $("rows").innerHTML = list.map(function (c) {
+        var v = c.type === "percent" ? c.value + "%" : c.type === "fixed" ? "NGN " + c.value / 100 : "Free shipping";
+        return "<tr><td>" + esc(c.name) + "<br><code>" + esc(c.code) + "</code></td><td>" + v + "</td><td>" + c.uses + (c.usageLimit ? "/" + c.usageLimit : "") +
+          "</td><td>" + status(c) + '</td><td><button class="btn btn-sm btn-outline-secondary" data-t="' + c._id + '">' + (c.active ? "Disable" : "Activate") +
+          '</button> <button class="btn btn-sm btn-outline-danger" data-d="' + c._id + '">Delete</button></td></tr>';
+      }).join("") || '<tr><td colspan="5">No coupons yet.</td></tr>';
+    }
+    $("rows").onclick = async function (e) {
+      var t = e.target.dataset.t, d = e.target.dataset.d;
+      try {
+        if (t) await ShopiLotsAPI.coupons("/" + t, { method: "PATCH", body: { active: !list.find(function (c) { return c._id === t; }).active } });
+        else if (d && confirm("Delete this coupon?")) await ShopiLotsAPI.coupons("/" + d, { method: "DELETE" });
+        else return;
+        await load();
+      } catch (err) { say(err.message, true); }
+    };
+    $("f").onsubmit = async function (e) {
+      e.preventDefault();
+      var type = $("type").value;
+      try {
+        await ShopiLotsAPI.coupons("", { method: "POST", body: {
+          name: $("name").value, code: $("code").value.trim() || "SHOPI" + Math.random().toString(36).slice(2, 8).toUpperCase(),
+          type: type, value: type === "fixed" ? kobo("value") : Number($("value").value || 0),
+          minKobo: kobo("min"), maxDiscountKobo: kobo("max"), usageLimit: Number($("limit").value || 0), perCustomer: Number($("per").value || 0),
+          startsAt: iso("starts"), expiresAt: iso("expires"), categories: picked("cats"), productIds: picked("prods") } });
+        $("f").reset(); say("Coupon saved."); await load();
+      } catch (err) { say(err.message, true); }
+    };
+    ["Women","Men","Kids","Shoes","Bags","Tech","Home","Beauty","Sports","Dresses","Sneakers","Yoga Sets","Makeup","Luggage","Cell Phones","Home Textiles","Jewelry","Kids Sets","Kitchen","Pets","Swimwear","Toys"]
+      .forEach(function (c) { $("cats").add(new Option(c, c)); });
+    fetch("/api/products?limit=100").then(function (r) { return r.json(); }).then(function (d) {
+      (d.products || []).forEach(function (p) { $("prods").add(new Option(p.title, p._id || p.id)); });
+    });
+    $("search").oninput = function () {
+      var q = this.value.toLowerCase();
+      Array.from($("prods").options).forEach(function (o) { o.hidden = o.text.toLowerCase().indexOf(q) < 0; });
+    };
+    load().catch(function (err) { say(err.message, true); });
+  })();
+  </script>
 </body>
 </html>
