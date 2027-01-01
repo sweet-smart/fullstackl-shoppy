@@ -2113,13 +2113,6 @@
       return "pages/product.html?id=" + encodeURIComponent(id);
     }
 
-    function money(kobo) {
-      if (window.ShopiLotsAPI && typeof ShopiLotsAPI.formatNaira === "function") {
-        return ShopiLotsAPI.formatNaira(kobo);
-      }
-      return "₦" + ((Number(kobo) || 0) / 100).toLocaleString();
-    }
-
     function go(i, animate) {
       if (!slides.length) return;
       index = ((i % slides.length) + slides.length) % slides.length;
@@ -2173,6 +2166,9 @@
     }
 
     try {
+      // Wait for active display currency so initial prices match product cards
+      await Promise.resolve(ShopiLotsAPI.currencyReady).catch(() => {});
+
       const result = await ShopiLotsAPI.getProducts({ page: 1, limit: 24 });
       let products = result.products || result.items || result || [];
       if (!Array.isArray(products)) products = [];
@@ -2212,11 +2208,13 @@
               : p.price != null
                 ? Math.round(Number(p.price) * (Number(p.price) < 5000 ? 100 : 1))
                 : 0;
+          // Base amount in NGN (naira units) — same unit product cards pass to formatNaira
+          const priceNaira = priceKobo / 100;
           const href = productHref(id);
           const priceLabel =
             window.ShopiLotsAPI && typeof ShopiLotsAPI.formatNaira === "function"
-              ? ShopiLotsAPI.formatNaira(priceKobo / 100)
-              : "₦" + (priceKobo / 100).toLocaleString();
+              ? ShopiLotsAPI.formatNaira(priceNaira)
+              : "₦" + priceNaira.toLocaleString();
           return (
             '<a class="product-spotlight-slide" href="' +
             href.replace(/"/g, "&quot;") +
@@ -2232,7 +2230,10 @@
             '<p class="name">' +
             String(name).replace(/[<>]/g, "") +
             "</p>" +
-            '<span class="price">' +
+            // data-currency-amount enables live updates via existing notifyCurrencyChanged
+            '<span class="price" data-currency-amount="' +
+            String(priceNaira) +
+            '">' +
             priceLabel +
             "</span></div></a>"
           );
