@@ -4892,3 +4892,120 @@ html[data-theme="black"] .product-spotlight-pill-track {
 .slr article{border-top:1px solid #f3cddd;padding:1rem 0;overflow-wrap:anywhere}.slr select{max-width:220px}
 .slr-zoom{position:fixed;inset:0;background:#000d;color:#fff;z-index:2000;display:grid;place-content:center;justify-items:center;padding:1rem;text-align:center}
 .slr-zoom img{max-width:92vw;max-height:70vh}
+
+/* ---------- Promotional coupon pop-up ---------- */
+.sl-coupon-popup {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.28s ease;
+}
+.sl-coupon-popup.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+.sl-coupon-popup-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(20, 8, 16, 0.48);
+  backdrop-filter: blur(2px);
+}
+.sl-coupon-popup-card {
+  position: relative;
+  width: min(420px, 100%);
+  background: #fff;
+  color: #1a0f14;
+  border-radius: 20px;
+  padding: 1.75rem 1.5rem 1.35rem;
+  box-shadow: 0 24px 60px rgba(232, 50, 124, 0.18), 0 8px 24px rgba(0, 0, 0, 0.12);
+  border: 1px solid #f7d6e4;
+  transform: scale(0.94) translateY(12px);
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  text-align: center;
+}
+.sl-coupon-popup.is-open .sl-coupon-popup-card {
+  transform: scale(1) translateY(0);
+}
+.sl-coupon-popup-close {
+  position: absolute;
+  top: 0.65rem;
+  right: 0.75rem;
+  border: 0;
+  background: transparent;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: #9a6b7c;
+  cursor: pointer;
+  padding: 0.25rem 0.4rem;
+}
+.sl-coupon-popup-close:hover {
+  color: #e8327c;
+}
+.sl-coupon-popup-badge {
+  display: inline-block;
+  margin-bottom: 0.85rem;
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #e8327c, #ff6ba8);
+  color: #fff;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  font-size: 0.95rem;
+  box-shadow: 0 6px 16px rgba(232, 50, 124, 0.28);
+}
+.sl-coupon-popup-card h2 {
+  font-size: 1.35rem;
+  font-weight: 800;
+  margin: 0 0 0.5rem;
+  color: #1a0f14;
+}
+.sl-coupon-popup-card > p {
+  margin: 0 0 1rem;
+  color: #6b4a57;
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+.sl-coupon-popup-code-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  justify-content: center;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+}
+.sl-coupon-popup-code-row code {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 0.45rem 0.85rem;
+  border-radius: 10px;
+  background: #fff5f9;
+  border: 1px dashed #e8327c;
+  color: #e8327c;
+}
+.sl-coupon-popup-cta {
+  width: 100%;
+  font-weight: 700;
+  padding: 0.7rem 1rem;
+  border-radius: 12px;
+}
+.sl-coupon-popup-note {
+  margin: 0.75rem 0 0;
+  font-size: 0.75rem;
+  color: #a07f8c;
+}
+@media (max-width: 480px) {
+  .sl-coupon-popup-card {
+    padding: 1.4rem 1.1rem 1.15rem;
+    border-radius: 16px;
+  }
+  .sl-coupon-popup-card h2 {
+    font-size: 1.2rem;
+  }
+}
