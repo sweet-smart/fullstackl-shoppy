@@ -7,7 +7,7 @@
   const src = (u) => esc(String(u).startsWith("/") ? api.base + u : u);
   const stars = (n) => `<span class="slr-stars" style="--v:${(n / 5) * 100}%" aria-label="${n.toFixed(1)} out of 5">★★★★★</span>`;
   const q = new URLSearchParams(location.search);
-  const EMPTY = "Be the first to share your experience with this product. Verified customers can leave a review after delivery.";
+  const EMPTY = "No reviews yet";
 
 
   document.addEventListener("click", (e) => {
@@ -40,13 +40,15 @@
   const anchor = $("#relatedProductsWrap");
   const productId = q.get("id");
   if (anchor && productId) {
-    anchor.insertAdjacentHTML("beforebegin", `<section class="slr" id="slr"><h2 class="h4">Customer Reviews</h2><p class="small text-muted">Loading reviews…</p></section>`);
+    // Insert section without loading text; content is filled after the request completes.
+    anchor.insertAdjacentHTML("beforebegin", `<section class="slr" id="slr"><h2 class="h4">Customer Reviews</h2></section>`);
     const box = $("#slr");
     const state = { show: "", sort: "recent", page: 1 };
+    const emptyHtml = `<h2 class="h4">Customer Reviews</h2><p>${EMPTY}</p>`;
     const load = async () => {
       try {
         const d = await api.request(`/api/reviews/product/${encodeURIComponent(productId)}?sort=${state.sort}&page=${state.page}&${state.show}`);
-        if (!d.count) { box.innerHTML = `<h2 class="h4">Customer Reviews</h2><p>${EMPTY}</p>`; return; }
+        if (!d || !d.count) { box.innerHTML = emptyHtml; return; }
         const opts = (list, on) => list.map(([v, t]) => `<option value="${v}"${v === on ? " selected" : ""}>${t}</option>`).join("");
         box.innerHTML = `<h2 class="h4">Customer Reviews</h2><div class="slr-top"><div><div class="slr-score">${d.average.toFixed(1)}</div>${stars(d.average)}<div class="small">${d.count} review(s), out of 5</div></div>
           <div class="slr-bars">${d.distribution.map((x) => `<div class="slr-bar"><span>${x.star} ★</span><i style="--v:${x.percent}%"></i><span>${x.percent}% (${x.count})</span></div>`).join("")}</div></div>
@@ -58,7 +60,8 @@
             <button class="btn btn-sm btn-outline" data-act="helpful" data-id="${r.id}">Helpful (${r.helpful})</button> <button class="btn btn-sm btn-link" data-act="report" data-id="${r.id}">Report</button></article>`).join("") || "<p>No reviews match this filter.</p>"}
           <button class="btn btn-sm btn-outline" data-page="-1"${state.page < 2 ? " disabled" : ""}>Previous</button> Page ${d.page} of ${d.pages} <button class="btn btn-sm btn-outline" data-page="1"${d.page >= d.pages ? " disabled" : ""}>Next</button>`;
       } catch (err) {
-        box.innerHTML = `<h2 class="h4">Customer Reviews</h2><p>Reviews could not be loaded. Refresh to try again.</p>`;
+        // Network/API failures: show empty state only — never expose technical errors to customers.
+        box.innerHTML = emptyHtml;
       }
     };
     box.addEventListener("change", (e) => { if (e.target.dataset.k) { state[e.target.dataset.k] = e.target.value; state.page = 1; load(); } });
